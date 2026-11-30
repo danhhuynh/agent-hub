@@ -79,3 +79,7 @@ Agent Hub keeps its local state in gitignored files next to the server: `project
 ## Note
 
 The UI text is currently in Vietnamese.
+
+## License
+
+[MIT](LICENSE)
