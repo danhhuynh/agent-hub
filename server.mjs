@@ -112,7 +112,7 @@ const listSessions = p => {
 // every Claude session (any folder, hub or not) whose file changed in the last `mins` minutes
 const activeSessions = mins => {
   const base = join(homedir(), '.claude', 'projects'), since = Date.now() - mins * 60e3, hub = load(), out = [];
-  for (const d of readdirSync(base)) {
+  for (const d of ls(base)) {
     let files; try { files = readdirSync(join(base, d)).filter(f => f.endsWith('.jsonl')); } catch { continue; }
     for (const f of files) {
       const file = join(base, d, f); if (statSync(file).mtimeMs < since) continue;
@@ -161,13 +161,12 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   const imgs = (Array.isArray(images) ? images : []).filter(i => IMG.test(i?.media_type) && typeof i.data === 'string').slice(0, 10);
   const id = randomUUID();
   // other files: saved to uploads/<job>/, paths appended to the prompt, claude opens them itself (Read handles pdf, text, csv, code…)
-  // ponytail: uploads/ never pruned; add a cleanup when it grows
   const fl = (Array.isArray(files) ? files : []).filter(f => typeof f?.name === 'string' && typeof f.data === 'string').slice(0, 10);
   if (fl.length) { const d = join(UP, id); mkdirSync(d, { recursive: true });
     const ps = fl.map(f => { const p = join(d, basename(f.name).replace(/^\.+/, '') || 'file'); writeFileSync(p, Buffer.from(f.data, 'base64')); return p; });
     prompt = [prompt.trim(), `<attached-files>\n${ps.join('\n')}\n</attached-files>`].filter(Boolean).join('\n\n'); }
   const mcp = { mcpServers: { hub: { command: process.execPath, args: [PERM_MCP], env: { HUB_URL: `http://127.0.0.1:${PORT}`, HUB_JOB: id } } } };
-  const args = ['-p', ...(imgs.length ? ['--input-format', 'stream-json'] : [prompt]), '--output-format', 'stream-json', '--verbose', '--permission-mode', MODES.includes(mode) ? mode : PERM,
+  const args = ['-p', ...(imgs.length ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose', '--permission-mode', MODES.includes(mode) ? mode : PERM,
     '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome']; // --chrome: Claude in Chrome is off by default in the CLI
   if (fl.length) args.push('--add-dir', join(UP, id)); // read without a permission prompt
   if (resume) args.push('--resume', resume);
@@ -176,6 +175,7 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
+  if (!imgs.length) args.push('--', prompt); // after `--`: a prompt like "- fix X" is not a CLI option
   const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
   if (imgs.length) child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [
     ...(prompt.trim() ? [{ type: 'text', text: prompt }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
@@ -236,15 +236,15 @@ const listSkills = () => {
 const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent: j.fork?.parent, prompt: j.prompt, status: j.status, started: j.started, n: j.events.length,
   waiting: [...perms.values()].filter(p => p.job === j).length });
 
-const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => r(JSON.parse(s || '{}'))); });
+const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
-http.createServer(async (req, res) => {
+const handle = async (req, res) => {
   const url = new URL(req.url, 'http://x'), q = Object.fromEntries(url.searchParams);
   // DNS-rebinding guard: a web page can't reach this local API under another hostname
   if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) return json(res, { error: 'bad host' }, 403);
-  // CSRF guard: other sites can still POST to 127.0.0.1 (Host passes) — the browser stamps their Origin, so refuse it
-  if (req.headers.origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin)) return json(res, { error: 'bad origin' }, 403);
+  // CSRF guard: other sites (incl. other localhost ports) can still POST to 127.0.0.1 — the browser stamps their Origin, so refuse it
+  if (req.headers.origin && !new RegExp(`^http://(localhost|127\\.0\\.0\\.1):${PORT}$`).test(req.headers.origin)) return json(res, { error: 'bad origin' }, 403);
   const route = `${req.method} ${url.pathname}`;
   if (route === 'GET /') return res.end(readFileSync(new URL('./index.html', import.meta.url)));
   if (route === 'GET /projects') return json(res, load().map(p => ({ ...p, branch: branchOf(p.path) })));
@@ -344,4 +344,6 @@ http.createServer(async (req, res) => {
     return answer(b.id, !!b.allow, b.allow ? '' : 'Denied by the user in Agent Hub') ? json(res, { ok: true }) : json(res, { error: 'Yêu cầu đã hết hạn' }, 404);
   }
   res.statusCode = 404; res.end();
-}).listen(PORT, '127.0.0.1', () => console.log(`Agent Hub → http://localhost:${PORT}`));
+};
+// one bad request must not take down the server (and every running job with it)
+http.createServer((req, res) => handle(req, res).catch(e => res.headersSent ? res.end() : json(res, { error: e.message }, 500))).listen(PORT, '127.0.0.1', () => console.log(`Agent Hub → http://localhost:${PORT}`));
