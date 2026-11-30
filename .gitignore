@@ -1,0 +1,10 @@
+# runtime state (per machine, never commit)
+agent-hub.log
+projects.json
+templates.json
+titles.json
+forks.json
+uploads/
+workspace/
+node_modules/
+.DS_Store
