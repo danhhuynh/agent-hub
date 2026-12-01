@@ -119,7 +119,8 @@ const contextInfo = async (path, id) => {
 const FORKS = new URL('./forks.json', import.meta.url).pathname;
 const loadForks = () => existsSync(FORKS) ? JSON.parse(readFileSync(FORKS)) : {};
 // Task mode: a planning session (root) + one fork per step, all cut at the plan message (base)
-// tasks.json: root sid → { path, title, goal, done[], steps[{ title, detail, status: todo|doing|done, sid?, summary? }], base, created }
+// tasks.json: root sid → { path, title, goal, done[], steps[{ title, detail, status: todo|doing|done, sid?, summary? }], base, created, close? }
+// close = the close-out fork run once every step is done: re-check "done" criteria with evidence, clean up, report ({ sid, status, summary })
 const TASKS = new URL('./tasks.json', import.meta.url).pathname;
 const loadTasks = () => existsSync(TASKS) ? JSON.parse(readFileSync(TASKS)) : {};
 const saveTasks = t => writeFileSync(TASKS, JSON.stringify(t, null, 1));
@@ -144,7 +145,8 @@ const syncTask = job => { if (!job.sid) return; const ts = loadTasks(), file = j
   if (root) { const b = lastBlock(file, 'task-plan'), p = b && parsePlan(b.body); if (!p?.steps.length) return;
     const keep = s => s?.sid ? { status: s.status, sid: s.sid, summary: s.summary } : {}; // re-plan: steps already started keep their branch
     ts[job.sid] = { ...root, ...p, base: b.uuid, steps: [...p.steps.map((s, i) => ({ ...s, status: 'todo', ...keep(root.steps[i]) })), ...root.steps.slice(p.steps.length).filter(s => s.sid)] };
-  } else if (fk?.task) { const s = ts[fk.task]?.steps[fk.step - 1], b = s?.sid === job.sid && lastBlock(file, 'step-result'); if (!b) return;
+  } else if (fk?.task) { const close = fk.kind === 'close', s = close ? ts[fk.task]?.close : ts[fk.task]?.steps[fk.step - 1];
+    const b = s?.sid === job.sid && lastBlock(file, close ? 'task-close' : 'step-result'); if (!b) return;
     Object.assign(s, { status: 'done', summary: b.body.slice(0, 3000) });
   } else return;
   saveTasks(ts); };
@@ -185,12 +187,14 @@ const PERM_MCP = new URL('./perm-mcp.mjs', import.meta.url).pathname;
 const emit = (job, m) => {
   if (m.session_id && (m.subtype === 'init' || m.type === 'result')) job.sid = m.session_id;
   if (job.fork && job.sid && !job.fork.saved) { job.fork.saved = 1; const { parent, base } = job.fork, tk = job.task?.root && job.task;
-    writeFileSync(FORKS, JSON.stringify({ ...loadForks(), [job.sid]: { parent, base, ts: Date.now(), title: job.prompt.slice(0, 140), ...(tk && { kind: 'step', task: tk.root, step: tk.step }) } }, null, 1));
-    const ts = loadTasks(), s = tk && ts[tk.root]?.steps[tk.step - 1]; if (s) { Object.assign(s, { sid: job.sid, status: 'doing' }); delete s.summary; saveTasks(ts); } }
+    writeFileSync(FORKS, JSON.stringify({ ...loadForks(), [job.sid]: { parent, base, ts: Date.now(), title: job.prompt.slice(0, 140), ...(tk && { kind: tk.close ? 'close' : 'step', task: tk.root, ...(tk.step && { step: tk.step }) }) } }, null, 1));
+    const ts = loadTasks(), t = tk && ts[tk.root]; if (t && tk.close) t.close = {}; const s = t && (tk.close ? t.close : t.steps[tk.step - 1]);
+    if (s) { Object.assign(s, { sid: job.sid, status: 'doing' }); delete s.summary; saveTasks(ts); } }
   if (job.task?.plan && job.sid && !job.task.saved) { job.task.saved = 1; saveTasks({ ...loadTasks(), [job.sid]: { path: job.path, title: job.task.plan, goal: '', done: [], steps: [], created: Date.now() } }); }
   // task steps get a fixed "Bước N · title"; a task root is named from its description, not the long planning prompt
-  const stepT = job.sid && job.fresh && job.task?.root && loadTasks()[job.task.root]?.steps[job.task.step - 1]?.title;
-  if (stepT) { job.fresh = false; const t = `Bước ${job.task.step} · ${stepT}`.slice(0, 80); writeFileSync(TITLES, JSON.stringify({ ...loadTitles(), [job.sid]: t }, null, 1)); setImmediate(() => emit(job, { type: 'title', title: t })); }
+  const tr = job.sid && job.fresh && job.task?.root && loadTasks()[job.task.root];
+  const stepT = tr && (job.task.close ? `Đóng task · ${tr.title}` : tr.steps[job.task.step - 1] && `Bước ${job.task.step} · ${tr.steps[job.task.step - 1].title}`);
+  if (stepT) { job.fresh = false; const t = stepT.slice(0, 80); writeFileSync(TITLES, JSON.stringify({ ...loadTitles(), [job.sid]: t }, null, 1)); setImmediate(() => emit(job, { type: 'title', title: t })); }
   if (job.sid && job.fresh) { job.fresh = false; nameSession(job.sid, job.task?.plan || job.prompt).then(title => title && job.status === 'running' && emit(job, { type: 'title', title }), () => {}); }
   if (m.type === 'result') job.resulted = true; // process may linger a moment after the answer; don't block the next turn
   job.events.push(m);
@@ -225,8 +229,8 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   // fork = new session id seeded with the parent's history, optionally cut after assistant message `at`
   fork = !!(fork && resume); at = /^[\w-]+$/.test(at || '') ? at : null;
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
-  // task = { plan: title } on a fresh session (becomes a task root) or { root, step } on a fork (becomes that step's branch)
-  task = fork && /^[\w-]+$/.test(task?.root || '') && Number.isInteger(task.step) && task.step > 0 ? { root: task.root, step: task.step }
+  // task = { plan: title } on a fresh session (becomes a task root), { root, step } / { root, close: true } on a fork (a step's branch / the close-out)
+  task = fork && /^[\w-]+$/.test(task?.root || '') && (Number.isInteger(task.step) && task.step > 0 || task.close === true) ? { root: task.root, ...(task.close === true ? { close: true } : { step: task.step }) }
     : !resume && typeof task?.plan === 'string' && task.plan.trim() ? { plan: task.plan.trim().slice(0, 200) } : null;
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
