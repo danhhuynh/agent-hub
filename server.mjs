@@ -44,7 +44,11 @@ const byWalk = (p, rel) => { const tail = '/' + rel, q = [p];
     for (const e of dirents(d)) { seen++; const f = join(d, e.name);
       if (e.isDirectory()) { if (!SKIP.has(e.name)) q.push(f); } else if (f.endsWith(tail)) return f; } }
   return null; };
-const byTail = (p, rel) => !rel || /^[~/]/.test(rel) ? null : byGit(p, rel) || byWalk(p, rel);
+// searched across the same roots /file allows; the UI hands over root-absolute paths, so strip that prefix back off
+const byTail = (roots, rel) => { for (const p of roots) if (rel?.startsWith(p + '/')) { rel = rel.slice(p.length + 1); break; }
+  if (!rel || /^[~/]/.test(rel)) return null;
+  for (const p of roots) { const hit = byGit(p, rel) || byWalk(p, rel); if (hit) return resolve(p, hit); }
+  return null; };
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
 // ponytail: suggestions = every folder directly under ROOT, for the "Add project" autocomplete
 const suggest = () => readdirSync(ROOT, { withFileTypes: true })
@@ -346,7 +350,7 @@ const handle = async (req, res) => {
     if (!load().some(p => p.path === a.path)) return json(res, { error: 'unknown project' }, 400);
     const want = String(a.f || '').replace(/^~(?=\/)/, homedir());
     let f; try { f = realpathSync(resolve(a.path, want)); }
-    catch { try { f = realpathSync(resolve(a.path, byTail(a.path, want))); } catch { return json(res, { error: 'File không còn tồn tại' }, 404); } }
+    catch { try { f = realpathSync(byTail([a.path, sessDir(a.path)], want)); } catch { return json(res, { error: 'File không còn tồn tại' }, 404); } }
     // allowed roots: the project + its Claude data dir (~/.claude/projects/<proj>: memory/, session files)
     const roots = [a.path, sessDir(a.path)].flatMap(r => { try { return [realpathSync(r) + '/']; } catch { return []; } });
     if (!roots.some(r => f.startsWith(r))) return json(res, { error: 'File nằm ngoài project (và thư mục dữ liệu Claude của project), không xem được ở đây' }, 403);
