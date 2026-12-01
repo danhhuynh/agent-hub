@@ -389,6 +389,58 @@
   .text:focus { border-color:var(--acc); box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 15%, transparent); }
   .hint { font-size:12px; color:var(--dim); margin:8px 0 0; } .hint.err { color:var(--err); }
 
+  /* task mode: plan panel (timeline of steps), task prompts in the thread, step badges on the map */
+  #task { width:330px; }
+  .tkb { flex:1; overflow:auto; padding:14px 16px 18px; display:flex; flex-direction:column; gap:14px; }
+  .tk-goal { font-size:14px; font-weight:600; line-height:1.45; color:var(--fg); }
+  .tk-goal small { display:block; margin-bottom:4px; font-size:10.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
+  .tk-prog { display:flex; align-items:center; gap:10px; font-size:11.5px; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .tk-bar { flex:1; height:6px; border-radius:99px; background:var(--elev); overflow:hidden; }
+  .tk-bar i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg, var(--acc), var(--ok)); transition:width .4s; }
+  .tk-done { font-size:12px; color:var(--mut); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .tk-done summary { cursor:pointer; font-weight:600; color:var(--fg); list-style:none; display:flex; gap:6px; align-items:center; }
+  .tk-done summary::-webkit-details-marker { display:none; } .tk-done summary .ic { width:13px; height:13px; transition:rotate .2s; } .tk-done[open] summary .ic { rotate:180deg; }
+  .tk-done ul { margin:8px 0 0; padding:0 0 0 18px; display:grid; gap:4px; }
+  .tk-steps { list-style:none; margin:0; padding:0; }
+  .tk-s { position:relative; display:grid; grid-template-columns:28px 1fr; gap:10px; padding-bottom:16px; }
+  .tk-s:not(:last-child)::before { content:""; position:absolute; left:13px; top:30px; bottom:2px; width:2px; border-radius:2px; background:var(--line2); }
+  .tk-s.done:not(:last-child)::before { background:color-mix(in srgb, var(--ok) 55%, transparent); }
+  .tk-n { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; border:2px solid var(--line2); background:var(--panel); color:var(--mut); font:600 12px var(--mono); padding:0; cursor:default; }
+  .tk-n .ic { width:14px; height:14px; } .tk-s.live .tk-n { animation:pulse 1.4s infinite; }
+  .tk-s.doing .tk-n { border-color:var(--run); color:var(--run); box-shadow:0 0 0 4px color-mix(in srgb, var(--run) 15%, transparent); }
+  .tk-s.done .tk-n { border-color:var(--ok); background:var(--ok); color:#06281c; }
+  .tk-n[data-tick] { cursor:pointer; } .tk-n[data-tick]:hover { border-color:var(--ok); }
+  .tk-c { min-width:0; padding-top:4px; display:flex; flex-direction:column; gap:4px; }
+  .tk-t { font-size:13px; font-weight:600; color:var(--fg); line-height:1.35; }
+  .tk-s.done .tk-t { color:var(--mut); }
+  .tk-c code, .tk-done code, .mnode.ghost code { font:11px var(--mono); padding:0 4px; border-radius:4px; background:var(--elev); color:var(--fg); }
+  .tk-d { font-size:12px; line-height:1.45; color:var(--dim); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .tk-s.cur { --cur:var(--acc); } .tk-s.cur .tk-c { padding:6px 10px 8px; margin:-2px 0 0 -4px; border-radius:10px; background:color-mix(in srgb, var(--acc) 10%, transparent); border:1px solid color-mix(in srgb, var(--acc) 30%, transparent); }
+  .tk-a { display:flex; gap:6px; flex-wrap:wrap; margin-top:3px; }
+  .tk-a button { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:7px; border:1px solid var(--line2); background:var(--panel); color:var(--fg); font:inherit; font-size:12px; font-weight:500; cursor:pointer; }
+  .tk-a button:hover { border-color:var(--acc); color:var(--acc); } .tk-a .ic { width:12px; height:12px; }
+  .tk-a .go { background:var(--acc); border-color:var(--acc); color:#fff; } .tk-a .go:hover { background:var(--acc2); color:#fff; }
+  .tk-a button:disabled { opacity:.45; cursor:not-allowed; }
+  .tk-sum { font-size:12px; color:var(--mut); } .tk-sum summary { cursor:pointer; color:var(--ok); font-weight:500; }
+  .tk-sum pre { margin:6px 0 0; padding:8px 10px; border-radius:8px; background:var(--elev); font:11.5px/1.55 var(--mono); white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; }
+  .tk-empty { display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; padding:30px 8px; font-size:12.5px; color:var(--dim); }
+  .tk-empty b { color:var(--fg); font-size:13.5px; } .tk-empty .spin { width:18px; height:18px; }
+  .tk-root { align-self:flex-start; }
+  .utag { display:inline-flex; align-items:center; gap:5px; margin-bottom:6px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; color:var(--acc); background:color-mix(in srgb, var(--acc) 14%, transparent); }
+  .utag .ic { width:12px; height:12px; }
+  .uins { margin-top:6px; font-size:12px; color:var(--mut); white-space:normal; } .uins summary { cursor:pointer; color:var(--dim); }
+  .uins div { margin-top:6px; white-space:pre-wrap; font:11.5px/1.5 var(--mono); max-height:260px; overflow:auto; }
+  .cbw:has(code.language-task-plan), .cbw:has(code.language-step-result) { border-color:color-mix(in srgb, var(--ok) 40%, var(--line)); }
+  .pill.task { color:var(--ok); background:color-mix(in srgb, var(--ok) 12%, transparent); border-color:color-mix(in srgb, var(--ok) 30%, transparent); }
+  .pill.task::before { display:none; } .pill.task .ic { width:11px; height:11px; }
+  .mstep { flex:none; width:24px; height:24px; border-radius:50%; display:grid; place-items:center; border:2px solid var(--line2); font:700 11px var(--mono); color:var(--mut); background:var(--panel); }
+  .mstep .ic { width:12px; height:12px; }
+  .mstep.doing { border-color:var(--run); color:var(--run); } .mstep.done { border-color:var(--ok); background:var(--ok); color:#06281c; }
+  .mstep.root { border-color:var(--acc); color:var(--acc); }
+  .mbar { height:4px; border-radius:99px; background:var(--elev); overflow:hidden; } .mbar i { display:block; height:100%; background:linear-gradient(90deg, var(--acc), var(--ok)); }
+  .mgo { margin-left:auto; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:6px; border:0; background:var(--acc); color:#fff; font:inherit; font-size:11px; font-weight:600; cursor:pointer; opacity:0; transition:opacity .15s; }
+  .mgo .ic { width:10px; height:10px; }
+
   @media (max-width:760px) { .fside, .fside.viewing { position:absolute; inset:64px 0 0 auto; width:100%; z-index:5; } .app { grid-template-columns:1fr; grid-template-rows:auto minmax(0, 1fr); } .side { max-height:35vh; border-right:0; border-bottom:1px solid var(--line); } .home { padding-top:32px; } .sgrid { grid-template-columns:repeat(2, 1fr); } .secs { padding:4px 16px 16px; } .opt { max-width:92px; } }
 </style>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -513,6 +565,10 @@
     .mnode:hover .mfork { @apply opacity-100; } .mfork:hover { background:var(--acc); color:#fff; border-color:var(--acc); box-shadow:0 0 18px rgb(232 130 92/.6); }
     .mfoot { @apply text-xs; color:var(--dim); }
     .mold { @apply text-xs cursor-pointer bg-transparent border-0 p-0; color:var(--acc); } .mold:hover { text-decoration:underline; }
+    .mnode.ghost { @apply border-dashed; background:rgb(255 255 255/.015); box-shadow:none; opacity:.72; }
+    .mnode.ghost:hover { opacity:1; } .mnode.ghost:hover .mgo { opacity:1; }
+    .mnode.task { border-color:rgb(52 211 153/.45); }
+    .mcanvas > svg path.ghost { stroke:rgb(255 255 255/.18); stroke-dasharray:4 6; filter:none; }
     .mempty { @apply flex flex-col items-center gap-2 text-center mx-auto mt-16 max-w-md text-sm; color:var(--dim); }
     .mempty > .ic { width:34px; height:34px; color:var(--acc); } .mempty > b { @apply text-base; color:var(--fg); }
     .lmap { border-color:rgb(232 130 92/.4); color:var(--acc); }
@@ -587,6 +643,7 @@
         <button class="btn" id="ctxBtn" hidden title="Context: token session này đang chiếm (như /context)"></button>
         <div class="ctxpop" id="ctxPop" hidden></div>
         <button class="btn" id="forkBtn" hidden title="Tạo nhánh mới từ cuối session này — session gốc giữ nguyên"></button>
+        <button class="btn" id="taskBtn" hidden title="Kế hoạch các bước của task này"></button>
         <button class="btn" id="filesBtn" hidden></button>
         <button class="btn" id="histBtn" hidden></button>
         <span class="pill" id="dStatus"></span>
@@ -594,6 +651,10 @@
       <div class="lineage" id="lineage" hidden></div>
       <div class="dbody">
         <div class="scroll" id="thread"></div>
+        <aside class="fside" id="task" hidden>
+          <div class="dh"><b><span data-icon="task"></span>Task <span class="cnt" id="tkCount"></span></b><button class="icon-btn" id="taskClose" data-icon="x" title="Ẩn kế hoạch"></button></div>
+          <div class="tkb" id="tkBody"></div>
+        </aside>
         <aside class="fside" id="files" hidden>
           <div class="dh"><b><span data-icon="file"></span>Files <span class="cnt" id="fCount"></span></b><button class="icon-btn" id="filesClose" data-icon="x" title="Ẩn sidebar"></button></div>
           <div id="flist"></div><div id="fview"></div>
@@ -684,6 +745,8 @@ const ICONS = {
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L5 21"/>',
+  task: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5"/><circle cx="5" cy="18" r="1.4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', back: '<path d="m15 18-6-6 6-6"/>',
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',
   send: '<path d="M12 19V5M5 12l7-7 7 7"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
@@ -776,7 +839,7 @@ function render() {
     $('#backBtn').innerHTML = `${I('back')}${esc(nameOf(j.path))}`;
     $('#forkBtn').hidden = !j.sid || busy; $('#forkBtn').innerHTML = `${I('fork')}Fork`;
     const cx = ctxCache[j.sid]; $('#ctxBtn').hidden = !j.sid; $('#ctxBtn').innerHTML = `<span class="ring" style="--p:${cx?.pct || 0}"></span>${cx ? `${cx.pct}% · ${esc(cx.used)}` : 'Context'}`;
-    renderLineage(j); if (j.turn) turnSum(j.turn);
+    renderLineage(j); renderTask(j); if (j.turn) turnSum(j.turn);
     const nf = j.files.size + j.refs.size;
     $('#filesBtn').hidden = !nf || filesOpen; $('#filesBtn').innerHTML = `${I('file')}Files <span class="cnt">${nf}</span>`;
     $('#files').hidden = !nf || !filesOpen; if (nf && filesOpen) renderFiles(j);
@@ -832,6 +895,72 @@ $('#lineage').onclick = e => { if (e.target.closest('[data-map]')) { mapFocus = 
 const startFork = (j, at, label, prompt = '') => { forkDraft = { from: j, at, label }; if (prompt) setPrompt(prompt); render(); $('#prompt').focus(); };
 $('#forkBtn').onclick = () => startFork(view.job, null, 'toàn bộ lịch sử');
 $('#forkBar').onclick = e => { if (e.target.closest('[data-cancel]')) { forkDraft = null; render(); } };
+// ── Task mode: /task → planning session (task root); each step = a fork cut at the plan message, earlier step results injected
+const taskLists = {}; // path → [{ root, path, title, goal, done[], steps[{ title, detail, status, sid?, summary? }], base }]
+const loadTasks = p => api(`/tasks?${qs({ path: p })}`).then(l => { taskLists[p] = l; render(); }).catch(() => {});
+let taskOpen = store.get('taskOpen') ?? true;
+const doneN = t => t.steps.filter(s => s.status === 'done').length;
+const icode = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>'); // plan text: `x` → inline code
+// → { t: task, n: 0 for the plan session | step number } or null when the session is not part of a task
+const taskOf = j => { if (!j?.path) return null; const ts = taskLists[j.path] || [], info = j.sid && infoOf(j.path, j.sid);
+  const r = j.sid && ts.find(t => t.root === j.sid); if (r) return { t: r, n: 0 };
+  for (const t of ts) { const i = t.steps.findIndex(s => s.sid && s.sid === j.sid); if (i >= 0) return { t, n: i + 1 }; }
+  const root = j.task?.root || info?.task, t = root && ts.find(x => x.root === root); if (t) return { t, n: j.task?.step || info?.step || 0 };
+  return j.task?.plan ? { t: { root: j.sid, path: j.path, title: j.task.plan, goal: '', done: [], steps: [] }, n: 0 } : null; };
+const PLAN_TAG = '[Task mode · lập kế hoạch]', STEP_RE = /^\[Task mode\] Bước (\d+)\/(\d+): (.*)\n/;
+const planPrompt = desc => `${PLAN_TAG}\n<task>\n${desc}\n</task>\n
+Đọc code liên quan (chỉ đọc, chưa sửa gì) rồi lập kế hoạch. Thiếu thông tin quan trọng thì hỏi lại trước.
+- 3–7 bước, theo thứ tự làm. Mỗi bước làm trọn trong một session riêng (session đó chỉ thấy kế hoạch này và tóm tắt các bước trước) và có kết quả kiểm chứng được.
+- Mỗi bước ghi rõ: làm gì, ở file nào, kiểm tra thế nào.
+Kết thúc câu trả lời bằng đúng một khối như dưới (giữ nguyên các nhãn). Muốn sửa kế hoạch về sau thì in lại toàn bộ khối.
+\`\`\`task-plan
+Mục tiêu: <một câu>
+Xong khi:
+- <tiêu chí kiểm chứng được>
+Bước:
+1. <tên ngắn> — <làm gì, file nào, kiểm tra thế nào>
+\`\`\``;
+const stepPrompt = (t, n) => { const s = t.steps[n - 1];
+  const prev = t.steps.slice(0, n - 1).map((x, i) => x.status === 'done' && `Bước ${i + 1} — ${x.title}\n${x.summary || '(đã xong, không có tóm tắt)'}`).filter(Boolean);
+  return `[Task mode] Bước ${n}/${t.steps.length}: ${s.title}\n<step>\n${s.detail || s.title}\n</step>\n\n`
+    + (prev.length ? `<previous-results>\n${prev.join('\n\n')}\n</previous-results>\n\n` : '')
+    + 'Kế hoạch đầy đủ ở phía trên. Chỉ làm bước này, không làm sang bước sau. Khi bước này xong, kết thúc câu trả lời bằng đúng một khối:\n```step-result\nQuyết định: …\nFile đã sửa: …\nCòn mở: …\nLệnh đã chạy: …\n```'; };
+const startStep = (t, n) => { const s = t.steps[n - 1]; if (!s || !t.base) return;
+  const nj = newJob(t.path, null, `Bước ${n} · ${s.title}`);
+  Object.assign(nj, { fork: { parent: t.root, at: t.base, base: t.base }, task: { root: t.root, step: n }, reattached: true });
+  Object.assign(s, { status: 'doing', sid: null, summary: null }); forkLine(nj, t.root); go({ name: 'detail', job: nj }); run(nj, stepPrompt(t, n)); };
+function renderTask(j) {
+  const tk = taskOf(j); $('#taskBtn').hidden = !tk || taskOpen; $('#task').hidden = !tk || !taskOpen; if (!tk) return;
+  const { t, n } = tk, N = t.steps.length, d = doneN(t), frac = N ? `${d}/${N}` : '';
+  $('#taskBtn').innerHTML = `${I('task')}Task${frac ? ` <span class="cnt">${frac}</span>` : ''}`; $('#tkCount').textContent = frac; $('#tkCount').hidden = !frac;
+  if (!N) return $('#tkBody').innerHTML = `<div class="tk-empty">${j.status === 'running' && !n
+    ? '<span class="spin"></span><b>Claude đang lập kế hoạch…</b><span>Đọc code rồi chia việc thành các bước. Kế hoạch sẽ hiện ở đây.</span>'
+    : `${I('task')}<b>Chưa có kế hoạch</b><span>Trả lời câu hỏi của Claude (nếu có) hoặc nhắn "lập kế hoạch đi". Khi câu trả lời có khối <code>task-plan</code>, các bước sẽ hiện ở đây.</span>`}</div>`;
+  const next = t.steps.findIndex(s => s.status === 'todo');
+  const step = (s, i) => { const k = i + 1, live = (k === n && j.status === 'running') || s.sid && projJobs(t.path).some(x => x.sid === s.sid && x.status === 'running');
+    const acts = live ? '' : (s.status === 'todo' ? `<button class="${i === next ? 'go' : ''}" data-go="${k}" ${t.base ? '' : 'disabled'}>${I('play')}Bắt đầu</button>` : '')
+      + (s.sid && k !== n ? `<button data-open="${k}">${I('link')}Mở</button>` : '')
+      + (s.sid ? `<button data-go="${k}" title="Chạy lại bước này ở nhánh mới; nhánh cũ giữ nguyên">${I('fork')}Làm lại</button>` : '');
+    return `<li class="tk-s ${s.status} ${k === n ? 'cur' : ''} ${live ? 'live' : ''}">
+      <button class="tk-n" ${s.sid ? `data-tick="${k}" title="${s.status === 'done' ? 'Bỏ đánh dấu xong' : 'Đánh dấu bước này đã xong'}"` : 'tabindex="-1"'}>${s.status === 'done' ? I('check') : k}</button>
+      <div class="tk-c"><div class="tk-t">${icode(s.title)}</div>${s.detail ? `<div class="tk-d" title="${esc(s.detail)}">${icode(s.detail)}</div>` : ''}
+        ${live ? '<span class="pill running">đang chạy</span>' : ''}${s.summary ? `<details class="tk-sum"><summary>Kết quả bước</summary><pre>${esc(s.summary)}</pre></details>` : ''}
+        ${acts ? `<div class="tk-a">${acts}</div>` : ''}</div></li>`; };
+  $('#tkBody').innerHTML = `<div class="tk-goal"><small>Mục tiêu</small>${icode(t.goal || t.title)}</div>
+    <div class="tk-prog"><div class="tk-bar"><i style="width:${d / N * 100}%"></i></div>${d}/${N} bước</div>
+    ${t.done.length ? `<details class="tk-done"><summary>${I('chev')}Xong khi (${t.done.length})</summary><ul>${t.done.map(x => `<li>${icode(x)}</li>`).join('')}</ul></details>` : ''}
+    <ol class="tk-steps">${t.steps.map(step).join('')}</ol>
+    ${n ? `<button class="btn tk-root" data-root>${I('task')}Mở session kế hoạch</button>` : ''}`;
+}
+const setTaskOpen = v => { taskOpen = v; store.set('taskOpen', v); render(); };
+$('#taskBtn').onclick = () => setTaskOpen(true);
+$('#taskClose').onclick = () => setTaskOpen(false);
+$('#tkBody').onclick = async e => { const tk = taskOf(view.job), b = e.target.closest('[data-go],[data-open],[data-tick],[data-root]'); if (!tk || !b) return; const { t } = tk;
+  if (b.dataset.root != null) return openSid(t.path, t.root);
+  if (b.dataset.open) return openSid(t.path, t.steps[b.dataset.open - 1].sid);
+  if (b.dataset.go) return startStep(t, +b.dataset.go);
+  const k = +b.dataset.tick, s = t.steps[k - 1]; s.status = s.status === 'done' ? 'doing' : 'done'; render();
+  try { Object.assign(t, await api('/tasks/step', 'POST', { root: t.root, step: k, status: s.status })); } catch (err) { note = err.message; } render(); };
 const forkLine = (j, par) => { const n = add(j, 'forkline', `${I('fork')}<span>Nhánh tách từ <b>${esc(infoOf(j.path, par)?.title || par.slice(0, 8))}</b> — phía trên là lịch sử kế thừa</span>`, true); n.dataset.sid = par; return n; };
 // ── turns: a prompt opens one; tools + interim notes fold into "steps", the trailing text becomes the final answer
 const ROBOT = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M16 4v4"/><rect x="5" y="8" width="22" height="17" rx="6" fill="currentColor" fill-opacity=".16"/><circle cx="12" cy="16" r="2.4" fill="currentColor" stroke="none"/><circle cx="20" cy="16" r="2.4" fill="currentColor" stroke="none"/></svg>';
@@ -861,9 +990,12 @@ function endTurn(j) {
 const SH_RE = /<bash-input>([\s\S]*?)<\/bash-input>\n<bash-stdout>[\s\S]*?<\/bash-stdout>[^\n]*\n*/g;
 const userMsg = (j, text, imgs = []) => { const t = newTurn(j), sh = [];
   const fl = []; text = text?.replace(SH_RE, (_, c) => (sh.push(c), '')).replace(/<attached-files>\n([\s\S]*?)\n<\/attached-files>/g, (_, l) => (fl.push(...l.split('\n')), '')).trim();
+  // task prompts: show the task / step title; the instructions sent along fold into a <details>
+  let tag = '', ins = ''; const pm = text?.startsWith(PLAN_TAG) && text.match(/<task>\n([\s\S]*?)\n<\/task>\n*([\s\S]*)$/), sm = !pm && text?.match(STEP_RE);
+  if (pm) [tag, text, ins] = [`${I('task')}Task · lập kế hoạch`, pm[1], pm[2]]; else if (sm) [tag, ins, text] = [`${I('task')}Bước ${sm[1]}/${sm[2]}`, text.slice(sm[0].length), sm[3]];
   const pics = sh.map(c => `<span class="ichip" title="Đã gửi kèm output của command này">$ ${esc(c.slice(0, 60))}</span>`).join('')
     + fl.map(p => `<span class="ichip" title="${esc(p)}">📎 ${esc(p.split('/').pop())}</span>`).join('') + (typeof imgs === 'number' ? (imgs ? `<span class="ichip">🖼 ${imgs} ảnh</span>` : '') : imgs.map(a => `<img src="${a.url}" alt="ảnh đính kèm">`).join(''));
-  const n = add(j, 'user', `${text ? `<div class="ut">${esc(text)}</div>` : ''}${pics ? `<div class="uimgs">${pics}</div>` : ''}`, true); t.el.prepend(n); n.dataset.at = j.lastAsst || '';
+  const n = add(j, 'user', `${tag ? `<div class="utag">${tag}</div>` : ''}${text ? `<div class="ut">${esc(text)}</div>` : ''}${ins ? `<details class="uins"><summary>Ngữ cảnh gửi kèm cho Claude</summary><div>${esc(ins.trim())}</div></details>` : ''}${pics ? `<div class="uimgs">${pics}</div>` : ''}`, true); t.el.prepend(n); n.dataset.at = j.lastAsst || '';
   n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button><button class="fk" title="Fork từ đây: sửa prompt này & chạy thành nhánh mới">${I('fork')}</button>`); return n; };
 
 // ponytail: map is a transient view; only grid/list persist, so opening a project always lands on sessions
@@ -900,6 +1032,11 @@ function mindMap() {
   const ids = new Set(tiles.map(t => t.id).filter(Boolean)), kids = new Map();
   const par = t => { const p = t.parent || t.job?.fork?.parent; return ids.has(p) ? p : null; };
   for (const t of tiles) if (par(t)) kids.set(par(t), [...(kids.get(par(t)) || []), t]);
+  // task mode: steps ordered by number; steps not started yet hang under the plan as dashed placeholders
+  const tks = taskLists[view.path] || [], tkRoot = new Map(tks.map(t => [t.root, t]));
+  const stepOf = new Map(tks.flatMap(t => t.steps.flatMap((s, i) => s.sid ? [[s.sid, { n: i + 1, s }]] : [])));
+  for (const t of tks) if (ids.has(t.root)) t.steps.forEach((s, i) => !s.sid && kids.set(t.root, [...(kids.get(t.root) || []), { ghost: true, t, n: i + 1, title: s.title, detail: s.detail, updated: Date.now() }]));
+  const sno = x => x.ghost ? x.n : stepOf.get(x.id)?.n || x.step || x.job?.task?.step || 99;
   // hide branches idle > 2 days; an old node stays if a descendant is still fresh, so trees never break apart
   const fresh = t => t.id === mapFocus || t.job?.status === 'running' || Date.now() - t.updated < 2 * 864e5 || (kids.get(t.id) || []).some(fresh);
   const keep = t => showOld || fresh(t); // showOld = same "show inactive" toggle as grid view
@@ -910,7 +1047,7 @@ function mindMap() {
   // ponytail: simple tidy tree (leaf slots, parent = mean of children); fine for the tens of nodes a project has
   let row = 0, depth = 0; const nodes = [], edges = [];
   const place = (t, d) => { depth = Math.max(depth, d);
-    const ks = (kids.get(t.id) || []).filter(keep).sort((a, b) => (a.ts || a.updated) - (b.ts || b.updated));
+    const ks = t.ghost ? [] : (kids.get(t.id) || []).filter(keep).sort((a, b) => sno(a) - sno(b) || (a.ts || a.updated) - (b.ts || b.updated));
     ks.forEach(k => place(k, d + 1));
     t.mx = d * (MW + GX); t.my = ks.length ? (ks[0].my + ks.at(-1).my) / 2 : row++ * (MH + GY);
     ks.forEach(k => edges.push({ a: t, b: k })); nodes.push({ t, d }); };
@@ -918,21 +1055,28 @@ function mindMap() {
   const W = (depth + 1) * (MW + GX), H = row * (MH + GY);
   const st = t => t.job?.waiting ? 'wait' : t.job?.status === 'running' ? 'running' : t.job?.status === 'error' ? 'error' : '';
   const path = ({ a, b }) => { const x1 = a.mx + MW, y1 = a.my + MH / 2, x2 = b.mx, y2 = b.my + MH / 2;
-    return `<path class="${st(b) === 'running' ? 'live' : ''}" style="--h:${hue(b.id || b.title)}" d="M${x1} ${y1} C${x1 + GX * .6} ${y1}, ${x2 - GX * .6} ${y2}, ${x2} ${y2}"/>`; };
-  const node = ({ t, d }) => { const prev = ((t.job?.status === 'running' && t.job.preview) || t.last || '').replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, '');
-    return `<div class="mnode ${d ? '' : 'root'} ${st(t)} ${t.id && t.id === mapFocus ? 'focus' : ''}" data-i="${t.i}" style="left:${t.mx}px;top:${t.my}px;--h:${hue(t.id || t.title)}" title="${esc(t.title || '')}">
-      <div class="mh">${agentIcon(t.id || t.title)}<b>${esc(t.title || 'Session mới')}</b></div>
-      <div class="mp">${esc(prev)}</div>
-      <div class="mm"><span>${st(t) === 'running' ? '<span style="color:var(--run)">● đang chạy</span>' : ago(t.updated)}</span>${t.model ? `<span class="mchip">${esc(t.model)}</span>` : ''}${(kids.get(t.id) || []).length ? `<span class="mchip">⑂ ${kids.get(t.id).length}</span>` : ''}</div>
+    return `<path class="${b.ghost ? 'ghost' : st(b) === 'running' ? 'live' : ''}" style="--h:${hue(b.id || b.title)}" d="M${x1} ${y1} C${x1 + GX * .6} ${y1}, ${x2 - GX * .6} ${y2}, ${x2} ${y2}"/>`; };
+  const node = ({ t, d }) => {
+    if (t.ghost) return `<div class="mnode ghost" data-ghost="${esc(t.t.root)}|${t.n}" style="left:${t.mx}px;top:${t.my}px;--h:${hue(t.t.root)}" title="${esc(t.detail || t.title)}">
+      <div class="mh"><span class="mstep">${t.n}</span><b>${esc(t.title)}</b></div><div class="mp">${icode(t.detail || '')}</div>
+      <div class="mm"><span>chưa bắt đầu</span>${t.t.base ? `<button class="mgo" data-go title="Chạy bước này ở nhánh mới từ kế hoạch">${I('play')}Bắt đầu</button>` : ''}</div></div>`;
+    const tr = tkRoot.get(t.id), sp = stepOf.get(t.id) || (t.step && tkRoot.has(t.task) && { n: t.step, s: { status: 'doing' } });
+    const prev = tr ? tr.goal || tr.title : ((t.job?.status === 'running' && t.job.preview) || t.last || '').replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, '');
+    const ic = sp ? `<span class="mstep ${sp.s.status}">${sp.s.status === 'done' ? I('check') : sp.n}</span>` : tr ? `<span class="mstep root">${I('task')}</span>` : agentIcon(t.id || t.title);
+    return `<div class="mnode ${d ? '' : 'root'} ${tr ? 'task' : ''} ${st(t)} ${t.id && t.id === mapFocus ? 'focus' : ''}" data-i="${t.i}" style="left:${t.mx}px;top:${t.my}px;--h:${hue(t.id || t.title)}" title="${esc(t.title || '')}">
+      <div class="mh">${ic}<b>${esc(t.title || 'Session mới')}</b></div>
+      <div class="mp" ${tr ? 'style="-webkit-line-clamp:1"' : ''}>${esc(prev)}</div>${tr && tr.steps.length ? `<div class="mbar"><i style="width:${doneN(tr) / tr.steps.length * 100}%"></i></div>` : ''}
+      <div class="mm"><span>${st(t) === 'running' ? '<span style="color:var(--run)">● đang chạy</span>' : ago(t.updated)}</span>${tr ? `<span class="mchip">${doneN(tr)}/${tr.steps.length} bước</span>` : `${t.model ? `<span class="mchip">${esc(t.model)}</span>` : ''}${(kids.get(t.id) || []).length ? `<span class="mchip">⑂ ${kids.get(t.id).length}</span>` : ''}`}</div>
       ${t.id ? `<button class="mfork" data-fork="${t.i}" title="Fork: tách nhánh mới từ cuối session này">${I('plus')}</button>` : ''}</div>`; };
   const solo = tiles.filter(t => t.id && !par(t) && !kids.has(t.id)).length;
   return `<div class="mcanvas" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${edges.map(path).join('')}</svg>${nodes.map(node).join('')}</div>
-    <p class="mfoot">${roots.length} cây · ${nodes.length} session có nhánh${old ? ` · ${oldBtn}` : ''}${solo ? ` · ${solo} session độc lập xem ở dạng lưới` : ''}</p>`;
+    <p class="mfoot">${roots.length} cây · ${nodes.filter(x => !x.t.ghost).length} session có nhánh${old ? ` · ${oldBtn}` : ''}${solo ? ` · ${solo} session độc lập xem ở dạng lưới` : ''}</p>`;
 }
 const tileHtml = (t, grp, attrs, sub = '') => {
   const st = grp === 'running' ? 'running' : t.job?.status === 'error' ? 'error' : grp === 'active' ? 'done' : 'idle';
   const kids = t.id ? kidsOf(t.path || view.path, t.id).length : 0, par = t.parent || t.job?.fork?.parent;
-  const badge = `<span class="tbadges">${par ? `<span class="pill fork" title="Nhánh fork từ session khác">${I('fork')}fork</span>` : kids ? `<span class="pill fork" title="${kids} nhánh fork từ session này">${I('fork')}${kids}</span>` : ''}${
+  const tr = t.id && (taskLists[t.path || view.path] || []).find(x => x.root === t.id), sn = t.step || t.job?.task?.step;
+  const badge = `<span class="tbadges">${tr ? `<span class="pill task" title="Task nhiều bước">${I('task')}Task ${doneN(tr)}/${tr.steps.length}</span>` : sn ? `<span class="pill task" title="Một bước của task">${I('task')}Bước ${sn}</span>` : par ? `<span class="pill fork" title="Nhánh fork từ session khác">${I('fork')}fork</span>` : kids ? `<span class="pill fork" title="${kids} nhánh fork từ session này">${I('fork')}${kids}</span>` : ''}${
     t.job?.waiting ? '<span class="pill warn">Cần duyệt</span>' : st === 'error' ? '<span class="pill error">Lỗi</span>' : ''}</span>`;
   const prev = (t.job?.status === 'running' && t.job.preview) || t.last || t.job?.preview || '';
   return `<button class="tile st-${t.job?.waiting ? 'wait' : st} ${grp === 'running' ? 'running' : ''}" ${attrs} style="--h:${hue(t.id || t.title)}" title="${esc(t.title || '')}">
@@ -1006,7 +1150,7 @@ function go(v, push = true) {
   if (v.name === 'detail') { $('#thread').replaceChildren(v.job.thread); if (!v.job.loaded) loadHistory(v.job); $('#thread').scrollTop = 1e9; }
   note = ''; render(); grow(); $('#prompt').focus();
 }
-const loadSessions = p => api(`/sessions?${qs({ path: p })}`).then(l => { sessionLists[p] = l; render(); }).catch(e => { sessionLists[p] = []; note = e.message; render(); });
+const loadSessions = p => loadTasks(p) && api(`/sessions?${qs({ path: p })}`).then(l => { sessionLists[p] = l; render(); }).catch(e => { sessionLists[p] = []; note = e.message; render(); });
 async function loadHistory(j) {
   j.loaded = true; j.turn = null;
   const wait = add(j, 'sys', 'Đang tải lịch sử…');
@@ -1053,6 +1197,10 @@ $('#sgrid').onclick = e => {
   if (e.target.closest('[data-toggle]')) { showOld = !showOld; render(); return; }
   const fk = e.target.closest('[data-fork]');
   if (fk) { const x = tiles[fk.dataset.fork]; mapFocus = x.id; go({ name: 'detail', job: x.job || newJob(view.path, x.id, x.title) }); return startFork(view.job, null, 'toàn bộ lịch sử'); }
+  const gh = e.target.closest('.mnode.ghost'); // step not started: ▶ starts it, the card opens the plan session
+  if (gh) { const [root, n] = gh.dataset.ghost.split('|'), tk = (taskLists[view.path] || []).find(x => x.root === root); if (!tk) return;
+    if (e.target.closest('[data-go]')) return startStep(tk, +n);
+    mapFocus = root; taskOpen = true; return openSid(tk.path, root); }
   const t = e.target.closest('.tile, .mnode'); if (!t) return;
   if (t.classList.contains('mnode')) mapFocus = tiles[t.dataset.i].id;
   if (t.dataset.new != null) return go({ name: 'detail', job: newJob(view.path) });
@@ -1124,7 +1272,8 @@ const loadTemplates = () => { api('/templates').then(t => { templates = t; rende
 const slashTok = () => { const p = $('#prompt'), c = p.selectionEnd, m = p.value.slice(0, c).match(/(?:^|\s)\/([\w:.-]*)$/);
   return m && { s: c - m[1].length - 1, c, q: m[1] }; };
 const slashList = () => { const m = slashTok(); if (!m) return [];
-  const q = m.q.toLowerCase(), sk = [{ name: 'btw', desc: 'Hỏi bên lề: chạy ở nhánh fork, session gốc giữ nguyên' }, ...skills].filter(s => s.name.toLowerCase().includes(q));
+  const q = m.q.toLowerCase(), sk = [{ name: 'btw', desc: 'Hỏi bên lề: chạy ở nhánh fork, session gốc giữ nguyên' },
+    { name: 'task', desc: 'Việc phức tạp: Claude lập kế hoạch nhiều bước, mỗi bước chạy ở một nhánh riêng' }, ...skills].filter(s => s.name.toLowerCase().includes(q));
   return [...templates.filter(t => t.name.startsWith(q)), ...sk.filter(s => s.name.toLowerCase().startsWith(q)), ...sk.filter(s => !s.name.toLowerCase().startsWith(q))].slice(0, 60); };
 function renderSlash() {
   const list = slashList(); $('#slash').hidden = !list.length;
@@ -1218,6 +1367,10 @@ $('#composer').onsubmit = async e => {
     setPrompt(''); if (view.job !== j) go({ name: 'detail', job: j });
     return runSh(j, cmd);
   }
+  // /task <việc> → new planning session (task root); the panel then drives one fork per step
+  const tm = prompt.match(/^\/task\s+([\s\S]+)/), task = tm && { plan: tm[1].trim() }; if (task) prompt = task.plan;
+  if (task && view.name === 'detail') { const nj = newJob(view.job.path, null, prompt); nj.task = task; forkDraft = null; setPrompt(''); take();
+    go({ name: 'detail', job: nj }); return run(nj, planPrompt(prompt), imgs); }
   if (view.name === 'detail') {
     // /btw is interactive-only in the CLI ("isn't available in this environment" under -p); hub emulates it as a fork so the main session stays clean
     const btw = prompt.match(/^\/btw\s+([\s\S]+)/); if (btw && view.job.sid && !forkDraft) { forkDraft = { from: view.job, at: null, label: 'btw' }; prompt = btw[1]; }
@@ -1240,7 +1393,7 @@ $('#composer').onsubmit = async e => {
   }
   if (!tgt.length) { note ||= 'Không xác định được project — hãy tick chọn bên trái.'; return render(); }
   store.set('lastPrompt', prompt); setPrompt(''); take();
-  const started = tgt.map(p => { const j = newJob(p, null, prompt); run(j, prompt, imgs); return j; });
+  const started = (task ? tgt.slice(0, 1) : tgt).map(p => { const j = newJob(p, null, prompt); if (task) j.task = task; run(j, task ? planPrompt(prompt) : prompt, imgs); return j; });
   go({ name: 'detail', job: started[0] });
 };
 
@@ -1281,7 +1434,7 @@ async function run(j, prompt, imgs = []) {
   const files = imgs.filter(a => a.file), pics = imgs.filter(a => !a.file);
   userMsg(j, files.length ? `${prompt}\n\n<attached-files>\n${files.map(f => f.name).join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
   try {
-    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || j.fork?.parent, fork: !j.sid && !!j.fork, at: j.fork?.at, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), model: $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
+    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || j.fork?.parent, fork: !j.sid && !!j.fork, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), model: $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
     j.jobId = r.id; await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }

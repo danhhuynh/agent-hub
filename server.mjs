@@ -102,6 +102,36 @@ const contextInfo = async (path, id) => {
 // title = the fork's own first prompt; the copied history would otherwise title it like its parent
 const FORKS = new URL('./forks.json', import.meta.url).pathname;
 const loadForks = () => existsSync(FORKS) ? JSON.parse(readFileSync(FORKS)) : {};
+// Task mode: a planning session (root) + one fork per step, all cut at the plan message (base)
+// tasks.json: root sid → { path, title, goal, done[], steps[{ title, detail, status: todo|doing|done, sid?, summary? }], base, created }
+const TASKS = new URL('./tasks.json', import.meta.url).pathname;
+const loadTasks = () => existsSync(TASKS) ? JSON.parse(readFileSync(TASKS)) : {};
+const saveTasks = t => writeFileSync(TASKS, JSON.stringify(t, null, 1));
+// newest assistant message holding a ```tag block → { uuid, body }
+const lastBlock = (file, tag) => { try { for (const m of jl(slice(file, 512e3, true)).reverse()) {
+  if (m.type !== 'assistant' || m.isSidechain || !Array.isArray(m.message?.content)) continue;
+  const b = m.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').match(new RegExp('```' + tag + '[ \\t]*\\n([\\s\\S]*?)```'));
+  if (b) return { uuid: m.uuid, body: b[1].trim() }; } } catch {} };
+// task-plan block: "Mục tiêu:/Goal:" line, "Xong khi:/Done:" bullets, "Bước:/Steps:" numbered "title — detail"
+const parsePlan = s => { const p = { goal: '', done: [], steps: [] }; let sec = '';
+  for (const l of s.replace(/\*\*/g, '').split('\n').map(l => l.trim()).filter(Boolean)) {
+    const h = l.match(/^(mục tiêu|goal|xong khi|done|bước|steps)\s*:\s*(.*)$/i);
+    if (h) { sec = /^[mg]/i.test(h[1]) ? 'goal' : /^[xd]/i.test(h[1]) ? 'done' : 'steps'; if (sec === 'goal') p.goal = h[2]; continue; }
+    const st = sec === 'steps' && l.match(/^\d+[.)]\s*(.+)$/), [title, ...rest] = st ? st[1].split(/\s+[—–-]\s+/) : [];
+    if (st) p.steps.push({ title: title.slice(0, 120), detail: rest.join(' — ').slice(0, 800) });
+    else if (sec === 'done') p.done.push(l.replace(/^[-*•]\s*/, '').slice(0, 300));
+    else if (sec === 'goal') p.goal += ' ' + l;
+  }
+  return { ...p, goal: p.goal.trim().slice(0, 500), done: p.done.slice(0, 10), steps: p.steps.slice(0, 12) }; };
+// after each run: re-read the plan of a task root / the result of a step (claude has flushed the jsonl by process close)
+const syncTask = job => { if (!job.sid) return; const ts = loadTasks(), file = join(sessDir(job.path), `${job.sid}.jsonl`), root = ts[job.sid], fk = loadForks()[job.sid];
+  if (root) { const b = lastBlock(file, 'task-plan'), p = b && parsePlan(b.body); if (!p?.steps.length) return;
+    const keep = s => s?.sid ? { status: s.status, sid: s.sid, summary: s.summary } : {}; // re-plan: steps already started keep their branch
+    ts[job.sid] = { ...root, ...p, base: b.uuid, steps: [...p.steps.map((s, i) => ({ ...s, status: 'todo', ...keep(root.steps[i]) })), ...root.steps.slice(p.steps.length).filter(s => s.sid)] };
+  } else if (fk?.task) { const s = ts[fk.task]?.steps[fk.step - 1], b = s?.sid === job.sid && lastBlock(file, 'step-result'); if (!b) return;
+    Object.assign(s, { status: 'done', summary: b.body.slice(0, 3000) });
+  } else return;
+  saveTasks(ts); };
 const lastAsst = file => { try { return jl(slice(file, 256e3, true)).reverse().find(m => m.type === 'assistant' && !m.isSidechain)?.uuid; } catch {} };
 const listSessions = p => {
   const d = sessDir(p), forks = loadForks(), names = loadTitles(); if (!existsSync(d)) return [];
@@ -138,8 +168,14 @@ const perms = new Map(); // permission request id → { job, res, m } (res = the
 const PERM_MCP = new URL('./perm-mcp.mjs', import.meta.url).pathname;
 const emit = (job, m) => {
   if (m.session_id && (m.subtype === 'init' || m.type === 'result')) job.sid = m.session_id;
-  if (job.fork && job.sid && !job.fork.saved) { job.fork.saved = 1; const { parent, base } = job.fork; writeFileSync(FORKS, JSON.stringify({ ...loadForks(), [job.sid]: { parent, base, ts: Date.now(), title: job.prompt.slice(0, 140) } }, null, 1)); }
-  if (job.sid && job.fresh) { job.fresh = false; nameSession(job.sid, job.prompt).then(title => title && job.status === 'running' && emit(job, { type: 'title', title }), () => {}); }
+  if (job.fork && job.sid && !job.fork.saved) { job.fork.saved = 1; const { parent, base } = job.fork, tk = job.task?.root && job.task;
+    writeFileSync(FORKS, JSON.stringify({ ...loadForks(), [job.sid]: { parent, base, ts: Date.now(), title: job.prompt.slice(0, 140), ...(tk && { kind: 'step', task: tk.root, step: tk.step }) } }, null, 1));
+    const ts = loadTasks(), s = tk && ts[tk.root]?.steps[tk.step - 1]; if (s) { Object.assign(s, { sid: job.sid, status: 'doing' }); delete s.summary; saveTasks(ts); } }
+  if (job.task?.plan && job.sid && !job.task.saved) { job.task.saved = 1; saveTasks({ ...loadTasks(), [job.sid]: { path: job.path, title: job.task.plan, goal: '', done: [], steps: [], created: Date.now() } }); }
+  // task steps get a fixed "Bước N · title"; a task root is named from its description, not the long planning prompt
+  const stepT = job.sid && job.fresh && job.task?.root && loadTasks()[job.task.root]?.steps[job.task.step - 1]?.title;
+  if (stepT) { job.fresh = false; const t = `Bước ${job.task.step} · ${stepT}`.slice(0, 80); writeFileSync(TITLES, JSON.stringify({ ...loadTitles(), [job.sid]: t }, null, 1)); setImmediate(() => emit(job, { type: 'title', title: t })); }
+  if (job.sid && job.fresh) { job.fresh = false; nameSession(job.sid, job.task?.plan || job.prompt).then(title => title && job.status === 'running' && emit(job, { type: 'title', title }), () => {}); }
   if (m.type === 'result') job.resulted = true; // process may linger a moment after the answer; don't block the next turn
   job.events.push(m);
   const line = JSON.stringify(m) + '\n'; job.subs.forEach(r => r.write(line));
@@ -156,7 +192,7 @@ const UP = new URL('./uploads', import.meta.url).pathname;
 const pruneUploads = () => { let ds = []; try { ds = readdirSync(UP); } catch {}
   for (const d of ds) try { if (Date.now() - statSync(join(UP, d)).mtimeMs > 7 * 864e5) rmSync(join(UP, d), { recursive: true, force: true }); } catch {} };
 pruneUploads(); setInterval(pruneUploads, 864e5).unref();
-const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files }) => {
+const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, task }) => {
   // pasted images can't ride on argv: send one stream-json user message on stdin instead (CLI exits when stdin closes)
   const imgs = (Array.isArray(images) ? images : []).filter(i => IMG.test(i?.media_type) && typeof i.data === 'string').slice(0, 10);
   const id = randomUUID();
@@ -173,13 +209,16 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   // fork = new session id seeded with the parent's history, optionally cut after assistant message `at`
   fork = !!(fork && resume); at = /^[\w-]+$/.test(at || '') ? at : null;
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
+  // task = { plan: title } on a fresh session (becomes a task root) or { root, step } on a fork (becomes that step's branch)
+  task = fork && /^[\w-]+$/.test(task?.root || '') && Number.isInteger(task.step) && task.step > 0 ? { root: task.root, step: task.step }
+    : !resume && typeof task?.plan === 'string' && task.plan.trim() ? { plan: task.plan.trim().slice(0, 200) } : null;
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
   if (!imgs.length) args.push('--', prompt); // after `--`: a prompt like "- fix X" is not a CLI option
   const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
   if (imgs.length) child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [
     ...(prompt.trim() ? [{ type: 'text', text: prompt }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
-  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, fork: fork && { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) }, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
+  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, fork: fork && { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) }, task, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
   jobs.set(id, job);
   let buf = '';
   child.stdout.on('data', d => { buf += d; const ls = buf.split('\n'); buf = ls.pop();
@@ -191,6 +230,7 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
 };
 const finish = (job, code) => {
   for (const [pid, p] of perms) if (p.job === job) answer(pid, false, 'Run ended');
+  try { syncTask(job); } catch (e) { emit(job, { type: 'stderr', text: `task sync: ${e.message}` }); }
   job.status = job.stopped ? 'stopped' : code ? 'error' : 'done'; job.ended = Date.now();
   emit(job, { type: 'exit', code, stopped: !!job.stopped });
   job.subs.forEach(r => r.end()); job.subs.clear();
@@ -274,9 +314,15 @@ const handle = async (req, res) => {
   }
   if (route === 'DELETE /templates') { const { name } = await body(req); return json(res, saveTpl(loadTpl().filter(t => t.name !== name))); }
   if (route === 'GET /active') return json(res, activeSessions(Math.min(Number(q.minutes) || 60, 1440)));
-  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context') {
+  if (route === 'POST /tasks/step') { // manual tick: mark a step done / not done
+    const b = await body(req), ts = loadTasks(), s = ts[b.root]?.steps[b.step - 1];
+    if (!s || !['todo', 'doing', 'done'].includes(b.status)) return json(res, { error: 'Không tìm thấy bước' }, 404);
+    s.status = b.status; saveTasks(ts); return json(res, { root: b.root, ...ts[b.root] });
+  }
+  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks') {
     if (!load().some(p => p.path === q.path)) return json(res, { error: 'unknown project' }, 400);
     if (route === 'GET /sessions') return json(res, listSessions(q.path));
+    if (route === 'GET /tasks') return json(res, Object.entries(loadTasks()).filter(([, t]) => t.path === q.path).map(([root, t]) => ({ root, ...t })));
     if (!/^[\w-]+$/.test(q.id || '')) return json(res, { error: 'bad id' }, 400);
     if (route === 'GET /context') try { return json(res, await contextInfo(q.path, q.id)); } catch (e) { return json(res, { error: e.message }, 500); }
     try { return json(res, readSession(q.path, q.id)); } catch { return json(res, { error: 'Không tìm thấy session' }, 404); }

@@ -4,6 +4,7 @@ projects.json
 templates.json
 titles.json
 forks.json
+tasks.json
 uploads/
 workspace/
 node_modules/
