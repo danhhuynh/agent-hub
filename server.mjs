@@ -34,9 +34,17 @@ const branchOf = p => { try { const g = a => execFileSync('git', ['-C', p, ...a]
   return g(['branch', '--show-current']) || '@' + g(['rev-parse', '--short', 'HEAD']); } catch { return null; } };
 const save = ps => (writeFileSync(DB, JSON.stringify(ps.filter(p => !p.general), null, 2)), load());
 // a reply often names a file by its tail only (`sessions_controller.rb`); resolve that against the repo's tracked files
-const byTail = (p, rel) => { if (!rel || /^[~/]/.test(rel)) return null;
-  try { return execFileSync('git', ['-C', p, 'ls-files', '-z'], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000, maxBuffer: 64e6 })
-    .toString().split('\0').filter(l => l === rel || l.endsWith('/' + rel)).sort((a, b) => a.length - b.length)[0] || null; } catch { return null; } };
+const byGit = (p, rel) => { try { return execFileSync('git', ['-C', p, 'ls-files', '-z'], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000, maxBuffer: 64e6 })
+  .toString().split('\0').filter(l => l === rel || l.endsWith('/' + rel)).sort((a, b) => a.length - b.length)[0] || null; } catch { return null; } };
+// …and for untracked files, or a project folder that is no git repo at all, a bounded breadth-first walk (shallowest wins)
+const SKIP = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'target', 'coverage', 'tmp', '.next', '.venv', '__pycache__']);
+const dirents = d => { try { return readdirSync(d, { withFileTypes: true }); } catch { return []; } };
+const byWalk = (p, rel) => { const tail = '/' + rel, q = [p];
+  for (let seen = 0; q.length && seen < 20000;) { const d = q.shift();
+    for (const e of dirents(d)) { seen++; const f = join(d, e.name);
+      if (e.isDirectory()) { if (!SKIP.has(e.name)) q.push(f); } else if (f.endsWith(tail)) return f; } }
+  return null; };
+const byTail = (p, rel) => !rel || /^[~/]/.test(rel) ? null : byGit(p, rel) || byWalk(p, rel);
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
 // ponytail: suggestions = every folder directly under ROOT, for the "Add project" autocomplete
 const suggest = () => readdirSync(ROOT, { withFileTypes: true })
