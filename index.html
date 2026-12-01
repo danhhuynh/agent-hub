@@ -1567,8 +1567,11 @@ $('#flist').onclick = async e => {
   f === openFile ? (closeFile(), renderFiles(j)) : showFile(j, f);
 };
 // `path/to/file.ext` in Claude's replies → clickable + listed under "Nhắc tới" (covers files made via Bash, which the tool list can't see)
-const PATH_RE = /^(~|\.{1,2})?\/?[\w.@+-]+(\/[\w.@+-]+)*\.[a-z0-9]{1,8}(:\d+)?$/i;
-const markPaths = (j, n) => n.querySelectorAll('code').forEach(c => { if (!c.closest('pre') && PATH_RE.test(c.textContent)) { c.classList.add('fpath'); j.refs.add(absPath(j, c.textContent.replace(/:\d+$/, ''))); } });
+const PATH_RE = /^(~|\.{1,2})?\/?[\w.+-]+(\/[\w.@+-]+)*(:\d+)?$/;
+// ponytail: extension allow-list, else every email / domain / `Foo.bar` call in a reply lands in the file list and 404s
+const EXT_RE = /\.(m?[jt]sx?|cjs|rb|erb|rake|py|php|go|rs|java|kt|swift|cc?|cpp|hh?|cs|sh|bash|zsh|fish|sql|html?|css|s[ca]ss|vue|svelte|json|ya?ml|toml|ini|env|lock|xml|gradle|tf|tfvars|conf|cfg|properties|md|mdx|txt|csv|tsv|log|ipynb|plist|gemspec|dockerfile)$/i;
+const isPath = s => PATH_RE.test(s) && EXT_RE.test(s.replace(/:\d+$/, ''));
+const markPaths = (j, n) => n.querySelectorAll('code').forEach(c => { if (!c.closest('pre') && isPath(c.textContent)) { c.classList.add('fpath'); j.refs.add(absPath(j, c.textContent.replace(/:\d+$/, ''))); } });
 // links in answers / file viewer open in a new tab, never replace the hub (in-app #routes excepted)
 document.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || a.getAttribute('href').startsWith('#')) return;
   e.preventDefault(); window.open(a.href, '_blank', 'noopener'); });
@@ -1593,7 +1596,8 @@ async function showFile(j, f) {
   try {
     const r = await api(`/file?${qs({ path: j.path, f })}`); if (openFile !== f) return;
     fileText = r.text;
-    const meta = `<div class="fmeta"><span title="${esc(f)}">${esc(f)} · ${r.size < 1024 ? r.size + ' B' : (r.size / 1024).toFixed(1) + ' KB'} · sửa ${ago(r.mtime)}${r.truncated ? ' · chỉ hiện 500 KB đầu' : ''}</span>${r.binary ? '' : `<button class="btn fcopy">${I('copy')}Copy</button>`}<button class="icon-btn fclose" title="Đóng file">${I('x')}</button></div>`;
+    const rf = r.real || f; // server may have resolved a tail-only path (`foo.rb`) to its real spot in the repo
+    const meta = `<div class="fmeta"><span title="${esc(rf)}">${esc(rf)} · ${r.size < 1024 ? r.size + ' B' : (r.size / 1024).toFixed(1) + ' KB'} · sửa ${ago(r.mtime)}${r.truncated ? ' · chỉ hiện 500 KB đầu' : ''}</span>${r.binary ? '' : `<button class="btn fcopy">${I('copy')}Copy</button>`}<button class="icon-btn fclose" title="Đóng file">${I('x')}</button></div>`;
     v.innerHTML = meta + (r.binary ? '<div class="empty">File nhị phân, không hiển thị.</div>'
       : /\.md$/i.test(f) ? `<div class="ai">${md(r.text)}</div>` : /\.tsv$/i.test(f) ? tsvTable(r.text) : `<pre>${esc(r.text)}</pre>`);
   } catch (err) { v.innerHTML = `<div class="empty">${esc(err.message)}</div>`; }

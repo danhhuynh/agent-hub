@@ -33,6 +33,10 @@ const load = () => [GENERAL, ...(existsSync(DB) ? JSON.parse(readFileSync(DB)) :
 const branchOf = p => { try { const g = a => execFileSync('git', ['-C', p, ...a], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).toString().trim();
   return g(['branch', '--show-current']) || '@' + g(['rev-parse', '--short', 'HEAD']); } catch { return null; } };
 const save = ps => (writeFileSync(DB, JSON.stringify(ps.filter(p => !p.general), null, 2)), load());
+// a reply often names a file by its tail only (`sessions_controller.rb`); resolve that against the repo's tracked files
+const byTail = (p, rel) => { if (!rel || /^[~/]/.test(rel)) return null;
+  try { return execFileSync('git', ['-C', p, 'ls-files', '-z'], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000, maxBuffer: 64e6 })
+    .toString().split('\0').filter(l => l === rel || l.endsWith('/' + rel)).sort((a, b) => a.length - b.length)[0] || null; } catch { return null; } };
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
 // ponytail: suggestions = every folder directly under ROOT, for the "Add project" autocomplete
 const suggest = () => readdirSync(ROOT, { withFileTypes: true })
@@ -332,7 +336,9 @@ const handle = async (req, res) => {
   if (route === 'GET /file' || route === 'POST /file/reveal') {
     const a = route === 'GET /file' ? q : await body(req);
     if (!load().some(p => p.path === a.path)) return json(res, { error: 'unknown project' }, 400);
-    let f; try { f = realpathSync(resolve(a.path, String(a.f || '').replace(/^~(?=\/)/, homedir()))); } catch { return json(res, { error: 'File không còn tồn tại' }, 404); }
+    const want = String(a.f || '').replace(/^~(?=\/)/, homedir());
+    let f; try { f = realpathSync(resolve(a.path, want)); }
+    catch { try { f = realpathSync(resolve(a.path, byTail(a.path, want))); } catch { return json(res, { error: 'File không còn tồn tại' }, 404); } }
     // allowed roots: the project + its Claude data dir (~/.claude/projects/<proj>: memory/, session files)
     const roots = [a.path, sessDir(a.path)].flatMap(r => { try { return [realpathSync(r) + '/']; } catch { return []; } });
     if (!roots.some(r => f.startsWith(r))) return json(res, { error: 'File nằm ngoài project (và thư mục dữ liệu Claude của project), không xem được ở đây' }, 403);
@@ -340,8 +346,8 @@ const handle = async (req, res) => {
     if (route === 'POST /file/reveal') { spawn('open', ['-R', f], { stdio: 'ignore', detached: true }).unref(); return json(res, { ok: true }); }
     const st = statSync(f); if (!st.isFile()) return json(res, { error: 'Không phải file' }, 400);
     const MAX = 512e3, buf = Buffer.alloc(Math.min(st.size, MAX)), fd = openSync(f, 'r'); readSync(fd, buf, 0, buf.length, 0); closeSync(fd);
-    if (buf.subarray(0, 8000).includes(0)) return json(res, { binary: true, size: st.size, mtime: st.mtimeMs });
-    return json(res, { text: buf.toString('utf8'), size: st.size, mtime: st.mtimeMs, truncated: st.size > MAX });
+    if (buf.subarray(0, 8000).includes(0)) return json(res, { binary: true, real: f, size: st.size, mtime: st.mtimeMs });
+    return json(res, { text: buf.toString('utf8'), real: f, size: st.size, mtime: st.mtimeMs, truncated: st.size > MAX });
   }
 
   if (route === 'POST /route') {
