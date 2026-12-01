@@ -235,7 +235,8 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
   if (!imgs.length) args.push('--', prompt); // after `--`: a prompt like "- fix X" is not a CLI option
-  const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+  // AGENT_HUB=1: hooks that nag about context (context-guard) stay quiet here — the hub splits a long run into task steps instead
+  const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, AGENT_HUB: '1' } });
   if (imgs.length) child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [
     ...(prompt.trim() ? [{ type: 'text', text: prompt }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
   const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, fork: fork && { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) }, task, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
