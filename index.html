@@ -300,6 +300,14 @@
   .perm .pa { display:flex; justify-content:flex-end; align-items:center; gap:8px; font-size:13px; }
   .perm.done { border-color:var(--line); background:var(--panel); } .perm.done pre { max-height:72px; } .perm.done .ph { color:var(--dim); }
   .perm .ok { color:var(--ok); } .perm .no { color:var(--err); }
+  .perm .pq { display:flex; flex-direction:column; gap:7px; padding:10px 12px; background:var(--side); border:1px solid var(--line); border-radius:8px; }
+  .perm .pqh { font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--dim); }
+  .perm .pqq { font-size:13.5px; line-height:1.5; }
+  .perm .popt { display:flex; flex-direction:column; gap:2px; width:100%; padding:8px 10px; text-align:left; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--fg); font:inherit; font-size:13px; cursor:pointer; }
+  .perm .popt:hover { border-color:var(--acc); } .perm .popt small { color:var(--mut); font-size:12px; line-height:1.45; }
+  .perm .popt.on { border-color:var(--acc); background:color-mix(in srgb, var(--acc) 14%, transparent); }
+  .perm .poth { width:100%; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--fg); font:inherit; font-size:13px; }
+  .perm.done .popt:not(.on), .perm.done .poth { display:none; } .perm.done .popt.on { cursor:default; }
   .pill.warn { color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, transparent); border-color:color-mix(in srgb, var(--warn) 28%, transparent); }
   .tin.busy:not(:has(.turn))::after { content:"Claude đang làm…"; color:var(--mut); font-size:13px; padding-left:20px; background:radial-gradient(circle at 5px 50%, var(--run) 3.5px, transparent 4px) no-repeat; animation:pulse 1.4s infinite; }
 
@@ -1514,7 +1522,37 @@ async function restoreJobs() {
   saveQ(); // drop queues of jobs that are gone
 }
 const permArg = m => { const i = m.input || {}; return i.command || i.file_path || i.url || JSON.stringify(i, null, 2); };
+// AskUserQuestion reaches the hub as a permission prompt, but allowing it only makes the CLI report "the user did not
+// answer" — headless `claude -p` has nowhere to render the question. So the hub renders it and sends the pick back as
+// the deny message, which the model reads as the answer (same wording the real UI uses).
+const ASK_TAIL = 'Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.';
+const askCard = (j, m) => {
+  const qs = m.input.questions.filter(q => q?.question), picks = qs.map(() => new Set());
+  const n = add(j, 'perm', `<div class="ph">${I('shield')}<span>Claude đang hỏi</span></div>
+    ${qs.map((q, qi) => `<div class="pq">${q.header ? `<div class="pqh">${esc(q.header)}${q.multiSelect ? ' · chọn nhiều' : ''}</div>` : ''}
+      <div class="pqq">${icode(q.question)}</div>
+      ${(q.options || []).map((o, oi) => `<button class="popt" data-q="${qi}" data-o="${oi}"><span>${esc(o.label)}</span>${o.description ? `<small>${esc(o.description)}</small>` : ''}</button>`).join('')}
+      <input class="poth" data-q="${qi}" placeholder="Khác — tự viết câu trả lời">
+    </div>`).join('')}
+    <div class="pa"><button class="btn" data-a="0">Bỏ qua</button><button class="btn primary" data-a="1">Gửi trả lời</button></div>`, true);
+  n.dataset.ask = '1';
+  n.onclick = e => {
+    const o = e.target.closest('.popt');
+    if (o) { const s = picks[o.dataset.q], was = s.has(o.dataset.o);
+      if (!qs[o.dataset.q].multiSelect) { s.clear(); n.querySelectorAll(`.popt[data-q="${o.dataset.q}"]`).forEach(x => x.classList.remove('on')); }
+      was ? s.delete(o.dataset.o) : s.add(o.dataset.o); o.classList.toggle('on', !was); return; }
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const pick = qi => { const q = qs[qi], other = n.querySelector(`.poth[data-q="${qi}"]`).value.trim();
+      return [...[...picks[qi]].map(i => q.options[i].label), ...(other ? [other] : [])].join(', ') || '[No preference]'; };
+    const ans = qs.map((q, qi) => `"${q.question}"="${b.dataset.a === '1' ? pick(qi) : '[User dismissed — do not proceed, wait for next instruction]'}"`);
+    n.querySelectorAll('button, input').forEach(x => x.disabled = true);
+    api('/perm/answer', 'POST', { id: m.id, allow: false, message: `The user answered: ${ans.join(', ')}. ${ASK_TAIL}` })
+      .catch(err => { n.querySelector('.pa').textContent = err.message; });
+  };
+  return n;
+};
 function permCard(j, m) {
+  if (m.tool_name === 'AskUserQuestion' && m.input?.questions?.length) return askCard(j, m);
   const plan = m.tool_name === 'ExitPlanMode' && m.input?.plan; // plan mode: show the plan as markdown, approve = start doing it
   const n = add(j, 'perm', `<div class="ph">${I('shield')}<span>${plan ? 'Kế hoạch chờ duyệt' : `Claude muốn dùng <b>${esc(m.tool_name)}</b>`}</span></div>
     ${plan ? `<div class="ai plan">${md(plan)}</div>` : `<pre>${esc(String(permArg(m)).slice(0, 3000))}</pre>`}${m.input?.description ? `<div class="pd">${esc(m.input.description)}</div>` : ''}
@@ -1637,10 +1675,10 @@ function onMsg(j, m) {
   }
   if (m.type === 'stderr') add(j, 'err', m.text);
   if (m.type === 'stderr' && /EPERM/.test(m.text)) add(j, 'warn', '⚠ macOS chặn server đọc thư mục project (quyền Desktop). Khởi động lại server từ Terminal: cd ~/Desktop/agent-hub && node --watch server.mjs');
-  if (m.type === 'perm_request') { (j.perms ||= {})[m.id] = { m, node: permCard(j, m) }; j.waiting = true; j.preview = `Chờ duyệt: ${m.tool_name}`; }
+  if (m.type === 'perm_request') { (j.perms ||= {})[m.id] = { m, node: permCard(j, m) }; j.waiting = true; j.preview = m.tool_name === 'AskUserQuestion' ? 'Claude đang hỏi' : `Chờ duyệt: ${m.tool_name}`; }
   if (m.type === 'perm_answer') {
     const p = j.perms?.[m.id];
-    if (p) { p.node.classList.add('done'); p.node.querySelector('.pa').innerHTML = m.allow ? '<span class="ok">✓ Đã cho phép</span>' : '<span class="no">✗ Đã từ chối</span>'; delete j.perms[m.id]; }
+    if (p) { p.node.classList.add('done'); p.node.querySelector('.pa').innerHTML = p.node.dataset.ask ? '<span class="ok">✓ Đã trả lời</span>' : m.allow ? '<span class="ok">✓ Đã cho phép</span>' : '<span class="no">✗ Đã từ chối</span>'; delete j.perms[m.id]; }
     j.waiting = Object.keys(j.perms || {}).length > 0;
   }
   if (m.type === 'exit') {

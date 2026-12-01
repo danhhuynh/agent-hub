@@ -187,7 +187,7 @@ const emit = (job, m) => {
 const answer = (id, allow, message) => {
   const p = perms.get(id); if (!p) return false;
   perms.delete(id); json(p.res, { allow, message });
-  emit(p.job, { type: 'perm_answer', id, allow }); return true;
+  emit(p.job, { type: 'perm_answer', id, allow, message }); return true;
 };
 const MODES = ['manual', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'];
 const IMG = /^image\/(png|jpeg|gif|webp)$/;
@@ -393,7 +393,10 @@ const handle = async (req, res) => {
   }
   if (route === 'POST /perm/answer') {
     const b = await body(req);
-    return answer(b.id, !!b.allow, b.allow ? '' : 'Denied by the user in Agent Hub') ? json(res, { ok: true }) : json(res, { error: 'Yêu cầu đã hết hạn' }, 404);
+    // AskUserQuestion has no UI under `claude -p` (allowing it just yields "the user did not answer"), so the UI
+    // sends the picked answer here and it rides back as the deny message — the model reads that as the reply
+    const msg = typeof b.message === 'string' && b.message.trim() ? b.message.trim().slice(0, 4000) : b.allow ? '' : 'Denied by the user in Agent Hub';
+    return answer(b.id, !!b.allow, msg) ? json(res, { ok: true }) : json(res, { error: 'Yêu cầu đã hết hạn' }, 404);
   }
   res.statusCode = 404; res.end();
 };
