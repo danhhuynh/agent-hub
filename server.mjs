@@ -300,6 +300,10 @@ const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent
 const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
+// allowlist file tĩnh — không ghép path từ URL nên không có traversal
+const STATIC = { '/site': ['site.html', 'text/html'], '/site.js': ['site.js', 'text/javascript'],
+  '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
+
 const handle = async (req, res) => {
   const url = new URL(req.url, 'http://x'), q = Object.fromEntries(url.searchParams);
   // DNS-rebinding guard: a web page can't reach this local API under another hostname
@@ -308,6 +312,12 @@ const handle = async (req, res) => {
   if (req.headers.origin && !new RegExp(`^http://(localhost|127\\.0\\.0\\.1):${PORT}$`).test(req.headers.origin)) return json(res, { error: 'bad origin' }, 403);
   const route = `${req.method} ${url.pathname}`;
   if (route === 'GET /') return res.end(readFileSync(new URL('./index.html', import.meta.url)));
+  // công trường 3D: màn riêng, file riêng — dashboard hiện tại không đụng vào
+  if (req.method === 'GET' && STATIC[url.pathname]) {
+    const [f, t] = STATIC[url.pathname];
+    res.writeHead(200, { 'Content-Type': `${t}; charset=utf-8`, 'Cache-Control': f.startsWith('vendor/') ? 'max-age=604800' : 'no-cache' });
+    return res.end(readFileSync(new URL(`./${f}`, import.meta.url)));
+  }
   if (route === 'GET /projects') return json(res, load().map(p => ({ ...p, branch: branchOf(p.path) })));
   if (route === 'GET /suggest') return json(res, suggest().filter(p => !load().some(x => x.path === p)));
 
