@@ -476,7 +476,7 @@ export function update(sessions) {
   const sig = groups.map(g => g.key + ':' + g.items.map(s => s.id).join(',')).join('|');
   if (sig !== S.sig) { S.sig = sig; build(groups); }
   else for (const st of S.stations) st.userData.s = list.find(s => s.id === st.userData.s.id) || st.userData.s;
-  for (const st of S.stations) setMode(st, modeOf(st.userData.s));
+  for (const st of S.stations) { const u = st.userData, txt = u.s.title || 'Session'; setMode(st, modeOf(u.s)); if (u.tag.textContent !== txt) u.tag.textContent = txt; }
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
     const n = isl.items.filter(s => s.running).length, w = isl.items.filter(s => s.waiting).length;
@@ -510,6 +510,9 @@ function build(groups) {
       // ô lùi về sau một chút để chừa chỗ cho vạch kẻ và cọc tiêu ở mép trước
       st.position.set((cx - (t.cols - 1) / 2) * CELL_X - .3, 0, (cz - (t.rows - 1) / 2) * CELL_Z - .05);
       setMode(st, modeOf(s)); g.add(st); S.stations.push(st);
+      // biển tên trên đầu, viền trái cùng màu áo
+      const tag = st.userData.tag = Object.assign(document.createElement('div'), { className: 'site-name', textContent: s.title || 'Session' });
+      tag.style.setProperty('--c', `hsl(${hue(s.id || s.title)} 72% 58%)`); S.labels.append(tag);
     });
     // đèn công trường về đêm: một đèn mỗi đảo, có trần để shader không quá nặng
     if (i < MAX_LAMPS) { t.lamp = new THREE.PointLight(0xffedd5, 0, Math.max(t.w, t.d) * 2.2);
@@ -571,7 +574,10 @@ const hitAt = (x, y) => { ndc.set(x / S.stage.clientWidth * 2 - 1, -(y / S.stage
 function pick() {
   const m = S.mouse; if (!m.moved) return; m.moved = false;
   const st = m.inside ? hitAt(m.x, m.y) : null;
-  if (st !== S.hovered) { if (S.hovered) S.hovered.userData.c.root.scale.setScalar(1); S.hovered = st; if (st) st.userData.c.root.scale.setScalar(1.12); }
+  if (st !== S.hovered) {
+    if (S.hovered) { S.hovered.userData.c.root.scale.setScalar(1); S.hovered.userData.tag.classList.remove('hot'); }
+    S.hovered = st; if (st) { st.userData.c.root.scale.setScalar(1.12); st.userData.tag.classList.add('hot'); }
+  }
   S.renderer.domElement.style.cursor = st?.userData.s.project ? 'pointer' : '';
   const tip = S.tip; if (!st) return tip.hidden = true;
   const s = st.userData.s, mode = st.userData.mode;
@@ -599,7 +605,13 @@ function loop(now) {
     isl.label.style.display = _p.z < 1 ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
   }
-  for (const st of S.stations) animate(st, dt);
+  for (const st of S.stations) {
+    animate(st, dt);
+    // tên bám theo đầu (kể cả khi ngồi / gục ngủ); gần camera hơn thì nằm trên
+    const tag = st.userData.tag; st.userData.c.head.getWorldPosition(_p); _p.y += .95; _p.project(S.camera);
+    tag.style.display = _p.z < 1 ? '' : 'none'; tag.style.zIndex = st === S.hovered ? 3000 : Math.round((1 - _p.z) * 1000);
+    tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, -100%)`;
+  }
   pick();
   S.renderer.render(S.scene, S.camera);
   S.raf = requestAnimationFrame(loop);
