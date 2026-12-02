@@ -39,6 +39,7 @@ const M = {
   yellow: std(0xfbbf24, { roughness: .3 }), slate: std(0x334155, { roughness: .5 }), steel: std(0x94a3b8, { metalness: .6, roughness: .3 }),
   wood: std(0xd97706, { roughness: .65 }), crate: std(0xb45309, { roughness: .8 }), flask: std(0xef4444, { roughness: .3 }),
   tea: std(0x92400e, { roughness: .2 }), mug: std(0x38bdf8, { roughness: .35 }),
+  glass: std(0xbae6fd, { roughness: .15, metalness: .2 }), tail: std(0xef4444, { emissive: 0xdc2626, emissiveIntensity: .8 }),
   beacon: std(0xfbbf24, { emissive: 0xff9f1c, emissiveIntensity: 1, roughness: .2 }),
   hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
 };
@@ -403,6 +404,49 @@ function idle(st, t) {
   }
 }
 
+// ───────────── vòng đường bao quanh công trường + xe mini chạy vòng ─────────────
+const CAR_COLORS = [0xef4444, 0x3b82f6, 0x22c55e, 0xf59e0b, 0xa855f7, 0xf8fafc, 0x06b6d4, 0xec4899];
+const ROAD_W = 1.1, ROAD_Y = -.2;
+function buildCar(color) {
+  const g = new THREE.Group(), paint = std(color, { roughness: .35, metalness: .1 });
+  g.add(mesh(new THREE.BoxGeometry(.3, .12, .52), paint, 0, .12, 0));
+  g.add(mesh(new THREE.BoxGeometry(.25, .1, .26), M.glass, 0, .23, -.03), mesh(new THREE.BoxGeometry(.27, .025, .28), paint, 0, .29, -.03));
+  const wheel = new THREE.CylinderGeometry(.065, .065, .06, 12).rotateZ(Math.PI / 2);
+  for (const [x, z] of [[-.15, .16], [.15, .16], [-.15, -.16], [.15, -.16]]) g.add(mesh(wheel, M.dark, x, .065, z));
+  for (const x of [-.09, .09]) g.add(mesh(new THREE.BoxGeometry(.06, .035, .02), M.beacon, x, .13, .26, false), mesh(new THREE.BoxGeometry(.06, .035, .02), M.tail, x, .13, -.26, false));
+  return g;
+}
+function buildRing(W, D) {
+  const g = new THREE.Group(), m = 1.25, w = W + m * 2, d = D + m * 2, r = 1.4;
+  const band = (ww, dd, rr, thick, mat, y) => { const sh = rrect(ww + ROAD_W, dd + ROAD_W, rr + ROAD_W / 2);
+    sh.holes.push(rrect(ww - ROAD_W, dd - ROAD_W, rr - ROAD_W / 2, new THREE.Path()));
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false, curveSegments: 10 }).rotateX(Math.PI / 2);
+    g.add(mesh(geo, mat, 0, y, 0)); };
+  band(w, d, r, .26, M.earth, ROAD_Y - .06); band(w, d, r, .06, M.asphalt, ROAD_Y);
+  // vạch giữa đường nét đứt, rải theo độ dài thật của vòng
+  const path = rrect(w, d, r), L = path.getLength(), dash = new THREE.BoxGeometry(.05, .015, .26);
+  for (let i = 0, n = Math.floor(L / .62); i < n; i++) {
+    const p = path.getPointAt(i / n), t = path.getTangentAt(i / n), dm = mesh(dash, M.dash, p.x, ROAD_Y + .008, p.y, false);
+    dm.rotation.y = Math.atan2(t.x, t.y); g.add(dm); }
+  // hai làn ngược chiều, xe trong cùng làn cách đều nhau nên không bao giờ đâm nhau
+  const per = Math.max(2, Math.min(5, Math.round(L / 9))), cars = [];
+  for (const [lane, dir, speed] of [[.27, 1, 1.5], [-.27, -1, 1.15]])
+    for (let i = 0; i < per; i++) { const car = buildCar(CAR_COLORS[(cars.length * 3) % CAR_COLORS.length]);
+      g.add(car); cars.push({ g: car, u: (i + (dir < 0 ? .5 : 0)) / per, lane, dir, speed: speed / L, ph: Math.random() * 6 }); }
+  g.userData = { path, cars };
+  return g;
+}
+const _t = new THREE.Vector2();
+function drive(ring, dt, t) {
+  const { path, cars } = ring.userData;
+  for (const c of cars) {
+    c.u = (c.u + c.dir * c.speed * dt + 1) % 1;
+    const p = path.getPointAt(c.u), tg = path.getTangentAt(c.u, _t);
+    c.g.position.set(p.x - tg.y * c.lane, ROAD_Y + Math.abs(Math.sin(t * 9 + c.ph)) * .012, p.y + tg.x * c.lane);
+    c.g.rotation.y = Math.atan2(tg.x * c.dir, tg.y * c.dir);
+  }
+}
+
 // ───────────── mount / update / unmount: index.html điều khiển vòng đời ─────────────
 let S = null; // mọi thứ của một lần mount; null khi view đang ẩn
 
@@ -487,6 +531,7 @@ export function update(sessions) {
 
 function build(groups) {
   for (const isl of S.islands) { S.world.remove(isl.g); S.scene.remove(isl.g.userData.shadow); if (isl.lamp) S.scene.remove(isl.lamp); }
+  if (S.ring) { S.world.remove(S.ring); S.ring = null; }
   S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
   if (!groups.length) return;
 
@@ -500,6 +545,7 @@ function build(groups) {
     t.x = x + t.w / 2; t.z = z + t.d / 2; x += t.w + gap; rowD = Math.max(rowD, t.d);
   }
   const W = Math.max(...sized.map(t => t.x + t.w / 2)), D = z + rowD;
+  S.ring = buildRing(W, D); S.world.add(S.ring);
 
   sized.forEach((t, i) => {
     const g = buildIsland(t.w, t.d);
@@ -605,6 +651,7 @@ function loop(now) {
     isl.label.style.display = _p.z < 1 ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
   }
+  if (S.ring) drive(S.ring, dt, t);
   for (const st of S.stations) {
     animate(st, dt);
     // tên bám theo đầu (kể cả khi ngồi / gục ngủ); gần camera hơn thì nằm trên
