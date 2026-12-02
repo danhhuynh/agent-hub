@@ -17,7 +17,8 @@ const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'vừa xon
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 
 // ô của một công nhân trên đảo, và giới hạn để cảnh không quá nặng
-const CELL_X = 2.7, CELL_Z = 2.4, MAX_WORKERS = 40, MAX_LAMPS = 8;
+const CELL_X = 2.7, CELL_Z = 2.4, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
+  SEAT_X = -.4, SEAT_Z = .5, MAX_WORKERS = 40, MAX_LAMPS = 8;
 // running → khoan · chờ duyệt → vẫy tay gọi · vừa xong (<15') → xúc đất · còn lại → nghỉ
 const modeOf = s => s.running ? 'drill' : s.waiting ? 'rest' : Date.now() - s.updated < 15 * 60e3 ? 'shovel' : 'rest';
 
@@ -36,11 +37,17 @@ const M = {
   dash: std(0xfbbf24, { roughness: .45 }), soil: std(0x78472a, { roughness: .95 }), rim: std(0x475569, { roughness: .85, flatShading: true }),
   orange: std(0xff6b2b, { roughness: .4 }), white: std(0xffffff, { roughness: .35 }), dark: std(0x1e293b, { roughness: .8 }),
   yellow: std(0xfbbf24, { roughness: .3 }), slate: std(0x334155, { roughness: .5 }), steel: std(0x94a3b8, { metalness: .6, roughness: .3 }),
-  wood: std(0xd97706, { roughness: .65 }),
+  wood: std(0xd97706, { roughness: .65 }), crate: std(0xb45309, { roughness: .8 }), flask: std(0xef4444, { roughness: .3 }),
+  tea: std(0x92400e, { roughness: .2 }), mug: std(0x38bdf8, { roughness: .35 }),
   beacon: std(0xfbbf24, { emissive: 0xff9f1c, emissiveIntensity: 1, roughness: .2 }),
   hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
 };
 const shirtCache = new Map();
+// ô làm việc tô nhạt theo màu áo → nhìn sàn là biết ô của ai
+const zoneCache = new Map();
+const zoneOf = h => zoneCache.get(h) || zoneCache.set(h, {
+  fill: std(new THREE.Color().setHSL(h / 360, .65, .74), { roughness: .9, transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+  ring: std(new THREE.Color().setHSL(h / 360, .7, .55), { roughness: .6, polygonOffset: true, polygonOffsetFactor: -2 }) }).get(h);
 const shirtOf = h => shirtCache.get(h) || shirtCache.set(h, std(new THREE.Color().setHSL(h / 360, .72, .58), { roughness: .7 })).get(h);
 
 const mesh = (geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
@@ -49,12 +56,12 @@ const mesh = (geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
 };
 
 // tile bo góc của Gemini: extrude rồi lật xuống, mặt trên nằm ở y = 0
-function roundedTile(w, d, thick, r) {
-  const s = new THREE.Shape(), hw = w / 2, hd = d / 2;
+const rrect = (w, d, r, s = new THREE.Shape()) => { const hw = w / 2, hd = d / 2;
   s.moveTo(-hw + r, -hd); s.lineTo(hw - r, -hd); s.quadraticCurveTo(hw, -hd, hw, -hd + r);
   s.lineTo(hw, hd - r); s.quadraticCurveTo(hw, hd, hw - r, hd); s.lineTo(-hw + r, hd);
-  s.quadraticCurveTo(-hw, hd, -hw, hd - r); s.lineTo(-hw, -hd + r); s.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
-  const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: .05, bevelThickness: .05 });
+  s.quadraticCurveTo(-hw, hd, -hw, hd - r); s.lineTo(-hw, -hd + r); s.quadraticCurveTo(-hw, -hd, -hw + r, -hd); return s; };
+function roundedTile(w, d, thick, r) {
+  const g = new THREE.ExtrudeGeometry(rrect(w, d, r), { depth: thick, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: .05, bevelThickness: .05 });
   g.rotateX(Math.PI / 2); return g;
 }
 
@@ -118,7 +125,26 @@ function barricade() {
 // toạ độ giữ nguyên hệ của Gemini (gốc = tâm tile cũ, mặt đường y = .10), nên các
 // con số trong hoạt ảnh bên dưới dùng lại được nguyên văn
 function buildStation(s) {
-  const st = new THREE.Group(), shirt = shirtOf(hue(s.id || s.title));
+  const h = hue(s.id || s.title), st = new THREE.Group(), shirt = shirtOf(h), zm = zoneOf(h);
+
+  // ô riêng: nền nhạt + viền đậm + 4 cọc góc
+  const zone = new THREE.Group(); zone.position.set(ZONE_X, .101, ZONE_Z);
+  const fill = mesh(new THREE.ShapeGeometry(rrect(ZONE_W, ZONE_D, .28), 6).rotateX(-Math.PI / 2), zm.fill); fill.castShadow = false; zone.add(fill);
+  const ring = rrect(ZONE_W, ZONE_D, .28); ring.holes.push(rrect(ZONE_W - .1, ZONE_D - .1, .23, new THREE.Path()));
+  zone.add(mesh(new THREE.ShapeGeometry(ring, 6).rotateX(-Math.PI / 2), zm.ring, 0, .002, 0, false));
+  for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = px * (ZONE_W / 2 - .12), z = pz * (ZONE_D / 2 - .12);
+    zone.add(mesh(new THREE.CylinderGeometry(.025, .03, .26, 8), M.white, x, .13, z), mesh(new THREE.SphereGeometry(.05, 10, 8), shirt, x, .28, z)); }
+  st.add(zone);
+
+  // góc nghỉ: thùng gỗ làm ghế + thùng nhỏ đặt bình trà và cốc
+  st.add(mesh(new THREE.BoxGeometry(.38, .14, .32), M.crate, SEAT_X, .17, SEAT_Z - .04));
+  const tea = new THREE.Group(); tea.position.set(SEAT_X - .44, .1, SEAT_Z - .12);
+  tea.add(mesh(new THREE.BoxGeometry(.24, .16, .24), M.crate, 0, .08, 0));
+  tea.add(mesh(new THREE.CylinderGeometry(.055, .055, .2, 14), M.flask, -.04, .26, -.03), mesh(new THREE.CylinderGeometry(.045, .055, .05, 14), M.white, -.04, .385, -.03));
+  const mug = new THREE.Group(); mug.position.set(.06, .2, .05);
+  mug.add(mesh(new THREE.CylinderGeometry(.045, .038, .075, 14), M.mug), mesh(new THREE.CircleGeometry(.04, 14).rotateX(-Math.PI / 2), M.tea, 0, .033, 0, false));
+  tea.add(mug); st.add(tea);
 
   // hố nhựa đường bị khoan + viền sỏi
   const pit = new THREE.Group(); pit.position.set(.38, .105, .14);
@@ -153,6 +179,7 @@ function buildStation(s) {
     p.add(mesh(new THREE.SphereGeometry(.078, 14, 12), M.glove, 0, -.22, 0));
     c.body.add(p); return p; };
   c.armL = arm(1); c.armR = arm(-1);
+  c.mug = mug; c.cup = mug.clone(); c.cup.position.set(0, -.28, .05); c.cup.scale.setScalar(1.5); c.cup.visible = false; c.armR.add(c.cup);
 
   c.head = new THREE.Group(); c.head.position.set(0, .36, 0); c.body.add(c.head);
   const skull = mesh(new THREE.SphereGeometry(.35, 28, 24), M.skin, 0, .28, 0); skull.scale.set(1.05, .96, 1); c.head.add(skull);
@@ -196,11 +223,11 @@ function buildStation(s) {
   c.dirt = mesh(new THREE.BoxGeometry(.16, .12, .16), M.soil, 0, .045, .38); c.dirt.rotation.y = .4; c.dirt.visible = false; c.shovel.add(c.dirt);
   st.add(c.shovel);
 
-  const hit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 1.3), M.hit); hit.position.set(.3, .7, 0); st.add(hit);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(ZONE_W, 1.4, ZONE_D), M.hit); hit.position.set(ZONE_X, .7, ZONE_Z); st.add(hit);
   hit.userData.station = st;
 
   st.userData = { s, c, hit, mode: '', t: Math.random() * 10, blinkTimer: Math.random() * 2, blinking: false,
-    lastDrill: -1, lastThrow: -1, lastSweat: -1, particles: [] };
+    lastDrill: -1, lastThrow: -1, lastSweat: -1, lastPuff: -1, act: '', particles: [] };
   return st;
 }
 
@@ -208,6 +235,7 @@ function setMode(st, mode) {
   const u = st.userData, c = u.c; if (u.mode === mode) return;
   u.mode = mode;
   c.jack.visible = mode === 'drill'; c.shovel.visible = mode === 'shovel';
+  c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
   c.root.scale.set(1, 1, 1); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
   for (const p of [c.armL, c.armR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
   if (mode === 'drill') { c.root.position.set(-.18, .1, .14); c.root.rotation.y = Math.PI / 2; c.mouth.scale.set(.85, .7, 1); }
@@ -220,9 +248,20 @@ const puffGeo = new THREE.SphereGeometry(.072, 10, 10), cubeGeo = new THREE.BoxG
 const sparkGeo = new THREE.OctahedronGeometry(.042, 0), sweatGeo = new THREE.SphereGeometry(.026, 8, 8);
 const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a }), sweatDropMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
+let zMat = null; // chữ Z vẽ bằng canvas, tạo lần đầu cần tới
+const zSprite = () => {
+  if (!zMat) { const cv = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = cv.getContext('2d');
+    x.font = '900 52px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 8; x.strokeStyle = '#fff';
+    x.strokeText('Z', 32, 34); x.fillStyle = '#6366f1'; x.fillText('Z', 32, 34);
+    zMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }); }
+  return new THREE.Sprite(zMat.clone());
+};
 
 function spawn(st, pos, kind) {
   const list = st.userData.particles, add = (m, vel, gravity, type, maxLife) => { m.position.copy(pos); st.add(m); list.push({ m, vel, gravity, type, age: 0, maxLife }); };
+  if (kind === 'steam') return add(new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .6, depthWrite: false })),
+    V(R() * .08, .3 + Math.random() * .1, R() * .08), 0, 'steam', 1.4);
+  if (kind === 'zzz') return add(zSprite(), V(.12, .28, R() * .05), 0, 'zzz', 2.2);
   if (kind === 'sweat') {
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(sweatGeo, sweatDropMat); m.scale.set(.8, 1.3, .8);
       add(m, V(R() * 1.1 - .3, 1.2 + Math.random() * .5, R() * 1.1), -5.5, 'solid', .5); }
@@ -240,10 +279,12 @@ function stepParticles(st, dt) {
   const list = st.userData.particles;
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i];
-    if ((p.age += dt) >= p.maxLife) { st.remove(p.m); if (p.type === 'dust') p.m.material.dispose(); list.splice(i, 1); continue; }
+    if ((p.age += dt) >= p.maxLife) { st.remove(p.m); if (p.type !== 'solid') p.m.material.dispose(); list.splice(i, 1); continue; }
     p.vel.y += p.gravity * dt; p.m.position.addScaledVector(p.vel, dt);
     if (p.type === 'solid' && p.m.position.y < .13) { p.m.position.y = .13; p.vel.y *= -.35; }
     if (p.type === 'dust') { const k = p.age / p.maxLife, s = .65 + k * 1.45; p.m.scale.set(s, s, s); p.m.material.opacity = .85 * (1 - k); }
+    else if (p.type === 'steam') { const k = p.age / p.maxLife, s = .35 + k * .9; p.m.scale.set(s, s, s); p.m.material.opacity = .6 * (1 - k); p.m.position.x += Math.sin(p.age * 6) * .002; }
+    else if (p.type === 'zzz') { const k = p.age / p.maxLife, s = .12 + k * .16; p.m.scale.set(s, s, s); p.m.material.opacity = 1 - k * k; p.m.position.x += Math.sin(p.age * 4) * .003; }
     else { p.m.rotation.x += 7 * dt; p.m.rotation.z += 7 * dt; }
   }
 }
@@ -257,7 +298,8 @@ function animate(st, dt) {
   if (u.blinking) {
     if (u.blinkTimer < .13) c.eyeL.scale.y = c.eyeR.scale.y = .1;
     else { c.eyeL.scale.y = c.eyeR.scale.y = 1; u.blinking = false; u.blinkTimer = 0; }
-  }
+  // ngủ / nhấp trà tự nhắm mắt ở dưới, nên mỗi frame mở mắt lại trước
+  } else c.eyeL.scale.y = c.eyeR.scale.y = 1;
 
   if (u.mode !== 'rest') {
     c.sweat.visible = true; c.sweat.position.y = .36 - ((t * .25) % .08);
@@ -308,10 +350,12 @@ function animate(st, dt) {
       c.dirt.visible = false;
     }
 
-  } else {
-    // nghỉ: vẫy tay vui vẻ rồi lau mồ hôi "phù!"; chờ duyệt thì vẫy liên tục cho dễ thấy
-    const phase = t % 5, bob = Math.abs(Math.sin(t * 3.8)), waving = u.s.waiting || phase < 3.2;
-    c.root.position.y = .1 + bob * .025;
+  } else if (!u.s.waiting) idle(st, t);
+  else {
+    // chờ duyệt: đứng dậy vẫy tay gọi liên tục, thỉnh thoảng lau mồ hôi "phù!"
+    const phase = t % 5, bob = Math.abs(Math.sin(t * 3.8)), waving = phase < 3.2;
+    u.act = ''; c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.body.rotation.x = 0; c.head.rotation.y = 0;
+    c.root.position.set(-.18, .1 + bob * .025, .2); c.root.rotation.y = .42;
     c.body.rotation.z = Math.sin(t * 3.8) * .06;
     c.head.rotation.z = Math.sin(t * 3.8) * .1; c.head.rotation.x = Math.sin(t * 1.9) * .05;
     c.legL.rotation.x = Math.sin(t * 3.8) * .12; c.legR.rotation.x = -Math.sin(t * 3.8) * .12;
@@ -320,6 +364,43 @@ function animate(st, dt) {
     else { c.sweat.visible = true; c.sweat.position.y = .35; c.armR.rotation.set(-1.95, .4 + Math.sin((phase - 3.2) * 5) * .35, -.55); }
   }
   stepParticles(st, dt);
+}
+
+// ───────────── rảnh: ra góc nghỉ — uống trà nóng, ngồi đung đưa chân, rảnh lâu thì ngủ gật ─────────────
+const _w = new THREE.Vector3();
+const localOf = (st, obj, dy = 0) => st.worldToLocal(obj.getWorldPosition(_w)).add(V(0, dy, 0));
+function idle(st, t) {
+  const u = st.userData, c = u.c;
+  const act = u.act = Date.now() - u.s.updated > 35 * 60e3 ? 'sleep' : t % 16 < 9 ? 'tea' : 'sit';
+  c.sweat.visible = false; c.cup.visible = act === 'tea'; c.mug.visible = act !== 'tea'; c.body.scale.set(1, 1, 1);
+  c.root.position.set(SEAT_X, .06, SEAT_Z); c.root.rotation.y = .55;
+  c.body.rotation.set(-.08, 0, 0); c.armL.rotation.set(-.75, 0, .12);
+
+  if (act === 'tea') {
+    // nhấp một ngụm rồi hạ cốc xuống đùi, hơi trà bốc lên khi cốc ở dưới
+    const p = (t % 4.5) / 4.5, k = p < .4 ? Math.sin(p / .4 * Math.PI) : 0;
+    c.legL.rotation.x = c.legR.rotation.x = -1.35;
+    c.armR.rotation.set(lerp(-.85, -2.15, k), 0, lerp(.25, .6, k)); c.cup.rotation.x = -c.armR.rotation.x - .35 * k;
+    c.head.rotation.set(-.25 * k, .15 * (1 - k), 0);
+    if (k > .55) c.eyeL.scale.y = c.eyeR.scale.y = .25;
+    c.mouth.scale.set(1.1, 1.1, 1);
+    const tick = Math.floor(t / .55);
+    if (k < .1 && tick !== u.lastPuff) { u.lastPuff = tick; spawn(st, localOf(st, c.cup, .06), 'steam'); }
+  } else if (act === 'sit') {
+    const sw = Math.sin(t * 3);
+    c.legL.rotation.x = -1.35 + sw * .25; c.legR.rotation.x = -1.35 - sw * .25;
+    c.armR.rotation.set(-.75, 0, -.12);
+    c.head.rotation.set(Math.sin(t * 1.3) * .06, Math.sin(t * .8) * .55, Math.sin(t * 1.1) * .05);
+    c.root.position.y = .06 + Math.abs(sw) * .008; c.mouth.scale.set(1.25, 1.25, 1);
+  } else {
+    const br = Math.sin(t * 1.6);
+    c.legL.rotation.x = c.legR.rotation.x = -1.35;
+    c.body.rotation.set(.12 + br * .02, 0, .06); c.body.scale.set(1 + br * .015, 1 + br * .025, 1 + br * .015);
+    c.head.rotation.set(.24 + br * .04, 0, .22); c.armR.rotation.set(-.4, 0, -.05); c.armL.rotation.set(-.4, 0, .05);
+    c.eyeL.scale.y = c.eyeR.scale.y = .1; c.mouth.scale.set(.55, .55, 1);
+    const tick = Math.floor(t / 1.3);
+    if (tick !== u.lastPuff) { u.lastPuff = tick; spawn(st, localOf(st, c.head, .75), 'zzz'); }
+  }
 }
 
 // ───────────── mount / update / unmount: index.html điều khiển vòng đời ─────────────
@@ -495,7 +576,7 @@ function pick() {
   const tip = S.tip; if (!st) return tip.hidden = true;
   const s = st.userData.s, mode = st.userData.mode;
   tip.innerHTML = `<b>${esc(s.title || 'Session')}</b>`
-    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.running ? '● đang khoan — đang chạy' : s.waiting ? 'đang vẫy — cần duyệt' : mode === 'shovel' ? 'đang xúc đất — vừa xong' : 'đang nghỉ'}</span>`
+    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.running ? '● đang khoan — đang chạy' : s.waiting ? 'đang vẫy — cần duyệt' : mode === 'shovel' ? 'đang xúc đất — vừa xong' : { tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[st.userData.act] || 'đang nghỉ'}</span>`
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
     + (s.project ? '<div class="m">bấm để mở session</div>' : '');
