@@ -134,8 +134,9 @@ const parsePlan = s => { const p = { goal: '', done: [], steps: [] }; let sec = 
   for (const l of s.replace(/\*\*/g, '').split('\n').map(l => l.trim()).filter(Boolean)) {
     const h = l.match(/^(mục tiêu|goal|xong khi|done|bước|steps)\s*:\s*(.*)$/i);
     if (h) { sec = /^[mg]/i.test(h[1]) ? 'goal' : /^[xd]/i.test(h[1]) ? 'done' : 'steps'; if (sec === 'goal') p.goal = h[2]; continue; }
-    const st = sec === 'steps' && l.match(/^\d+[.)]\s*(.+)$/), [title, ...rest] = st ? st[1].split(/\s+[—–-]\s+/) : [];
-    if (st) p.steps.push({ title: title.slice(0, 120), detail: rest.join(' — ').slice(0, 800) });
+    // "[dễ]" / "[khó]" right after the number = how hard the step is; easy ones run on a smaller model (opusplan)
+    const st = sec === 'steps' && l.match(/^\d+[.)]\s*(?:\[\s*(d[eễ]|easy|kh[oó]|hard)\s*\][ \t]*)?(.+)$/i), [title, ...rest] = st ? st[2].split(/\s+[—–-]\s+/) : [];
+    if (st) p.steps.push({ title: title.slice(0, 120), detail: rest.join(' — ').slice(0, 800), ...(/^[de]/i.test(st[1] || '') && { easy: true }) });
     else if (sec === 'done') p.done.push(l.replace(/^[-*•]\s*/, '').slice(0, 300));
     else if (sec === 'goal') p.goal += ' ' + l;
   }

@@ -420,6 +420,7 @@
   .tk-n[data-tick] { cursor:pointer; } .tk-n[data-tick]:hover { border-color:var(--ok); }
   .tk-c { min-width:0; padding-top:4px; display:flex; flex-direction:column; gap:4px; }
   .tk-t { font-size:13px; font-weight:600; color:var(--fg); line-height:1.35; }
+  .tk-m { margin-left:6px; font:10.5px var(--mono); font-weight:400; color:var(--mut); }
   .tk-s.done .tk-t { color:var(--mut); }
   .tk-c code, .tk-done code, .mnode.ghost code { font:11px var(--mono); padding:0 4px; border-radius:4px; background:var(--elev); color:var(--fg); }
   .tk-d { font-size:12px; line-height:1.45; color:var(--dim); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
@@ -919,6 +920,9 @@ const taskLists = {}; // path → [{ root, path, title, goal, done[], steps[{ ti
 const loadTasks = p => api(`/tasks?${qs({ path: p })}`).then(l => { taskLists[p] = l; render(); }).catch(() => {});
 let taskOpen = store.get('taskOpen') ?? true;
 const doneN = t => t.steps.filter(s => s.status === 'done').length;
+// opusplan: kế hoạch, đóng task và bước khó chạy Opus, bước dễ giao Sonnet — model chọn tay ở thanh cấu hình vẫn thắng
+const stepModel = s => $('#model').value || (s?.easy ? 'sonnet' : 'opus');
+const taskModel = j => { const tk = taskOf(j); return tk ? stepModel(tk.n > 0 && tk.t.steps[tk.n - 1]) : ''; };
 const icode = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>'); // plan text: `x` → inline code
 // → { t: task, n: 0 for the plan session | step number } or null when the session is not part of a task
 const taskOf = j => { if (!j?.path) return null; const ts = taskLists[j.path] || [], info = j.sid && infoOf(j.path, j.sid);
@@ -932,13 +936,14 @@ const planPrompt = desc => `${PLAN_TAG}\n<task>\n${desc}\n</task>\n
 Đọc code liên quan (chỉ đọc, chưa sửa gì) rồi lập kế hoạch. Thiếu thông tin quan trọng thì hỏi lại trước.
 - 3–7 bước, theo thứ tự làm. Mỗi bước làm trọn trong một session riêng (session đó chỉ thấy kế hoạch này và tóm tắt các bước trước) và có kết quả kiểm chứng được.
 - Mỗi bước ghi rõ: làm gì, ở file nào, kiểm tra thế nào. Bước nào khó hoàn tác (xoá, ghi đè, migration, đổi config) thì ghi kèm cách backup hoặc rollback.
+- Gắn nhãn độ khó ngay sau số thứ tự: [dễ] = việc rõ ràng, ít file, làm theo mẫu có sẵn (bước đó giao cho Sonnet); [khó] = cần thiết kế, đọc nhiều chỗ, dễ hỏng hoặc khó hoàn tác (giữ Opus). Không chắc thì để [khó].
 Kết thúc câu trả lời bằng đúng một khối như dưới (giữ nguyên các nhãn). Muốn sửa kế hoạch về sau thì in lại toàn bộ khối.
 \`\`\`task-plan
 Mục tiêu: <một câu>
 Xong khi:
 - <tiêu chí kiểm chứng được>
 Bước:
-1. <tên ngắn> — <làm gì, file nào, kiểm tra thế nào>
+1. [dễ|khó] <tên ngắn> — <làm gì, file nào, kiểm tra thế nào>
 \`\`\``;
 const stepPrompt = (t, n) => { const s = t.steps[n - 1];
   const prev = t.steps.slice(0, n - 1).map((x, i) => x.status === 'done' && `Bước ${i + 1} — ${x.title}\n${x.summary || '(đã xong, không có tóm tắt)'}`).filter(Boolean);
@@ -975,7 +980,7 @@ function renderTask(j) {
       + (s.sid ? `<button data-go="${k}" title="Chạy lại bước này ở nhánh mới; nhánh cũ giữ nguyên">${I('fork')}Làm lại</button>` : '');
     return `<li class="tk-s ${s.status} ${k === n ? 'cur' : ''} ${live ? 'live' : ''}">
       <button class="tk-n" data-tick="${k}" title="${s.status === 'done' ? 'Bỏ đánh dấu xong' : s.sid ? 'Đánh dấu bước này đã xong' : 'Đánh dấu xong (bỏ qua bước này)'}">${s.status === 'done' ? I('check') : k}</button>
-      <div class="tk-c"><div class="tk-t">${icode(s.title)}</div>${s.detail ? `<div class="tk-d" title="${esc(s.detail)}">${icode(s.detail)}</div>` : ''}
+      <div class="tk-c"><div class="tk-t">${icode(s.title)}<span class="tk-m" title="Model của bước này — bước dễ giao Sonnet, bước khó giữ Opus; chọn model ở thanh cấu hình để ép">${stepModel(s)}</span></div>${s.detail ? `<div class="tk-d" title="${esc(s.detail)}">${icode(s.detail)}</div>` : ''}
         ${live ? '<span class="pill running">đang chạy</span>' : ''}${s.summary ? `<details class="tk-sum"><summary>Kết quả bước</summary><pre>${esc(s.summary)}</pre></details>` : ''}
         ${acts ? `<div class="tk-a">${acts}</div>` : ''}</div></li>`; };
   $('#tkBody').innerHTML = `<div class="tk-goal"><small>Mục tiêu</small>${icode(t.goal || t.title)}</div>
@@ -1494,7 +1499,7 @@ async function run(j, prompt, imgs = []) {
   const files = imgs.filter(a => a.file), pics = imgs.filter(a => !a.file);
   userMsg(j, files.length ? `${prompt}\n\n<attached-files>\n${files.map(f => f.name).join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
   try {
-    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || j.fork?.parent, fork: !j.sid && !!j.fork, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), model: $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
+    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || j.fork?.parent, fork: !j.sid && !!j.fork, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
     j.jobId = r.id; await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }
