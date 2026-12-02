@@ -17,7 +17,7 @@ const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'vừa xon
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 
 // ô của một công nhân trên đảo, và giới hạn để cảnh không quá nặng
-const CELL_X = 1.75, CELL_Z = 1.55, MAX_WORKERS = 40, MAX_LAMPS = 8;
+const CELL_X = 2.7, CELL_Z = 2.4, MAX_WORKERS = 40, MAX_LAMPS = 8;
 // running → khoan · chờ duyệt → vẫy tay gọi · vừa xong (<15') → xúc đất · còn lại → nghỉ
 const modeOf = s => s.running ? 'drill' : s.waiting ? 'rest' : Date.now() - s.updated < 15 * 60e3 ? 'shovel' : 'rest';
 
