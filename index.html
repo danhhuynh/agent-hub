@@ -37,6 +37,31 @@
   .nav-i.on { background:var(--elev); color:var(--fg); box-shadow:inset 0 0 0 1px var(--line); }
   .nav-i.on .ic { color:var(--acc); }
   .nav-i kbd { margin-left:auto; }
+  /* mục con của Dashboard: thụt vào, nhỏ hơn một chút */
+  .nav-i.sub { padding-left:30px; font-size:13px; }
+  .nav-i.sub .ic { width:14px; height:14px; }
+  /* công trường 3D: canvas lấp phần còn lại của view, nền trời pastel như bản Gemini */
+  .site-stage { position:relative; flex:1; min-height:0; margin:0 16px 16px; border-radius:var(--r); overflow:hidden; border:1px solid var(--line);
+    background:radial-gradient(ellipse at 50% 18%, #fffbeb 0%, #e0f2fe 45%, #bae6fd 100%); transition:background .4s; }
+  .site-stage.night { background:radial-gradient(ellipse at 50% 18%, #312e81 0%, #0f172a 55%, #020617 100%); }
+  .site-stage canvas { display:block; touch-action:none; }
+  .site-labels { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .site-lab { position:absolute; left:0; top:0; white-space:nowrap; padding:4px 10px; border-radius:999px; font-size:12px; line-height:1.35;
+    background:rgb(15 23 42/.78); color:#f1f5f9; border:1px solid rgb(255 255 255/.12); backdrop-filter:blur(8px); box-shadow:0 6px 18px -8px rgb(0 0 0/.5); }
+  .site-lab b { font-weight:600; }
+  .site-lab i { font-style:normal; color:#94a3b8; margin-left:6px; }
+  .site-lab i.live { color:var(--run); }
+  .site-tip { position:absolute; z-index:2; max-width:320px; padding:9px 12px; border-radius:12px; pointer-events:none; font-size:13px;
+    background:var(--pop, rgb(22 23 30/.9)); color:var(--fg); border:1px solid var(--line2); backdrop-filter:blur(12px); box-shadow:0 18px 40px -14px #000; }
+  .site-tip[hidden] { display:none; }
+  .site-tip b { display:block; margin-bottom:2px; }
+  .site-tip .live { color:var(--run); } .site-tip .warn { color:var(--warn); }
+  .site-tip p { margin:5px 0 0; color:var(--mut); font-size:12px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .site-tip .m { margin-top:5px; color:var(--dim); font:11px var(--mono); }
+  .site-empty { position:absolute; inset:0; display:grid; place-items:center; color:#475569; font-size:13px; pointer-events:none; }
+  .site-stage.night .site-empty { color:#94a3b8; }
+  .site-hint { position:absolute; left:12px; bottom:10px; font-size:11.5px; color:#475569; pointer-events:none; }
+  .site-stage.night .site-hint { color:#94a3b8; }
   .badge { margin-left:auto; min-width:20px; padding:1px 6px; border-radius:999px; background:color-mix(in srgb, var(--run) 18%, transparent); color:var(--run); font-size:11px; font-weight:600; text-align:center; }
   .shead { display:flex; align-items:center; gap:8px; padding:14px 12px 6px 18px; color:var(--dim); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; }
   .shead > span:first-child { flex:1; }
@@ -617,6 +642,7 @@
     <nav class="nav">
       <button class="nav-i" id="newBtn" data-icon="edit">Prompt mới<kbd>/</kbd></button>
       <button class="nav-i" id="dashBtn" data-icon="grid">Dashboard<span class="badge" id="runBadge" hidden></span></button>
+      <button class="nav-i sub" id="siteBtn" data-icon="cone" title="Dashboard dạng công trường 3D: mỗi session là một công nhân">Công trường</button>
     </nav>
     <div class="shead" id="recentHead" hidden><span>Session · 30 phút</span><span class="cnt" id="rCount"></span></div>
     <div class="slist" id="slist" hidden></div>
@@ -639,9 +665,18 @@
         <span class="hero-mark" style="width:38px;height:38px;margin:0;border-radius:10px;box-shadow:none" data-icon="grid"></span>
         <div class="ct"><b>Dashboard</b><span class="sub">Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s</span></div>
         <span class="pill" id="dCount"></span>
-        <a class="btn" href="/site" target="_blank" rel="noopener" title="Xem công trường 3D: mỗi session là một công nhân">🏗️ Công trường</a>
       </div>
       <div class="scroll"><div class="secs" id="dashBody"></div></div>
+    </section>
+
+    <section class="view" id="site" hidden>
+      <div class="chead">
+        <span class="hero-mark" style="width:38px;height:38px;margin:0;border-radius:10px;box-shadow:none" data-icon="cone"></span>
+        <div class="ct"><b>Công trường</b><span class="sub">Session hoạt động trong 60 phút qua · mỗi session là một công nhân · bấm vào công nhân để mở</span></div>
+        <span class="pill" id="sCount"></span>
+        <button class="btn" id="nightBtn" title="Ngày / Đêm"></button>
+      </div>
+      <div class="site-stage" id="siteStage"><div class="site-labels"></div><div class="site-tip" hidden></div><div class="site-empty" id="siteEmpty" hidden>Không có session nào trong 60 phút qua — công trường đang nghỉ.</div><p class="site-hint">Kéo để xoay · lăn để zoom · nhấp đúp về góc mặc định</p></div>
     </section>
 
     <section class="view" id="proj" hidden>
@@ -774,6 +809,7 @@ const ICONS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
   warn: '<path d="M10.3 3.9 2.4 17.4A1.8 1.8 0 0 0 4 20.1h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5M12 17h.01"/>',
+  cone: '<path d="M10.2 3.6h3.6L19 20H5z"/><path d="M8 11h8M6.7 15.5h10.6M3 20h18"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
 };
 const I = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
@@ -846,6 +882,7 @@ function render() {
     </div>`; }).join('');
   if (view.name === 'project') renderGrid();
   if (view.name === 'dash') renderDash();
+  if (view.name === 'site') renderSite();
   if (view.name === 'home') $('#bento').innerHTML = projects.map(p => { const run = projJobs(p.path).filter(x => x.status === 'running').length, n = sessionLists[p.path]?.length;
     return `<button class="bcard ${p.general ? 'wide' : ''}" data-path="${esc(p.path)}" style="--h:${p.general ? 210 : hue(p.name)}"><span class="pav lg">${p.general ? I('globe') : esc(p.name[0].toUpperCase())}</span>
       <span class="bt"><b>${esc(p.name)}</b><span class="path">${esc(p.path.split('/').slice(-2).join('/'))}${brTag(p.path)}</span></span>
@@ -1175,6 +1212,20 @@ function renderDash() {
         <div class="drows">${ix.map(i => { const t = dashTiles[i]; return tileHtml(t, groupOf(t) === 'running' ? 'running' : 'active', `data-d="${i}" ${t.project ? '' : 'disabled'}`); }).join('')}</div></section>`; }).join('')}</div>`;
 }
 
+// công trường: cùng dữ liệu /active?minutes=60 với dashboard, trạng thái chạy lấy từ groupOf như các tile
+let site = null;
+const siteMod = () => site ? Promise.resolve(site) : import('/site.js').then(m => site = m);
+const nightLabel = () => { $('#nightBtn').textContent = site?.isNight() ? '🌙 Đêm' : '☀️ Ngày'; };
+function renderSite() {
+  if (!active || !site) return;
+  const list = active.map(s => { const job = s.project && findJob(s.project, s.id);
+    return { ...s, running: groupOf({ ...s, job }) === 'running', waiting: !!job?.waiting }; });
+  const run = list.filter(s => s.running).length, prj = new Set(list.map(s => s.project || s.cwd || s.name)).size;
+  $('#sCount').textContent = `${run} đang chạy · ${list.length} session · ${prj} dự án`;
+  $('#siteEmpty').hidden = !!list.length;
+  site.update(list);
+}
+
 // ponytail: "running" outside the hub = jsonl written in the last 90s; thresholds are guesses, tune here
 const RUNNING_MS = 90e3, ACTIVE_MS = 24 * 3600e3;
 let showOld = false;
@@ -1182,19 +1233,20 @@ const groupOf = t => t.job ? (t.job.status === 'running' ? 'running' : Date.now(
   : Date.now() - t.updated < RUNNING_MS ? 'running' : Date.now() - t.updated < ACTIVE_MS ? 'active' : 'old';
 setInterval(() => { // pick up sessions running in other Claude windows
   if (view.name === 'project') loadSessions(view.path);
-  if (view.name === 'dash') loadActive();
+  if (view.name === 'dash' || view.name === 'site') loadActive();
   loadRecent();
   api('/projects').then(d => { projects = d; render(); }).catch(() => {}); // branch may change under us
 }, 10000);
 
 // navigation: home → project (session grid) → detail (one session)
 // URL hash mirrors the view so reload / browser back keep your place: #/p/<path>[/s/<session id>]
-const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return '#/dash';
+const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return '#/dash'; if (v.name === 'site') return '#/dash/site';
   return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
 function fromHash() {
   const [, p, sid] = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([\w-]+))?/) || [];
   const path = p && decodeURIComponent(p);
   if (location.hash === '#/dash') return { name: 'dash' };
+  if (location.hash === '#/dash/site') return { name: 'site' };
   if (!projects.some(x => x.path === path)) return { name: 'home' };
   return sid ? { name: 'detail', job: findJob(path, sid) || newJob(path, sid) } : { name: 'project', path };
 }
@@ -1208,8 +1260,12 @@ function go(v, push = true) {
   if (location.hash !== h) history[push ? 'pushState' : 'replaceState'](null, '', h);
   $('#home').hidden = v.name !== 'home'; $('#proj').hidden = v.name !== 'project'; $('#detail').hidden = v.name !== 'detail';
   $('#dash').hidden = v.name !== 'dash'; $('#dashBtn').classList.toggle('on', v.name === 'dash'); $('#newBtn').classList.toggle('on', v.name === 'home');
-  $('#dock').hidden = v.name === 'home' || v.name === 'dash';
-  if (v.name === 'dash') loadActive();
+  $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
+  $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site';
+  if (v.name === 'dash' || v.name === 'site') loadActive();
+  // three.js chỉ tải khi mở công trường lần đầu, và dừng vẽ khi rời view để khỏi tốn CPU/GPU
+  if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openSid(s.project, s.id) }); nightLabel(); render(); });
+  else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));
   if (v.name === 'project') loadSessions(v.path);
   if (v.name === 'detail') { $('#thread').replaceChildren(v.job.thread); if (!v.job.loaded) loadHistory(v.job); $('#thread').scrollTop = 1e9; }
@@ -1239,6 +1295,8 @@ async function loadHistory(j) {
 
 $('#homeLink').onclick = $('#newBtn').onclick = () => go({ name: 'home' });
 $('#dashBtn').onclick = () => go({ name: 'dash' });
+$('#siteBtn').onclick = () => go({ name: 'site' });
+$('#nightBtn').onclick = () => { site?.toggleNight(); nightLabel(); };
 $('#dashBody').onclick = e => {
   const t = dashTiles[e.target.closest('.tile:not(:disabled)')?.dataset.d]; if (!t) return;
   go({ name: 'detail', job: t.job || newJob(t.project, t.id, t.title) });
