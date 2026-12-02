@@ -4,7 +4,7 @@ A local web UI for running many [Claude Code](https://docs.claude.com/en/docs/cl
 
 Type a prompt once and Agent Hub picks the right project. You can watch every session live, branch a conversation into forks and see them as a mind map, and jump back to anything you worked on in the last few minutes.
 
-No build step, no dependencies, no `package.json`. Three files and Node 22.
+No build step, no dependencies, no `package.json`. A handful of files and Node 22.
 
 ![Home](docs/home.png)
 
@@ -25,10 +25,23 @@ The dashboard shows every Claude Code session touched in the last 60 minutes, in
 
 ![Dashboard](docs/dashboard.png)
 
+### Construction site view
+**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a floating island, and each session is a chibi worker in their own zone, colored to match the session's avatar:
+
+- **Drilling**: the session is running right now.
+- **Shoveling dirt**: it finished in the last 15 minutes.
+- **Waving**: it is waiting for your approval.
+- **On a break**: idle workers sit in their zone's break corner, sipping hot tea or swinging their legs. After 35 minutes idle they doze off, with a few `Z`s floating up.
+
+Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
+
+![Construction site](docs/site.png)
+
 ### And more
 - **Recent sessions in the sidebar**: everything active in the last 30 minutes, one click away.
 - **Auto routing**: a cheap Haiku call reads your prompt plus each project's README and picks the project(s) to run it in. You can tick projects to override the choice. Anything that isn't about a codebase goes to a general workspace.
 - **Multi-project runs**: one prompt can fan out to several projects at once.
+- **Task mode**: for multi-step work, Claude first writes a numbered plan, then each step runs as its own session you can tick off, and a close-out run happens once every step is done. Each step is tagged `[dễ]` (easy) or `[khó]` (hard). Easy steps run on Sonnet, while planning, hard steps and the close-out stay on Opus. A model you pick in the composer bar still overrides this.
 - **Permission prompts in the UI**: tool approvals are forwarded to the browser (Allow / Deny) through a tiny MCP server (`perm-mcp.mjs`). The tab title and favicon show how many approvals are waiting.
 - **Queue while running**: send follow-ups while Claude is busy; they run in order.
 - **Run code blocks**: every shell block in an answer gets a *Run* button. `!cmd` in the composer runs a shell command in the project.
@@ -67,6 +80,8 @@ Open http://localhost:4777 and add a project with **＋**.
 | --- | --- |
 | `server.mjs` | Node stdlib HTTP server: project list, spawns `claude -p --output-format stream-json`, streams events to the browser as NDJSON, reads session history from `~/.claude/projects/*.jsonl` |
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
+| `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
+| `vendor/three.module.js` | three.js r160 (MIT), vendored so there is still nothing to install |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`. Forwards approval requests to the UI and blocks until you answer. |
 
 Agent Hub keeps its local state in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `uploads/`, `workspace/`.
