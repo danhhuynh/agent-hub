@@ -55,6 +55,11 @@
     border-radius:7px; font-size:11px; line-height:1.4; font-weight:500; background:rgb(255 255 255/.9); color:#1e293b; border-left:3px solid var(--c);
     box-shadow:0 3px 10px -4px rgb(0 0 0/.35); }
   .site-name.hot { max-width:240px; outline:2px solid var(--c); }
+  .site-name::before { content:''; display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:#94a3b8; }
+  .site-name.run::before { background:#2563eb; box-shadow:0 0 0 2px rgb(37 99 235/.25); }
+  .site-name.wait { background:#fde68a; color:#713f12; font-weight:700; animation:sitewait 1.2s ease-in-out infinite; }
+  .site-name.wait::before { content:'!'; width:13px; height:13px; background:#b45309; color:#fff; font-size:10px; line-height:13px; text-align:center; }
+  @keyframes sitewait { 50% { box-shadow:0 0 0 5px rgb(251 191 36/.5); } }
   .site-tip { position:absolute; z-index:2; max-width:320px; padding:9px 12px; border-radius:12px; pointer-events:none; font-size:13px;
     background:var(--pop, rgb(22 23 30/.9)); color:var(--fg); border:1px solid var(--line2); backdrop-filter:blur(12px); box-shadow:0 18px 40px -14px #000; }
   .site-tip[hidden] { display:none; }
