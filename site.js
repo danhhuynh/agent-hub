@@ -520,21 +520,82 @@ function buildStation(s) {
   const hit = new THREE.Mesh(new THREE.BoxGeometry(ZONE_W, 1.4, ZONE_D), M.hit); hit.position.set(ZONE_X, .7, ZONE_Z); st.add(hit);
   hit.userData.station = st;
 
-  st.userData = { s, c, hit, mode: '', t: Math.random() * 10, blinkTimer: Math.random() * 2, blinking: false,
+  st.userData = { s, c, hit, mode: '', t: Math.random() * 40, blinkTimer: Math.random() * 2, blinking: false,
     lastDrill: -1, lastThrow: -1, lastSweat: -1, lastPuff: -1, act: '', particles: [] };
   return st;
 }
 
-function setMode(st, mode) {
-  const u = st.userData, c = u.c; if (u.mode === mode) return;
-  u.mode = mode;
+// ───────────── đi lại: mọi đường đi nằm gọn trong ô của công nhân, toạ độ [x, z] ─────────────
+const SEAT = [SEAT_X, SEAT_Z], FRONT = [-.35, .78], LEFT = [-.82, 0], BACK_L = [-.75, -.7], BACK_M = [.18, -.76], FRONT_R = [.8, .74],
+  PACE_A = [-.2, .76], PACE_B = [.6, .76], DIG_AT = [SHOVEL_AT.x, SHOVEL_AT.z], ENTRY = new THREE.Vector3(-.95, .1, .86),
+  SPOT = { drill: [-.1, .14], shovel: DIG_AT, wait: PACE_A, rest: SEAT },
+  // rảnh thì đi một vòng: ra sau ngó nghiêng, vòng lên trước vươn vai rồi về ghế
+  STROLL = [{ path: [SEAT, FRONT, LEFT, BACK_L, BACK_M] }, { pause: 2.2, act: 'look' }, { path: [BACK_M, BACK_L, LEFT, FRONT, FRONT_R] },
+    { pause: 2.4, act: 'stretch' }, { path: [FRONT_R, FRONT, SEAT] }],
+  // xúc vài nhát thì vác xẻng đi một lượt
+  HAUL = [DIG_AT, BACK_L, BACK_M, BACK_L, DIG_AT];
+const STROLL_SPEED = .55, TRAVEL_SPEED = .8, DIG_TIME = 6.3;
+const segLen = (p, i) => Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+const pathLen = p => p.reduce((sum, _, i) => i ? sum + segLen(p, i) : 0, 0);
+// vị trí và hướng mặt sau khi đi được quãng s; hết đường thì trả null
+function pathAt(p, s) {
+  for (let i = 1; i < p.length; i++) {
+    const len = segLen(p, i);
+    if (len > 0 && s <= len) { const [ax, az] = p[i - 1], [bx, bz] = p[i]; return { x: lerp(ax, bx, s / len), z: lerp(az, bz, s / len), yaw: Math.atan2(bx - ax, bz - az) }; }
+    s -= len;
+  }
+  return null;
+}
+// bước chân theo quãng đường đi được nên không bị trượt chân; quay người từ từ ở khúc cua
+function walkPose(c, at, s, dt) {
+  const ph = s * 11, sw = Math.sin(ph), turn = Math.atan2(Math.sin(at.yaw - c.root.rotation.y), Math.cos(at.yaw - c.root.rotation.y));
+  c.root.position.set(at.x, .1 + Math.abs(Math.cos(ph)) * .035, at.z); c.root.rotation.y += turn * Math.min(1, dt * 12);
+  c.body.position.set(0, .25, 0); c.body.scale.set(1, 1, 1); c.body.rotation.set(.09, sw * .07, sw * .045); c.head.rotation.set(0, 0, -sw * .05);
+  c.legL.rotation.set(sw * .7, 0, 0); c.legR.rotation.set(-sw * .7, 0, 0);
+  c.armL.rotation.set(-sw * .6, 0, .14); c.armR.rotation.set(sw * .6, 0, -.14); c.elbowL.rotation.set(-.3, 0, 0); c.elbowR.rotation.set(-.3, 0, 0);
+  c.cup.visible = false; c.mug.visible = true; c.mouth.scale.set(1.1, 1.1, 1);
+}
+function route(fromStance, pos, stance) {
+  const a = [pos.x, pos.z], p = [a];
+  // đứng dậy khỏi ghế hay về ghế đều vòng qua phía trước, khỏi đi xuyên thùng gỗ
+  if (fromStance === 'rest' && Math.hypot(a[0] - SEAT_X, a[1] - SEAT_Z) < .1) p.push(FRONT);
+  if (stance === 'rest' && a[0] < -.4 && a[1] < -.3) p.push(LEFT);
+  if (stance === 'rest' || fromStance === 'new') p.push(FRONT);
+  p.push(SPOT[stance]);
+  return p;
+}
+
+// tư thế gốc khi đã tới chỗ làm
+function settle(st) {
+  const u = st.userData, c = u.c, mode = u.mode;
   c.jack.visible = mode === 'drill'; c.shovel.visible = mode === 'shovel';
   c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
   c.root.scale.set(1, 1, 1); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
   for (const p of [c.armL, c.armR, c.elbowL, c.elbowR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
-  if (mode === 'drill') { c.root.position.set(-.1, .1, .14); c.root.rotation.y = Math.PI / 2; c.mouth.scale.set(.85, .7, 1); }
-  else if (mode === 'shovel') { c.root.position.set(SHOVEL_AT.x, .1, SHOVEL_AT.z); c.root.rotation.y = YAW_PIT; c.mouth.scale.set(.95, .9, 1); }
-  else { c.root.position.set(-.18, .1, .2); c.root.rotation.y = .42; c.mouth.scale.set(1.25, 1.25, 1); }
+  const [x, z] = SPOT[u.stance]; c.root.position.set(x, .1, z);
+  if (mode === 'drill') { c.root.rotation.y = Math.PI / 2; c.mouth.scale.set(.85, .7, 1); }
+  else if (mode === 'shovel') { c.root.rotation.y = YAW_PIT; c.mouth.scale.set(.95, .9, 1); }
+  else { c.root.rotation.y = .42; c.mouth.scale.set(1.25, 1.25, 1); }
+}
+
+// đổi việc thì đi bộ tới chỗ mới thay vì nhảy cóc. u.from là chỗ cũ khi cảnh vừa được dựng lại
+function setMode(st, mode) {
+  const u = st.userData, c = u.c, stance = u.s.waiting ? 'wait' : mode; if (u.stance === stance) return;
+  const from = u.from || (u.stance && { stance: u.stance, pos: c.root.position.clone(), yaw: c.root.rotation.y });
+  u.from = null; u.mode = mode; u.stance = stance; u.act = '';
+  settle(st);
+  if (!from) return;
+  if (from.stance !== stance) u.go = { path: route(from.stance, from.pos, stance), s: 0 };
+  if (!u.go) return;
+  c.jack.visible = c.shovel.visible = false; c.root.position.copy(from.pos); c.root.rotation.y = from.yaw;
+}
+
+// đang trên đường tới chỗ làm; tới nơi thì bắt đầu chu kỳ từ đầu
+function travel(st, dt) {
+  const u = st.userData, c = u.c, at = pathAt(u.go.path, u.go.s += dt * TRAVEL_SPEED);
+  if (!at) { u.go = null; u.t = 0; u.lastThrow = -1; settle(st); return; }
+  c.sweat.visible = false; c.jack.visible = c.shovel.visible = false;
+  walkPose(c, at, u.go.s, dt);
 }
 
 // ───────────── hạt hoạt hình: bụi, sao, cục đất, giọt mồ hôi ─────────────
@@ -620,6 +681,8 @@ function animate(st, dt) {
   // ngủ / nhấp trà tự nhắm mắt ở dưới, nên mỗi frame mở mắt lại trước
   } else c.eyeL.scale.y = c.eyeR.scale.y = 1;
 
+  if (u.go) { travel(st, dt); stepParticles(st, dt); return; }
+
   if (u.mode !== 'rest') {
     c.sweat.visible = true; c.sweat.position.y = .36 - ((t * .25) % .08);
     const tick = Math.floor(t / 1.8);
@@ -641,8 +704,10 @@ function animate(st, dt) {
     if (step !== u.lastDrill) { u.lastDrill = step; spawn(st, V(JACK_AT.x + .02, .14, JACK_AT.z), 'drill'); }
 
   } else if (u.mode === 'shovel') {
+    const round = DIG_TIME + pathLen(HAUL) / STROLL_SPEED, now = t % round;
+    if (now >= DIG_TIME) { haul(st, (now - DIG_TIME) * STROLL_SPEED, dt); stepParticles(st, dt); return; }
     // xúc ở hố → xoay người hất sang đống đất → quay lại; xẻng luôn nằm trong hai tay và chĩa về điểm đang xúc
-    const cycle = 2.1, p = (t % cycle) / cycle, idx = Math.floor(t / cycle);
+    const cycle = 2.1, p = (now % cycle) / cycle, idx = Math.floor(t / round) * 10 + Math.floor(now / cycle);
     let yaw, bend, aim, hop = 0;
     if (p < .4) {
       const k = smoothstep(p / .4);
@@ -660,7 +725,8 @@ function animate(st, dt) {
       _tgL.copy(G_UP_L).lerp(G_TOP_L, k); _tgR.copy(G_UP_R).lerp(G_TOP_R, k);
       c.dirt.visible = false;
     }
-    c.root.position.y = .1 + hop; c.root.rotation.y = yaw;
+    c.root.position.set(SHOVEL_AT.x, .1 + hop, SHOVEL_AT.z); c.root.rotation.y = yaw;
+    c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.mouth.scale.set(.95, .9, 1);
     c.body.rotation.x = bend; c.head.rotation.x = -bend * .45;
     c.legL.rotation.x = hop * 3; c.legR.rotation.x = -hop * 3;
     reach(c, true, _tgL); reach(c, false, _tgR);
@@ -669,12 +735,14 @@ function animate(st, dt) {
     const grip = st.worldToLocal(c.gloveL.getWorldPosition(_w).add(c.gloveR.getWorldPosition(_w2)).multiplyScalar(.5));
     c.shovel.position.copy(grip); c.shovel.lookAt(st.localToWorld(aim)); c.shovel.translateZ(.12);
 
-  } else if (!u.s.waiting) idle(st, t);
+  } else if (!u.s.waiting) idle(st, t, dt);
   else {
-    // chờ duyệt: đứng dậy vẫy tay gọi liên tục, thỉnh thoảng lau mồ hôi "phù!"
-    const phase = t % 5, bob = Math.abs(Math.sin(t * 3.8)), waving = phase < 3.2;
+    // chờ duyệt: ra mép ô vẫy tay gọi, lau mồ hôi "phù!", rồi sốt ruột đi sang đầu kia vẫy tiếp
+    const phase = t % 6.5, bob = Math.abs(Math.sin(t * 3.8)), waving = phase < 3.2;
+    const lane = Math.floor(t / 6.5) % 2 ? [PACE_B, PACE_A] : [PACE_A, PACE_B], s = (phase - 5) * STROLL_SPEED;
     u.act = ''; c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.body.rotation.x = 0; c.head.rotation.y = 0;
-    c.root.position.set(-.18, .1 + bob * .025, .2); c.root.rotation.y = .42;
+    if (phase >= 5) { c.sweat.visible = false; walkPose(c, pathAt(lane, s) || { x: lane[1][0], z: lane[1][1], yaw: .42 }, s, dt); stepParticles(st, dt); return; }
+    c.root.position.set(lane[0][0], .1 + bob * .025, lane[0][1]); c.root.rotation.y = .42;
     c.body.rotation.z = Math.sin(t * 3.8) * .06;
     c.head.rotation.z = Math.sin(t * 3.8) * .1; c.head.rotation.x = Math.sin(t * 1.9) * .05;
     c.legL.rotation.x = Math.sin(t * 3.8) * .12; c.legR.rotation.x = -Math.sin(t * 3.8) * .12;
@@ -687,6 +755,16 @@ function animate(st, dt) {
   stepParticles(st, dt);
 }
 
+// vác xẻng trên vai đi một lượt ra phía sau ô rồi quay lại hố
+function haul(st, s, dt) {
+  const c = st.userData.c, at = pathAt(HAUL, s) || { x: DIG_AT[0], z: DIG_AT[1], yaw: YAW_PIT };
+  walkPose(c, at, s, dt); c.dirt.visible = false;
+  c.root.updateMatrixWorld(true);
+  reach(c, false, _tgR.set(-.2, .2, .17));
+  c.shovel.position.copy(st.worldToLocal(c.body.localToWorld(_w.set(-.25, .33, -.07))));
+  c.shovel.lookAt(c.body.localToWorld(_w2.set(-.27, .56, -.5)));
+}
+
 // ───────────── rảnh: ra góc nghỉ — uống trà nóng, ngồi đung đưa chân, rảnh lâu thì ngủ gật ─────────────
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();
 const DIG_TOP = new THREE.Vector3(.42, .45, .2), DIG_LOW = new THREE.Vector3(.44, .02, .2), THROW = new THREE.Vector3(.95, .75, -.62);
@@ -697,10 +775,32 @@ const G_TOP_L = V(.11, .17, .16), G_TOP_R = V(-.11, .12, .13),
   G_UP_L = V(.12, .3, .14), G_UP_R = V(-.12, .24, .1),
   _tgL = new THREE.Vector3(), _tgR = new THREE.Vector3();
 const localOf = (st, obj, dy = 0) => st.worldToLocal(obj.getWorldPosition(_w)).add(V(0, dy, 0));
-function idle(st, t) {
-  const u = st.userData, c = u.c;
-  const act = u.act = Date.now() - u.s.updated > 35 * 60e3 ? 'sleep' : t % 16 < 9 ? 'tea' : 'sit';
-  c.sweat.visible = false; c.cup.visible = act === 'tea'; c.mug.visible = act !== 'tea'; c.body.scale.set(1, 1, 1);
+// đi dạo: trả về false khi đã hết vòng
+function stroll(st, time, dt) {
+  const u = st.userData, c = u.c; let walked = 0;
+  for (const leg of STROLL) {
+    const span = leg.pause || pathLen(leg.path) / STROLL_SPEED;
+    if (time >= span) { time -= span; walked += leg.path ? pathLen(leg.path) : 0; continue; }
+    u.act = 'stroll';
+    if (leg.path) { const s = time * STROLL_SPEED; walkPose(c, pathAt(leg.path, s) || { x: leg.path.at(-1)[0], z: leg.path.at(-1)[1], yaw: c.root.rotation.y }, walked + s, dt); return true; }
+    const k = Math.sin(time / leg.pause * Math.PI);
+    c.root.position.y = .1; c.root.rotation.y += (.6 - c.root.rotation.y) * Math.min(1, dt * (leg.act === 'stretch' ? 6 : 0)); c.body.rotation.set(0, 0, 0); c.legL.rotation.set(0, 0, 0); c.legR.rotation.set(0, 0, 0);
+    c.elbowL.rotation.set(-.2, 0, 0); c.elbowR.rotation.set(-.2, 0, 0);
+    if (leg.act === 'look') { c.armL.rotation.set(0, 0, .14); c.armR.rotation.set(0, 0, -.14); c.head.rotation.set(-.08, Math.sin(time * 2.9) * .75, 0); }
+    else { c.armL.rotation.set(0, 0, .14 + k * 2.4); c.armR.rotation.set(0, 0, -.14 - k * 2.4); c.body.rotation.x = -k * .16; c.head.rotation.set(-k * .22, 0, 0);
+      if (k > .6) c.eyeL.scale.y = c.eyeR.scale.y = .15; }
+    return true;
+  }
+  return false;
+}
+const STROLL_TIME = STROLL.reduce((sum, l) => sum + (l.pause || pathLen(l.path) / STROLL_SPEED), 0);
+
+function idle(st, t, dt) {
+  const u = st.userData, c = u.c, asleep = Date.now() - u.s.updated > 35 * 60e3, now = t % (16 + STROLL_TIME);
+  c.sweat.visible = false;
+  if (!asleep && now >= 16 && stroll(st, now - 16, dt)) return;
+  const act = u.act = asleep ? 'sleep' : now < 9 ? 'tea' : 'sit';
+  c.cup.visible = act === 'tea'; c.mug.visible = act !== 'tea'; c.body.scale.set(1, 1, 1);
   c.root.position.set(SEAT_X, .06, SEAT_Z); c.root.rotation.y = .55;
   c.body.rotation.set(-.08, 0, 0); c.armL.rotation.set(-.75, 0, .12);
   c.elbowL.rotation.set(-.4, 0, 0); c.elbowR.rotation.set(-.4, 0, 0);
@@ -1058,10 +1158,12 @@ export function update(sessions) {
     const n = isl.items.filter(s => s.running).length, w = isl.items.filter(s => s.waiting).length;
     isl.label.innerHTML = `<b>${esc(isl.name)}</b><i class="${n ? 'live' : ''}">${n ? `● ${n} đang chạy · ` : ''}${w ? `${w} cần duyệt · ` : ''}${isl.items.length} session</i>`;
   }
-  S.empty = !list.length;
+  S.empty = !list.length; S.seen = true;
 }
 
 function build(groups) {
+  // dựng lại cảnh vẫn nhớ ai đang đứng đâu, để người đổi việc đi bộ sang thay vì hiện ra tại chỗ mới
+  const before = new Map(S.stations.map(st => [st.userData.s.id, st.userData]));
   // trả bộ nhớ GPU của cảnh cũ; geometry dùng chung sẽ tự nạp lại ở lần vẽ sau
   S.world.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
   for (const isl of S.islands) { S.world.remove(isl.g); S.scene.remove(isl.g.userData.shadow); if (isl.lamp) S.scene.remove(isl.lamp); }
@@ -1097,6 +1199,9 @@ function build(groups) {
       const st = buildStation(s), cx = j % t.cols, cz = (j / t.cols) | 0;
       // ô lùi về sau một chút để chừa chỗ cho vạch kẻ và cọc tiêu ở mép trước
       st.position.set((cx - (t.cols - 1) / 2) * CELL_X - .3, 0, (cz - (t.rows - 1) / 2) * CELL_Z - .05 + YARD / 2);
+      const u = st.userData, old = before.get(s.id);
+      if (old) { u.t = old.t; u.go = old.go; u.from = { stance: old.stance, pos: old.c.root.position.clone(), yaw: old.c.root.rotation.y }; }
+      else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };   // session mới: đi vào ô
       setMode(st, modeOf(s)); g.add(st); S.stations.push(st);
       // biển tên trên đầu, viền trái cùng màu áo
       const tag = st.userData.tag = Object.assign(document.createElement('div'), { className: 'site-name', textContent: s.title || 'Session' });
@@ -1195,7 +1300,7 @@ function pick() {
   const tip = S.tip; if (!st) return tip.hidden = true;
   const s = st.userData.s, mode = st.userData.mode;
   tip.innerHTML = `<b>${esc(s.title || 'Session')}</b>`
-    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.running ? '● đang khoan — đang chạy' : s.waiting ? 'đang vẫy — cần duyệt' : mode === 'shovel' ? 'đang xúc đất — vừa xong' : { tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[st.userData.act] || 'đang nghỉ'}</span>`
+    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.running ? '● đang khoan — đang chạy' : s.waiting ? 'đang vẫy — cần duyệt' : mode === 'shovel' ? 'đang xúc đất — vừa xong' : { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[st.userData.act] || 'đang nghỉ'}</span>`
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
     + (s.project ? '<div class="m">bấm để mở session</div>' : '');
