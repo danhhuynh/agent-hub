@@ -26,7 +26,7 @@ The dashboard shows every Claude Code session touched in the last 60 minutes, in
 ![Dashboard](docs/dashboard.png)
 
 ### Construction site view
-**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a floating island, and each session is a chibi worker in their own zone, colored to match the session's avatar. The dot on each name tag shows the state at a glance: blue is running, grey is idle, and a pulsing amber `!` needs your approval.
+**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a building lot fronting a main road, and each session is a chibi worker in their own zone, colored to match the session's avatar. The dot on each name tag shows the state at a glance: blue is running, grey is idle, and a pulsing amber `!` needs your approval.
 
 While a session is running, the worker's job follows the latest tool it used since your last prompt:
 
@@ -45,11 +45,22 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 - **Waving**: it is waiting for your approval, pacing along the front of the zone.
 - **On a break**: idle workers sit in their zone's break corner, sipping hot tea, swinging their legs, or getting up for a stroll and a stretch. After 35 minutes idle they doze off, with a few `Z`s floating up.
 
-To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`).
+To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
 When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Workers never leave their own zone.
 
-Behind the workers, each island has its own half-built house (each project gets a random style and keeps it), with scaffolding, a mini crane, a cement mixer, a wheelbarrow, bricks and a crowbar. The crane and mixer only move while a session in that project is running. A concrete mixer truck shares the ring road with a few mini cars.
+#### The street
+
+- **Six lots, three on each side** of the main road, with one four-way and one three-way junction. Every road fades out into the void at its ends. Unused lots are vacant land, and a seventh project adds another column at the far end.
+- **Lots grow backwards.** A lot is always three workers wide. More sessions add rows behind, so the road and the neighbouring lots never move. A project keeps its lot and a session keeps its zone, remembered in the browser.
+- **Traffic.** Cars drive in from the void, go straight or turn at the junctions, obey the traffic lights, keep their distance and drive back out.
+- **Deliveries.** While a lot has a running session, a concrete mixer truck now and then turns in through its gate, spins its drum, then backs out when the lane is clear.
+
+![Junction with traffic lights](docs/site-road/crossroad.jpg)
+
+![A mixer truck turning into a lot](docs/site-road/truck-enter.jpg)
+
+Each lot has its own half-built house (each project gets a random style and keeps it), with scaffolding, a mini crane, a cement mixer, a wheelbarrow, bricks and a crowbar. The crane and mixer only move while a session in that project is running.
 
 Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
 
@@ -101,6 +112,9 @@ Open http://localhost:4777 and add a project with **＋**.
 | `server.mjs` | Node stdlib HTTP server: project list, spawns `claude -p --output-format stream-json`, streams events to the browser as NDJSON, reads session history from `~/.claude/projects/*.jsonl` |
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
 | `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
+| `site-road.js` | The street in that view: road, junctions, traffic lights and vehicles |
+| `site-street.js` | Street logic with no rendering: lot layout, light timing and traffic simulation |
+| `site-actions.js` | What the workers do: one animation per job |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is still nothing to install |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`. Forwards approval requests to the UI and blocks until you answer. |
 
