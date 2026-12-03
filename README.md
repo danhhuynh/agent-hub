@@ -26,12 +26,16 @@ The dashboard shows every Claude Code session touched in the last 60 minutes, in
 ![Dashboard](docs/dashboard.png)
 
 ### Construction site view
-**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a floating island, and each session is a chibi worker in their own zone, colored to match the session's avatar:
+**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a floating island, and each session is a chibi worker in their own zone, colored to match the session's avatar. The dot on each name tag shows the state at a glance: blue is running, grey is idle, and a pulsing amber `!` needs your approval.
 
 - **Drilling**: the session is running right now.
-- **Shoveling dirt**: it finished in the last 15 minutes.
-- **Waving**: it is waiting for your approval.
-- **On a break**: idle workers sit in their zone's break corner, sipping hot tea or swinging their legs. After 35 minutes idle they doze off, with a few `Z`s floating up.
+- **Shoveling dirt**: it finished in the last 15 minutes. Every few scoops they shoulder the shovel and walk a short round.
+- **Waving**: it is waiting for your approval, pacing along the front of the zone.
+- **On a break**: idle workers sit in their zone's break corner, sipping hot tea, swinging their legs, or getting up for a stroll and a stretch. After 35 minutes idle they doze off, with a few `Z`s floating up.
+
+When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Workers never leave their own zone.
+
+Behind the workers, each island has its own half-built house (each project gets a random style and keeps it), with scaffolding, a mini crane, a cement mixer, a wheelbarrow, bricks and a crowbar. The crane and mixer only move while a session in that project is running. A concrete mixer truck shares the ring road with a few mini cars.
 
 Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
 
