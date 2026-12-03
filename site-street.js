@@ -113,7 +113,7 @@ const compatible = (a, b) => a.approach === b.approach || (a.axis === b.axis && 
 // mọi lộ trình từ hư không này sang hư không khác
 export function throughRoutes(cols) {
   const J = junctionsFor(cols), { x0, x1 } = roadSpan(cols), W = x0 - FADE + .5, E = x1 + FADE - .5, END = ARM_SOLID + FADE - .5;
-  const out = [{ a: [W, LANE], b: [E, LANE], weight: 4 }, { a: [E, -LANE], b: [W, -LANE], weight: 4 }];
+  const out = [{ a: [W, LANE], b: [E, LANE], weight: 2 }, { a: [E, -LANE], b: [W, -LANE], weight: 2 }];
   for (const j of J) for (const arm of j.arms) {
     // đi bên phải trên đường nhánh: hướng +z (nam) ở phía -x. Xe vào nhánh chạy theo chiều arm, xe ra chạy ngược lại
     const inX = j.x + arm * SIDE_LANE, outX = j.x - arm * SIDE_LANE, far = arm * END;
@@ -126,7 +126,7 @@ export function throughRoutes(cols) {
     // ngã tư: băng thẳng qua trục chính
     if (j.arms.includes(-arm)) out.push({ a: [inX, far], b: [inX, -far] });
   }
-  return out.map(o => { const route = makeRoute(o.a, o.b, o.corner, o.r); return { ...route, crossings: crossingsOf(route, J), fadeIn: true, fadeOut: true, weight: o.weight || 1 }; });
+  return out.map(o => { const route = makeRoute(o.a, o.b, o.corner, o.r); return { ...route, crossings: crossingsOf(route, J), fadeIn: true, fadeOut: true, weight: o.weight || 1.5 }; });
 }
 
 const GATE_R = .9, PARK_DEPTH = 1.9, BACK_OFF = .7;
@@ -150,7 +150,7 @@ const LOOK = 1.7, GAP = .22, NEAR = .3, MAX_CARS = 9, MAX_VISITS = 2;
 export const POOL = { car: MAX_CARS, truck: MAX_VISITS + 1 };
 
 export function createTraffic(cols, rnd = Math.random) {
-  const routes = throughRoutes(cols), total = routes.reduce((s, r) => s + r.weight, 0);
+  const routes = throughRoutes(cols);
   const T = { t: 0, cars: [], inside: junctionsFor(cols).map(() => new Map()), busy: new Map(), spawnIn: 0, nextId: 1 };
   const place = c => Object.assign(c, pointAt(c.route, c.s));
   const clearAt = (x, z, d) => !T.cars.some(c => c.state !== 'park' && Math.hypot(c.x - x, c.z - z) < d);
@@ -158,11 +158,15 @@ export function createTraffic(cols, rnd = Math.random) {
     const c = { id: T.nextId++, kind, half: HALF[kind], route, s: 0, v: SPEED[kind], state: 'drive', wait: 0, ...extra };
     T.cars.push(place(c)); return c;
   };
+  // chia đều xe ra các tuyến: tuyến nào đang đông (hoặc vừa ra xe) thì bị giảm tỉ lệ, tránh dồn thành một hàng trên trục chính
+  const LOAD = new Map();
   function spawn() {
-    let roll = rnd() * total, route = routes[0];
-    for (const r of routes) if ((roll -= r.weight) < 0) { route = r; break; }
-    const [x, z] = route.pts[0];
-    if (!clearAt(x, z, 2.4)) return;
+    const w = routes.map(r => r.weight / (1 + T.cars.filter(c => c.route === r).length * 1.5) * (T.t - (LOAD.get(r) ?? -9) < 4 ? .1 : 1)), sum = w.reduce((p, q) => p + q, 0);
+    let roll = rnd() * sum, k = 0;
+    for (; k < w.length - 1; k++) if ((roll -= w[k]) < 0) break;
+    const route = routes[k], [x, z] = route.pts[0];
+    if (!clearAt(x, z, 3.2)) return;
+    LOAD.set(route, T.t);
     // luôn có một xe bồn chạy ngang cho ra phố công trường
     add(T.cars.some(c => c.kind === 'truck' && !c.plan) ? 'car' : 'truck', route);
   }
