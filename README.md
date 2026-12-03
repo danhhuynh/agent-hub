@@ -26,14 +26,16 @@ The dashboard shows every Claude Code session touched in the last 60 minutes, in
 ![Dashboard](docs/dashboard.png)
 
 ### Construction site view
-**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a floating island, and each session is a chibi worker in their own zone, colored to match the session's avatar:
+**Dashboard → Công trường** shows the same sessions on a full 3D construction site, with a tower crane, trucks, excavators and site cabins. Each session is a worker whose hard hat and floor ring match the session's avatar color, and sessions from the same project stand together in one area:
 
-- **Drilling**: the session is running right now.
+- **Drilling**: the session is running right now. While anything is running, the tower crane swings and the mixer drum turns.
 - **Shoveling dirt**: it finished in the last 15 minutes.
-- **Waving**: it is waiting for your approval.
-- **On a break**: idle workers sit in their zone's break corner, sipping hot tea or swinging their legs. After 35 minutes idle they doze off, with a few `Z`s floating up.
+- **Waving**, with a `!` over their head: it is waiting for your approval.
+- **On a break**: idle workers sit on a crate, sipping tea or looking around. After 35 minutes idle they doze off, with a few `Z`s floating up.
 
-Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
+Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, shift or right drag to pan, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it (and the 3 MB site model) when you open this view, and stops drawing when you leave.
+
+The site and its characters are the [Construction Site](https://polyfork.dev/kit/construction-site-9e40b0) kit by Polyfork, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is stored gzipped; at runtime Agent Hub merges the static geometry, turns the kit's people into session workers and adds the poses and props.
 
 ![Construction site](docs/site.png)
 
@@ -81,7 +83,8 @@ Open http://localhost:4777 and add a project with **＋**.
 | `server.mjs` | Node stdlib HTTP server: project list, spawns `claude -p --output-format stream-json`, streams events to the browser as NDJSON, reads session history from `~/.claude/projects/*.jsonl` |
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
 | `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
-| `vendor/three.module.js` | three.js r160 (MIT), vendored so there is still nothing to install |
+| `vendor/*.js` | three.js r160 (MIT) plus its `GLTFLoader`, `BufferGeometryUtils` and `SkeletonUtils` add-ons, vendored so there is still nothing to install |
+| `vendor/construction-site.glb.gz` | The construction site model by Polyfork (CC BY 4.0), served with `Content-Encoding: gzip` |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`. Forwards approval requests to the UI and blocks until you answer. |
 
 Agent Hub keeps its local state in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `uploads/`, `workspace/`.

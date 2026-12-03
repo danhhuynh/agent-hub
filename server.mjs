@@ -303,7 +303,10 @@ const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 
 
 // allowlist file tĩnh — không ghép path từ URL nên không có traversal
 const STATIC = { '/site.js': ['site.js', 'text/javascript'],
-  '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
+  ...Object.fromEntries(['three.module.js', 'GLTFLoader.js', 'BufferGeometryUtils.js', 'SkeletonUtils.js']
+    .map(f => [`/vendor/${f}`, [`vendor/${f}`, 'text/javascript']])),
+  // mô hình công trường để sẵn dạng nén (38 MB → 3 MB), trình duyệt tự giải nén
+  '/vendor/construction-site.glb': ['vendor/construction-site.glb.gz', 'model/gltf-binary', 'gzip'] };
 
 const handle = async (req, res) => {
   const url = new URL(req.url, 'http://x'), q = Object.fromEntries(url.searchParams);
@@ -315,8 +318,8 @@ const handle = async (req, res) => {
   if (route === 'GET /') return res.end(readFileSync(new URL('./index.html', import.meta.url)));
   // công trường 3D (view con của dashboard): module + three.js, tải lười khi mở view
   if (req.method === 'GET' && STATIC[url.pathname]) {
-    const [f, t] = STATIC[url.pathname];
-    res.writeHead(200, { 'Content-Type': `${t}; charset=utf-8`, 'Cache-Control': f.startsWith('vendor/') ? 'max-age=604800' : 'no-cache' });
+    const [f, t, enc] = STATIC[url.pathname];
+    res.writeHead(200, { 'Content-Type': enc ? t : `${t}; charset=utf-8`, 'Cache-Control': f.startsWith('vendor/') ? 'max-age=604800' : 'no-cache', ...(enc && { 'Content-Encoding': enc }) });
     return res.end(readFileSync(new URL(`./${f}`, import.meta.url)));
   }
   if (route === 'GET /projects') return json(res, load().map(p => ({ ...p, branch: branchOf(p.path) })));
