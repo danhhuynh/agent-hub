@@ -320,6 +320,7 @@
   .forkbar { display:flex; align-items:center; gap:8px; margin:10px 10px 0; padding:7px 8px 7px 12px; border-radius:10px; font-size:12.5px; color:var(--fg); background:color-mix(in srgb, var(--acc) 12%, var(--elev)); border:1px solid color-mix(in srgb, var(--acc) 35%, transparent); }
   .forkbar .ic { width:15px; height:15px; color:var(--acc); flex:none; } .forkbar span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .forkbar span i { font-style:normal; color:var(--mut); }
   .pill.fork { color:var(--acc); background:color-mix(in srgb, var(--acc) 12%, transparent); border-color:color-mix(in srgb, var(--acc) 30%, transparent); }
+  .pill.link { color:var(--run); background:color-mix(in srgb, var(--run) 12%, transparent); border-color:color-mix(in srgb, var(--run) 30%, transparent); } .pill.link::before { display:none; } .pill.link .ic { width:11px; height:11px; }
   .tbadges { display:flex; gap:5px; }
   .tpin { display:grid; place-items:center; width:22px; height:22px; margin-left:4px; border-radius:6px; color:var(--dim); opacity:0; cursor:pointer; transition:opacity .15s; }
   .tpin .ic { width:13px; height:13px; } .tile:hover .tpin, .tpin.on { opacity:1; } .tpin:hover { background:var(--line2); color:var(--fg); } .tpin.on { color:var(--acc); }
@@ -619,6 +620,7 @@
     .mnode.ghost { @apply border-dashed; background:rgb(255 255 255/.015); box-shadow:none; opacity:.72; }
     .mnode.ghost:hover { opacity:1; } .mnode.ghost:hover .mgo { opacity:1; }
     .mnode.task { border-color:rgb(52 211 153/.45); }
+    .mcanvas > svg path.link { stroke-dasharray:2 7; }
     .mcanvas > svg path.ghost { stroke:rgb(255 255 255/.18); stroke-dasharray:4 6; filter:none; }
     .mempty { @apply flex flex-col items-center gap-2 text-center mx-auto mt-16 max-w-md text-sm; color:var(--dim); }
     .mempty > .ic { width:34px; height:34px; color:var(--acc); } .mempty > b { @apply text-base; color:var(--fg); }
@@ -704,6 +706,7 @@
         <div class="ct"><b id="dTitle"></b><span class="sub mono" id="dSid"></span></div>
         <button class="btn" id="ctxBtn" hidden title="Context: token session này đang chiếm (như /context)"></button>
         <div class="ctxpop" id="ctxPop" hidden></div>
+        <button class="btn" id="linkBtn" hidden title="Tạo session mới trống (không kế thừa context), chỉ nối vào session này trên sơ đồ"></button>
         <button class="btn" id="forkBtn" hidden title="Tạo nhánh mới từ cuối session này — session gốc giữ nguyên"></button>
         <button class="btn" id="taskBtn" hidden title="Kế hoạch các bước của task này"></button>
         <button class="btn" id="filesBtn" hidden></button>
@@ -904,6 +907,7 @@ function render() {
     $('#dStatus').className = `pill ${j.status}`; $('#dStatus').textContent = j.status;
     $('#backBtn').innerHTML = `${I('back')}${esc(nameOf(j.path))}`;
     $('#forkBtn').hidden = !j.sid || busy; $('#forkBtn').innerHTML = `${I('fork')}Fork`;
+    $('#linkBtn').hidden = !j.sid; $('#linkBtn').innerHTML = `${I('link')}Mới (trống)`;
     const cx = ctxCache[j.sid]; $('#ctxBtn').hidden = !j.sid; $('#ctxBtn').innerHTML = `<span class="ring" style="--p:${cx?.pct || 0}"></span>${cx ? `${cx.pct}% · ${esc(cx.used)}` : 'Context'}`;
     renderLineage(j); renderTask(j); if (j.turn) turnSum(j.turn);
     const nf = j.files.size + j.refs.size;
@@ -915,7 +919,8 @@ function render() {
 
   const fd = view.name === 'detail' && forkDraft;
   $('#forkBar').hidden = !fd;
-  if (fd) $('#forkBar').innerHTML = `${I('fork')}<span>${fd.at === '' ? 'Session mới từ đầu' : 'Nhánh mới'} từ <b>${esc(fd.from.title || 'session')}</b> <i>· ${esc(fd.label)}</i></span><button type="button" class="icon-btn" data-cancel title="Huỷ fork (Esc)">${I('x')}</button>`;
+  if (fd) $('#forkBar').innerHTML = fd.link ? `${I('link')}<span>Session mới <b>trống</b>, nối từ <b>${esc(fd.from.title || 'session')}</b> <i>· không kế thừa context</i></span><button type="button" class="icon-btn" data-cancel title="Huỷ (Esc)">${I('x')}</button>`
+    : `${I('fork')}<span>${fd.at === '' ? 'Session mới từ đầu' : 'Nhánh mới'} từ <b>${esc(fd.from.title || 'session')}</b> <i>· ${esc(fd.label)}</i></span><button type="button" class="icon-btn" data-cancel title="Huỷ fork (Esc)">${I('x')}</button>`;
   const v = $('#prompt').value;
   if (view.name !== 'home') {
     $('#targets').innerHTML = `<span class="chip">${esc(nameOf(projOf()))}</span><span>${fd ? 'nhánh mới — session gốc giữ nguyên' : j?.sid ? 'tiếp session' : 'session mới'}</span>`;
@@ -944,14 +949,15 @@ function render() {
 let forkDraft = null; // { from: job, at: assistant uuid | null (= whole history) | '' (= before 1st prompt → plain new session), label }
 const infoOf = (path, sid) => sessionLists[path]?.find(s => s.id === sid);
 const parentOf = j => j.fork?.parent || infoOf(j.path, j.sid)?.parent;
-const kidsOf = (path, sid) => { const m = new Map((sessionLists[path] || []).filter(s => s.parent === sid).map(s => [s.id, s.title]));
-  projJobs(path).forEach(x => x.sid && x.fork?.parent === sid && m.set(x.sid, x.title)); return [...m]; };
-const lchip = (sid, title) => `<button class="lchip" data-sid="${esc(sid)}" title="${esc(title || '')}"><span>${esc(title || 'Session')}</span><i>${sid.slice(0, 6)}</i></button>`;
+const kidsOf = (path, sid) => { const m = new Map((sessionLists[path] || []).filter(s => s.parent === sid).map(s => [s.id, [s.title, s.kind === 'link']]));
+  projJobs(path).forEach(x => x.sid && x.fork?.parent === sid && m.set(x.sid, [x.title, !!x.fork.link])); return [...m]; };
+const isLink = (j, path, sid) => !!(j?.fork?.link || infoOf(path, sid)?.kind === 'link');
+const lchip = (sid, title, link) => `<button class="lchip" data-sid="${esc(sid)}" title="${esc(title || '')}">${link ? `<span class="pill link">${I('link')}link</span>` : ''}<span>${esc(title || 'Session')}</span><i>${sid.slice(0, 6)}</i></button>`;
 function renderLineage(j) {
   const par = parentOf(j), kids = j.sid ? kidsOf(j.path, j.sid) : [];
   $('#lineage').hidden = !par && !kids.length; if ($('#lineage').hidden) return;
-  $('#lineage').innerHTML = I('fork') + (par ? `<span>Nhánh của</span>${lchip(par, infoOf(j.path, par)?.title)}` : '')
-    + (par && kids.length ? '<span class="sep">|</span>' : '') + (kids.length ? `<span>${kids.length} nhánh con</span>${kids.map(([id, t]) => lchip(id, t)).join('')}` : '')
+  $('#lineage').innerHTML = I('fork') + (par ? `<span>${isLink(j, j.path, j.sid) ? 'Nối từ' : 'Nhánh của'}</span>${lchip(par, infoOf(j.path, par)?.title)}` : '')
+    + (par && kids.length ? '<span class="sep">|</span>' : '') + (kids.length ? `<span>${kids.length} nhánh con</span>${kids.map(([id, [t, l]]) => lchip(id, t, l)).join('')}` : '')
     + `<button class="lchip lmap" data-map title="Xem toàn bộ cây nhánh">${I('fork')}<span>Sơ đồ</span></button>`;
 }
 const openSid = (path, sid) => go({ name: 'detail', job: findJob(path, sid) || newJob(path, sid, infoOf(path, sid)?.title) });
@@ -960,6 +966,7 @@ $('#lineage').onclick = e => { if (e.target.closest('[data-map]')) { mapFocus = 
   const c = e.target.closest('[data-sid]'); if (c) openSid(view.job.path, c.dataset.sid); };
 const startFork = (j, at, label, prompt = '') => { forkDraft = { from: j, at, label }; if (prompt) setPrompt(prompt); render(); $('#prompt').focus(); };
 $('#forkBtn').onclick = () => startFork(view.job, null, 'toàn bộ lịch sử');
+$('#linkBtn').onclick = () => { forkDraft = { from: view.job, at: '', link: true, label: 'link' }; render(); $('#prompt').focus(); };
 $('#forkBar').onclick = e => { if (e.target.closest('[data-cancel]')) { forkDraft = null; render(); } };
 // ── Task mode: /task → planning session (task root); each step = a fork cut at the plan message, earlier step results injected
 const taskLists = {}; // path → [{ root, path, title, goal, done[], steps[{ title, detail, status, sid?, summary? }], base }]
@@ -1166,7 +1173,7 @@ function mindMap() {
   const W = (depth + 1) * (MW + GX), H = row * (MH + GY);
   const st = t => t.job?.waiting ? 'wait' : t.job?.status === 'running' ? 'running' : t.job?.status === 'error' ? 'error' : '';
   const path = ({ a, b }) => { const x1 = a.mx + MW, y1 = a.my + MH / 2, x2 = b.mx, y2 = b.my + MH / 2;
-    return `<path class="${b.ghost ? 'ghost' : st(b) === 'running' ? 'live' : ''}" style="--h:${hue(b.id || b.title)}" d="M${x1} ${y1} C${x1 + GX * .6} ${y1}, ${x2 - GX * .6} ${y2}, ${x2} ${y2}"/>`; };
+    return `<path class="${b.ghost ? 'ghost' : st(b) === 'running' ? 'live' : b.kind === 'link' || b.job?.fork?.link ? 'link' : ''}" style="--h:${hue(b.id || b.title)}" d="M${x1} ${y1} C${x1 + GX * .6} ${y1}, ${x2 - GX * .6} ${y2}, ${x2} ${y2}"/>`; };
   const node = ({ t, d }) => {
     if (t.ghost) return `<div class="mnode ghost" data-ghost="${esc(t.t.root)}|${t.close ? 'close' : t.n}" style="left:${t.mx}px;top:${t.my}px;--h:${hue(t.t.root)}" title="${esc(t.detail || t.title)}">
       <div class="mh"><span class="mstep ${t.done ? 'done' : ''}">${t.close ? I('flag') : t.done ? I('check') : t.n}</span><b>${esc(t.title)}</b></div><div class="mp">${icode(t.detail || '')}</div>
@@ -1177,7 +1184,7 @@ function mindMap() {
     return `<div class="mnode ${d ? '' : 'root'} ${tr ? 'task' : ''} ${st(t)} ${t.id && t.id === mapFocus ? 'focus' : ''}" data-i="${t.i}" style="left:${t.mx}px;top:${t.my}px;--h:${hue(t.id || t.title)}" title="${esc(t.title || '')}">
       <div class="mh">${ic}<b>${esc(t.title || 'Session mới')}</b></div>
       <div class="mp" ${tr ? 'style="-webkit-line-clamp:1"' : ''}>${esc(prev)}</div>${tr && tr.steps.length ? `<div class="mbar"><i style="width:${doneN(tr) / tr.steps.length * 100}%"></i></div>` : ''}
-      <div class="mm"><span>${st(t) === 'running' ? '<span style="color:var(--run)">● đang chạy</span>' : ago(t.updated)}</span>${tr ? `<span class="mchip">${doneN(tr)}/${tr.steps.length} bước</span>` : `${t.model ? `<span class="mchip">${esc(t.model)}</span>` : ''}${(kids.get(t.id) || []).length ? `<span class="mchip">⑂ ${kids.get(t.id).length}</span>` : ''}`}</div>
+      <div class="mm"><span>${st(t) === 'running' ? '<span style="color:var(--run)">● đang chạy</span>' : ago(t.updated)}</span>${t.kind === 'link' || t.job?.fork?.link ? `<span class="pill link" title="Không kế thừa context">${I('link')}link</span>` : ''}${tr ? `<span class="mchip">${doneN(tr)}/${tr.steps.length} bước</span>` : `${t.model ? `<span class="mchip">${esc(t.model)}</span>` : ''}${(kids.get(t.id) || []).length ? `<span class="mchip">⑂ ${kids.get(t.id).length}</span>` : ''}`}</div>
       ${t.id ? `<button class="mfork" data-fork="${t.i}" title="Fork: tách nhánh mới từ cuối session này">${I('plus')}</button>` : ''}</div>`; };
   const solo = tiles.filter(t => t.id && !par(t) && !kids.has(t.id)).length;
   return `<div class="mcanvas" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}">${edges.map(path).join('')}</svg>${nodes.map(node).join('')}</div>
@@ -1187,7 +1194,7 @@ const tileHtml = (t, grp, attrs, sub = '') => {
   const st = grp === 'running' ? 'running' : t.job?.status === 'error' ? 'error' : grp === 'active' ? 'done' : 'idle';
   const kids = t.id ? kidsOf(t.path || view.path, t.id).length : 0, par = t.parent || t.job?.fork?.parent;
   const tr = t.id && (taskLists[t.path || view.path] || []).find(x => x.root === t.id), sn = t.step || t.job?.task?.step;
-  const badge = `<span class="tbadges">${tr ? `<span class="pill task" title="Task nhiều bước">${I('task')}Task ${doneN(tr)}/${tr.steps.length}</span>` : t.kind === 'close' || t.job?.task?.close ? `<span class="pill task" title="Đóng task: kiểm lại tiêu chí, dọn dẹp, báo cáo">${I('flag')}Đóng task</span>` : sn ? `<span class="pill task" title="Một bước của task">${I('task')}Bước ${sn}</span>` : par ? `<span class="pill fork" title="Nhánh fork từ session khác">${I('fork')}fork</span>` : kids ? `<span class="pill fork" title="${kids} nhánh fork từ session này">${I('fork')}${kids}</span>` : ''}${
+  const badge = `<span class="tbadges">${tr ? `<span class="pill task" title="Task nhiều bước">${I('task')}Task ${doneN(tr)}/${tr.steps.length}</span>` : t.kind === 'close' || t.job?.task?.close ? `<span class="pill task" title="Đóng task: kiểm lại tiêu chí, dọn dẹp, báo cáo">${I('flag')}Đóng task</span>` : sn ? `<span class="pill task" title="Một bước của task">${I('task')}Bước ${sn}</span>` : par ? (t.kind === 'link' || t.job?.fork?.link ? `<span class="pill link" title="Session mới nối từ session khác, không kế thừa context">${I('link')}link</span>` : `<span class="pill fork" title="Nhánh fork từ session khác, kế thừa context">${I('fork')}fork</span>`) : kids ? `<span class="pill fork" title="${kids} nhánh fork từ session này">${I('fork')}${kids}</span>` : ''}${
     t.job?.waiting ? '<span class="pill warn">Cần duyệt</span>' : st === 'error' ? '<span class="pill error">Lỗi</span>' : ''}</span>`;
   const prev = (t.job?.status === 'running' && t.job.preview) || t.last || t.job?.preview || '';
   return `<button class="tile st-${t.job?.waiting ? 'wait' : st} ${grp === 'running' ? 'running' : ''}" ${attrs} style="--h:${hue(t.id || t.title)}" title="${esc(t.title || '')}">
@@ -1294,7 +1301,7 @@ async function loadHistory(j) {
     j.lastAsst = null; j.turn = null; let cut = null;
     for (const m of data) { if (m.prompt || m.images) { j.title ||= m.prompt; userMsg(j, m.prompt, m.images); } else onMsg(j, m); if (par && base && m.uuid === base && !cut) cut = forkLine(j, par); }
     if (j.status !== 'running') endTurn(j);
-    if (par && !cut && data.length) j.thread.prepend(forkLine(j, par)); // cut point not found → still show where it came from
+    if (par && !cut && data.length && !isLink(j, j.path, j.sid)) j.thread.prepend(forkLine(j, par)); // cut point not found → still show where it came from
     for (let n = cut?.previousElementSibling; n; n = n.previousElementSibling) n.classList.add('inh');
     for (const p of Object.values(j.perms || {})) p.node = permCard(j, p.m); // pending approvals survive the rebuild
   } catch (e) { add(j, 'err', e.message); }
@@ -1510,8 +1517,9 @@ $('#composer').onsubmit = async e => {
     const btw = prompt.match(/^\/btw\s+([\s\S]+)/); if (btw && view.job.sid && !forkDraft) { forkDraft = { from: view.job, at: null, label: 'btw' }; prompt = btw[1]; }
     store.set('lastPrompt', prompt);
     if (forkDraft) { // new job seeded from the parent; on finish it reloads history so the inherited part shows above the cut
-      const { from, at } = forkDraft, nj = newJob(from.path, null, prompt); forkDraft = null; setPrompt(''); take();
-      if (at !== '') { nj.fork = { parent: from.sid, at, base: at || from.lastAsst }; nj.reattached = true; forkLine(nj, from.sid); }
+      const forkDraft0 = forkDraft, { from, at } = forkDraft, nj = newJob(from.path, null, prompt); forkDraft = null; setPrompt(''); take();
+      if (forkDraft0.link) nj.fork = { parent: from.sid, link: true };
+      else if (at !== '') { nj.fork = { parent: from.sid, at, base: at || from.lastAsst }; nj.reattached = true; forkLine(nj, from.sid); }
       go({ name: 'detail', job: nj }); return run(nj, prompt, imgs);
     }
     if (view.job.status === 'running') { (view.job.queue ||= []).push({ prompt, imgs }); saveQ(); setPrompt(''); take(); return render(); }
@@ -1568,7 +1576,7 @@ async function run(j, prompt, imgs = []) {
   const files = imgs.filter(a => a.file), pics = imgs.filter(a => !a.file);
   userMsg(j, files.length ? `${prompt}\n\n<attached-files>\n${files.map(f => f.name).join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
   try {
-    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || j.fork?.parent, fork: !j.sid && !!j.fork, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
+    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
     j.jobId = r.id; await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }
@@ -1641,7 +1649,7 @@ async function restoreJobs() {
     if (r.status === 'done' && r.sid && saved[r.id]) { const j = findJob(r.path, r.sid) || newJob(r.path, r.sid, r.prompt); Object.assign(j, { status: 'done', queue: saved[r.id] }); drainQ(j); continue; } // finished during the reload → send the queue now
     if (r.status !== 'running' || r.kind === 'sh') continue; // ponytail: shell blocks don't survive a reload (command keeps running)
     const j = (r.sid && findJob(r.path, r.sid)) || newJob(r.path, r.sid, r.prompt);
-    if (r.parent) j.fork ||= { parent: r.parent };
+    if (r.parent) j.fork ||= { parent: r.parent, link: r.link };
     Object.assign(j, { jobId: r.id, status: 'running', preview: 'Đang chạy…', tools: {}, perms: {}, reattached: !!r.sid, loaded: !r.sid, queue: saved[r.id] });
     attach(j, r.sid ? -1 : 0); // with a session id the history comes from the file, so only follow new events
   }
