@@ -1151,10 +1151,10 @@ export function update(sessions) {
     u.tag.classList.toggle('run', !!u.s.running); u.tag.classList.toggle('wait', !!u.s.waiting); }
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
-    const n = isl.items.filter(s => s.running).length, w = isl.items.filter(s => s.waiting).length;
-    // chỉ hiện trạng thái; số session đã thấy qua số công nhân, không có gì để báo thì ẩn pill
-    isl.label.innerHTML = n || w ? `<i class="${n ? 'live' : ''}">${[n && `● ${n} đang chạy`, w && `${w} cần duyệt`].filter(Boolean).join(' · ')}</i>` : '';
-    isl.empty = !(n || w);
+    const w = isl.items.filter(s => s.waiting).length;
+    // chỉ báo việc cần người duyệt; đang chạy đã thấy qua công nhân nên không có pill, không có gì để báo thì ẩn
+    isl.label.innerHTML = w ? `<i>${w} cần duyệt</i>` : '';
+    isl.empty = !w;
   }
   // xe bồn chỉ ghé những lô đang có session chạy
   S.road.traffic.setBusy(S.islands.filter(isl => isl.items.some(s => s.running)).map(isl => isl.slot));
