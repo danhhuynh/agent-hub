@@ -46,7 +46,18 @@ const M = {
   glass: std(0xbae6fd, { roughness: .15, metalness: .2 }), tail: std(0xef4444, { emissive: 0xdc2626, emissiveIntensity: .8 }),
   beacon: std(0xfbbf24, { emissive: 0xff9f1c, emissiveIntensity: 1, roughness: .2 }),
   hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  // ba vật liệu phát sáng ban đêm: bóng đèn đường/đèn pha, đèn pha xe, chóp cọc tiêu
+  bulb: std(0xfef3c7, { emissive: 0xfbbf24, emissiveIntensity: .08, roughness: .15 }),
+  head: std(0xfef9c3, { emissive: 0xfef08a, emissiveIntensity: .15, roughness: .1 }),
+  cap: std(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: .15, roughness: .25 }),
 };
+// luồng sáng hình nón: cộng màu nên chồng nhau càng sáng, không ghi depth để không che vật phía sau.
+// ponytail: chỉ bật/tắt visible theo ngày-đêm, không thêm PointLight nào — số đèn thật giữ nguyên cho nhẹ shader.
+const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+const beamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+// mọi nón sáng dựng ra đều ghi vào đây để theme() bật tắt một lượt; build() xoá sạch trước khi dựng lại
+const glows = [];
+const glowCone = (r, h, mat) => { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 16, 1, true).translate(0, -h / 2, 0), mat); glows.push(m); return m; };
 const shirtCache = new Map();
 // ô làm việc tô nhạt theo màu áo → nhìn sàn là biết ô của ai
 const zoneCache = new Map();
@@ -123,11 +134,14 @@ function buildIsland(w, d) {
 
   g.add(cone(-w / 2 + .62, d / 2 - .88, .2), cone(w / 2 - .55, d / 2 - .98, -.3));
   const bar = barricade(); bar.position.set(-w / 2 + .78, .1, -d / 2 + .94); g.add(bar);
+  // đèn đường đứng ở góc phải vỉa hè, xa rào chắn và khóm cỏ bên trái
+  const lamp = streetLamp(); lamp.position.set(w / 2 - .72, .2, -d / 2 + .3); g.add(lamp);
 
   // đĩa bóng mờ dưới đảo — đảo nổi lơ lửng như bản Gemini
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: .28 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.88; shadow.scale.set(w * .62, d * .62, 1);
-  g.userData = { shadow, bar };
+  // đom đóm bay trên đảo dùng chung hệ hạt của trạm, nên đảo cũng cần danh sách hạt riêng
+  g.userData = { shadow, bar, particles: [], flyT: 0 };
   return g;
 }
 
@@ -137,7 +151,44 @@ function cone(x, z, rotY) {
   c.add(mesh(new THREE.CylinderGeometry(.062, .155, .36, 16), M.orange, 0, .22, 0));
   c.add(mesh(new THREE.CylinderGeometry(.092, .122, .1, 16), M.white, 0, .23, 0, false));
   c.add(mesh(new THREE.SphereGeometry(.062, 12, 10), M.orange, 0, .4, 0, false));
+  // chóp phản quang trên đỉnh, ban đêm tự phát sáng để thấy mép công trường
+  c.add(mesh(new THREE.SphereGeometry(.046, 12, 10), M.cap, 0, .455, 0, false));
   return c;
+}
+
+// cột đèn đường cổ ngỗng trên vỉa hè: bóng phát sáng + luồng sáng nón rọi xuống lòng đường
+function streetLamp() {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(.09, .12, .09, 14), M.rim, 0, .045, 0));
+  g.add(mesh(new THREE.TorusGeometry(.082, .02, 8, 14), M.rim, 0, .1, 0, false).rotateX(Math.PI / 2));
+  g.add(mesh(new THREE.CylinderGeometry(.04, .052, 1.3, 12), M.rim, 0, .7, 0));
+  // nửa vòng xuyến làm cổ ngỗng: xoay sang mặt phẳng zy nên vắt từ đỉnh cột ra trước đúng .44
+  const neck = mesh(new THREE.TorusGeometry(.22, .032, 8, 16, Math.PI), M.rim, 0, 1.35, .22);
+  neck.rotation.y = -Math.PI / 2; g.add(neck);
+  g.add(mesh(new THREE.ConeGeometry(.17, .13, 16), M.rim, 0, 1.33, .44));
+  g.add(mesh(new THREE.SphereGeometry(.082, 14, 12), M.bulb, 0, 1.26, .44, false));
+  const cone = glowCone(.62, 1.2, glowMat); cone.position.set(0, 1.26, .44); g.add(cone);
+  return g;
+}
+
+// đèn pha ba chân bỏ quên ở công trường, hai pha chụm xuống chỗ đang đào
+function floodlight() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const leg = new THREE.Group(); leg.rotation.y = i / 3 * Math.PI * 2; leg.position.y = .3;
+    const rod = mesh(new THREE.CylinderGeometry(.022, .022, .4, 8), M.yellow, 0, -.15, .11); rod.rotation.x = -.56; leg.add(rod);
+    leg.add(mesh(new THREE.SphereGeometry(.03, 8, 8), M.dark, 0, -.3, .21, false)); g.add(leg);
+  }
+  g.add(mesh(new THREE.CylinderGeometry(.026, .032, .76, 10), M.yellow, 0, .46, 0));
+  g.add(mesh(new THREE.BoxGeometry(.34, .035, .035), M.dark, 0, .84, 0, false));
+  for (const lx of [-.11, .11]) {
+    const pod = new THREE.Group(); pod.position.set(lx, .88, 0); pod.rotation.x = .55; g.add(pod);
+    pod.add(mesh(new THREE.BoxGeometry(.14, .11, .09), M.yellow),
+      mesh(new THREE.BoxGeometry(.15, .12, .025), M.dark, 0, 0, .046, false),
+      mesh(new THREE.PlaneGeometry(.12, .09), M.bulb, 0, 0, .06, false));
+    const beam = glowCone(.34, 1.05, glowMat); beam.rotation.x = -Math.PI / 2; beam.position.z = .06; pod.add(beam);
+  }
+  return g;
 }
 
 function barricade() {
@@ -319,14 +370,24 @@ const zSprite = () => {
 };
 
 function spawn(st, pos, kind) {
-  const list = st.userData.particles, add = (m, vel, gravity, type, maxLife) => { m.position.copy(pos); st.add(m); list.push({ m, vel, gravity, type, age: 0, maxLife }); };
+  const list = st.userData.particles, add = (m, vel, gravity, type, maxLife) => { m.position.copy(pos); st.add(m);
+    const p = { m, vel, gravity, type, age: 0, maxLife }; list.push(p); return p; };
   if (kind === 'steam') return add(new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .6, depthWrite: false })),
     V(R() * .08, .3 + Math.random() * .1, R() * .08), 0, 'steam', 1.4);
+  if (kind === 'puff') return add(new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false })),
+    V(R() * .05, .1 + Math.random() * .06, R() * .05), 0, 'puff', .9);
   if (kind === 'zzz') return add(zSprite(), V(.12, .28, R() * .05), 0, 'zzz', 2.2);
   if (kind === 'leaf') { const m = mesh(leafGeo, leafMats[Math.random() * 3 | 0], 0, 0, 0, false); m.scale.set(1, .35, .75);
     return add(m, V(1.35 + Math.random() * .5, -.05, R() * .3), 0, 'leaf', 4); }
-  if (kind === 'fly') { const m = new THREE.Mesh(sweatGeo, new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, depthWrite: false }));
-    m.scale.setScalar(1.8); return add(m, V(R() * .26, R() * .16, R() * .26), 0, 'fly', 2.6); }
+  if (kind === 'fly') {
+    // đom đóm hai lớp: lõi trắng vàng đặc + hào quang cộng màu to hơn, cả hai cùng nhấp nháy
+    const core = new THREE.Mesh(sweatGeo, new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, depthWrite: false })),
+      halo = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xbef264, transparent: true, opacity: .4, depthWrite: false, blending: THREE.AdditiveBlending })),
+      grp = new THREE.Group();
+    core.scale.setScalar(2.4); halo.scale.setScalar(1.7); grp.add(core, halo);
+    const p = add(grp, V(R() * .26, R() * .16, R() * .26), 0, 'fly', 3 + Math.random() * 1.4);
+    p.core = core; p.halo = halo; p.ph = Math.random() * 6.3; return;
+  }
   if (kind === 'sweat') {
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(sweatGeo, sweatDropMat); m.scale.set(.8, 1.3, .8);
       add(m, V(R() * 1.1 - .3, 1.2 + Math.random() * .5, R() * 1.1), -5.5, 'solid', .5); }
@@ -344,14 +405,20 @@ function stepParticles(st, dt) {
   const list = st.userData.particles;
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i];
-    if ((p.age += dt) >= p.maxLife) { st.remove(p.m); if (p.type !== 'solid' && p.type !== 'leaf') p.m.material.dispose(); list.splice(i, 1); continue; }
+    if ((p.age += dt) >= p.maxLife) { st.remove(p.m);
+      if (p.halo) { p.core.material.dispose(); p.halo.material.dispose(); }
+      else if (p.type !== 'solid' && p.type !== 'leaf') p.m.material.dispose();
+      list.splice(i, 1); continue; }
     p.vel.y += p.gravity * dt; p.m.position.addScaledVector(p.vel, dt);
     if (p.type === 'solid' && p.m.position.y < .13) { p.m.position.y = .13; p.vel.y *= -.35; }
     if (p.type === 'dust') { const k = p.age / p.maxLife, s = .65 + k * 1.45; p.m.scale.set(s, s, s); p.m.material.opacity = .85 * (1 - k); }
     else if (p.type === 'steam') { const k = p.age / p.maxLife, s = .35 + k * .9; p.m.scale.set(s, s, s); p.m.material.opacity = .6 * (1 - k); p.m.position.x += Math.sin(p.age * 6) * .002; }
+    else if (p.type === 'puff') { const k = p.age / p.maxLife, sc = .1 + k * .3; p.m.scale.set(sc, sc, sc); p.m.material.opacity = .5 * (1 - k); }
     else if (p.type === 'leaf') { p.m.rotation.x += 3.2 * dt; p.m.rotation.y += 4.4 * dt; p.m.position.y += Math.sin(p.age * 5) * .005; }
-    else if (p.type === 'fly') { const k = p.age / p.maxLife;
-      p.m.material.opacity = Math.sin(k * Math.PI) * (.5 + .5 * Math.sin(p.age * 9)); p.m.position.y += Math.sin(p.age * 3) * .004; }
+    else if (p.type === 'fly') { const fade = Math.sin(p.age / p.maxLife * Math.PI), pulse = .55 + .45 * Math.sin(p.age * 9 + p.ph);
+      p.core.material.opacity = fade * (.65 + .35 * pulse); p.halo.material.opacity = fade * .5 * pulse;
+      p.halo.scale.setScalar(.8 + pulse * .5);
+      p.m.position.x += Math.cos(p.age * 2.2 + p.ph) * .18 * dt; p.m.position.y += Math.sin(p.age * 3.4 + p.ph) * .2 * dt; }
     else if (p.type === 'zzz') { const k = p.age / p.maxLife, s = .12 + k * .16; p.m.scale.set(s, s, s); p.m.material.opacity = 1 - k * k; p.m.position.x += Math.sin(p.age * 4) * .003; }
     else { p.m.rotation.x += 7 * dt; p.m.rotation.z += 7 * dt; }
   }
@@ -485,33 +552,58 @@ function idle(st, t) {
 }
 
 // ───────────── vòng đường bao quanh công trường + xe mini chạy vòng ─────────────
-const CAR_COLORS = [0xef4444, 0x3b82f6, 0x22c55e, 0xf59e0b, 0xa855f7, 0xf8fafc, 0x06b6d4, 0xec4899];
+// bảng màu pastel; mỗi xe đổi sang màu kế tiếp sau mỗi vòng
+const CAR_COLORS = [0xfb7185, 0x38bdf8, 0x34d399, 0xfbbf24, 0xc084fc];
 const ROAD_W = 1.1, ROAD_Y = -.2;
-// xe đồ chơi: thân bo tròn + cabin kính + mui, bánh có mâm; hình học dựng một lần rồi dùng chung
+// xe chibi: thân + cabin bo tròn (extrude có bevel), dựng theo hệ trục mũi xe = +x rồi xoay vào hệ đường.
+// hình học và vật liệu dùng chung, chỉ riêng sơn là của từng xe vì còn đổi màu theo vòng.
 let carGeo = null;
-const sideExtrude = (shape, width, bevel) => new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 10 })
-  .translate(0, 0, -width / 2).rotateY(-Math.PI / 2);
+const extrude = (shape, depth, bevel) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSegments: 4, steps: 1, bevelSize: bevel, bevelThickness: bevel }).translate(0, 0, -depth / 2);
 function carGeos() {
   if (carGeo) return carGeo;
-  const body = rrect(.5, .12, .055);
-  const cab = new THREE.Shape(); cab.moveTo(-.19, 0); cab.lineTo(.1, 0); cab.quadraticCurveTo(.06, .1, .02, .11); cab.lineTo(-.14, .11); cab.quadraticCurveTo(-.19, .1, -.19, 0);
-  const roof = rrect(.17, .025, .012);
+  const low = new THREE.Shape();
+  low.moveTo(-.32, .06); low.lineTo(.32, .06); low.quadraticCurveTo(.38, .06, .38, .14); low.lineTo(.36, .22); low.quadraticCurveTo(.34, .26, .26, .26);
+  low.lineTo(-.26, .26); low.quadraticCurveTo(-.35, .26, -.36, .19); low.lineTo(-.37, .12); low.quadraticCurveTo(-.37, .06, -.32, .06);
+  const cab = new THREE.Shape();
+  cab.moveTo(-.2, .24); cab.lineTo(.17, .24); cab.quadraticCurveTo(.13, .44, .02, .45); cab.lineTo(-.12, .45); cab.quadraticCurveTo(-.22, .44, -.23, .28); cab.closePath();
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   return carGeo = {
-    body: sideExtrude(body, .26, .035).translate(0, .125, 0),
-    cab: sideExtrude(cab, .22, .02).translate(0, .175, 0),
-    roof: sideExtrude(roof, .25, .012).translate(0, .3, -.06),
-    tire: new THREE.CylinderGeometry(.068, .068, .07, 18).rotateZ(Math.PI / 2),
-    hub: new THREE.CylinderGeometry(.034, .034, .076, 12).rotateZ(Math.PI / 2),
-    lamp: new THREE.SphereGeometry(.028, 12, 10).scale(1, 1, .5),
-    bumper: new THREE.BoxGeometry(.26, .035, .03),
+    low: extrude(low, .38, .045), cab: extrude(cab, .31, .038),
+    wind: box(.05, .13, .29), rear: box(.04, .12, .27), side: box(.24, .115, .392), bump: box(.07, .055, .42),
+    smile: new THREE.TorusGeometry(.042, .011, 8, 14, Math.PI), mirror: new THREE.SphereGeometry(.032, 10, 10),
+    stem: new THREE.CylinderGeometry(.007, .009, .11, 8), tip: new THREE.SphereGeometry(.024, 10, 10),
+    rim: new THREE.CylinderGeometry(.056, .056, .03, 14).rotateZ(Math.PI / 2), lens: new THREE.SphereGeometry(.046, 12, 10).scale(.55, 1, 1),
+    tail: new THREE.SphereGeometry(.038, 12, 10).scale(.5, 1, 1),
+    // nón sáng đèn pha: đỉnh nón ở gốc, chúc nhẹ xuống mặt đường
+    beam: new THREE.ConeGeometry(.22, .95, 16, 1, true).translate(0, -.475, 0),
+    tire: new THREE.CylinderGeometry(.095, .095, .085, 16).rotateX(Math.PI / 2), hub: new THREE.CylinderGeometry(.052, .052, .092, 12).rotateX(Math.PI / 2),
+    spoke: box(.075, .02, .096),
+    cream: std(0xfffbeb, { roughness: .3 }), glass: std(0x1e293b, { roughness: .12, metalness: .45 }), tipMat: std(0xfacc15, { emissive: 0xf59e0b, emissiveIntensity: .4 }),
   };
 }
 function buildCar(color) {
-  const G = carGeos(), g = new THREE.Group(), paint = std(color, { roughness: .28, metalness: .05 });
-  g.add(mesh(G.body, paint), mesh(G.cab, M.glass), mesh(G.roof, paint));
-  for (const z of [.16, -.17]) for (const x of [-.15, .15]) g.add(mesh(G.tire, M.dark, x, .068, z), mesh(G.hub, M.curb, x, .068, z, false));
-  for (const x of [-.085, .085]) g.add(mesh(G.lamp, M.beacon, x, .14, .29, false), mesh(G.lamp, M.tail, x, .14, -.29, false));
-  g.add(mesh(G.bumper, M.curb, 0, .085, .285, false), mesh(G.bumper, M.curb, 0, .085, -.285, false));
+  const G = carGeos(), g = new THREE.Group(), pivot = new THREE.Group(), chassis = new THREE.Group();
+  const paint = std(color, { roughness: .26, metalness: .08 });
+  // pivot đưa mũi xe từ +x sang +z (hướng drive() đang dùng) và thu nhỏ cho vừa làn đường
+  pivot.rotation.y = -Math.PI / 2; pivot.scale.setScalar(.7); g.add(pivot); pivot.add(chassis);
+  chassis.add(mesh(G.low, paint), mesh(G.cab, G.cream), mesh(G.wind, G.glass, .135, .345, 0, false), mesh(G.rear, G.glass, -.205, .345, 0, false),
+    mesh(G.side, G.glass, -.04, .345, 0, false), mesh(G.bump, M.white, .395, .095, 0, false), mesh(G.bump, M.white, -.385, .095, 0, false));
+  chassis.children[2].rotation.z = .34; chassis.children[3].rotation.z = -.2;
+  // lưới tản nhiệt mỉm cười
+  const smile = mesh(G.smile, G.glass, .422, .155, 0, false); smile.rotation.set(Math.PI, Math.PI / 2, 0); chassis.add(smile);
+  const stem = mesh(G.stem, M.dark, -.08, .52, 0, false); stem.rotation.z = .22;
+  chassis.add(stem, mesh(G.tip, G.tipMat, -.092, .58, 0, false), mesh(G.mirror, G.cream, .11, .28, .215, false), mesh(G.mirror, G.cream, .11, .28, -.215, false));
+  for (const z of [-.135, .135]) {
+    const beam = new THREE.Mesh(G.beam, beamMat); beam.rotation.z = Math.PI / 2 - .11; beam.position.set(.43, .185, z); glows.push(beam);
+    chassis.add(mesh(G.rim, M.white, .412, .185, z, false), mesh(G.lens, M.head, .426, .185, z, false), mesh(G.tail, M.tail, -.408, .175, z, false), beam);
+  }
+  // bánh nằm ngoài chassis để thân nảy nhún mà bánh vẫn bám mặt đường
+  const wheels = [];
+  for (const [x, z] of [[.22, .215], [.22, -.215], [-.22, .215], [-.22, -.215]]) {
+    const w = new THREE.Group(); w.position.set(x, .095, z); w.add(mesh(G.tire, M.dark), mesh(G.hub, M.white, 0, 0, 0, false), mesh(G.spoke, paint, 0, 0, 0, false));
+    pivot.add(w); wheels.push(w);
+  }
+  g.userData = { paint, chassis, wheels };
   return g;
 }
 function buildRing(W, D) {
@@ -530,19 +622,31 @@ function buildRing(W, D) {
   const per = Math.max(2, Math.min(5, Math.round(L / 9))), cars = [];
   for (const [lane, dir, speed] of [[.27, 1, 1.5], [-.27, -1, 1.15]])
     for (let i = 0; i < per; i++) { const car = buildCar(CAR_COLORS[(cars.length * 3) % CAR_COLORS.length]);
-      g.add(car); cars.push({ g: car, u: (i + (dir < 0 ? .5 : 0)) / per, lane, dir, speed: speed / L, ph: Math.random() * 6 }); }
-  g.userData = { path, cars };
+      g.add(car); cars.push({ g: car, u: (i + (dir < 0 ? .5 : 0)) / per, lane, dir, speed: speed / L, v: speed, ph: Math.random() * 6, ci: cars.length * 3 % CAR_COLORS.length, puffT: Math.random() }); }
+  g.userData = { path, cars, particles: [] };
   return g;
 }
 const _t = new THREE.Vector2();
 function drive(ring, dt, t) {
   const { path, cars } = ring.userData;
   for (const c of cars) {
+    const prev = c.u, { paint, chassis, wheels } = c.g.userData;
     c.u = (c.u + c.dir * c.speed * dt + 1) % 1;
+    // qua vạch xuất phát (u nhảy vòng) thì sơn lại màu pastel kế tiếp
+    if (Math.abs(c.u - prev) > .5) { c.ci = (c.ci + 1) % CAR_COLORS.length; paint.color.setHex(CAR_COLORS[c.ci]); }
     const p = path.getPointAt(c.u), tg = path.getTangentAt(c.u, _t);
-    c.g.position.set(p.x - tg.y * c.lane, ROAD_Y + Math.abs(Math.sin(t * 9 + c.ph)) * .012, p.y + tg.x * c.lane);
+    c.g.position.set(p.x - tg.y * c.lane, ROAD_Y, p.y + tg.x * c.lane);
     c.g.rotation.y = Math.atan2(tg.x * c.dir, tg.y * c.dir);
+    // thân nảy nhún và lắc nhẹ, bánh quay theo đúng tốc độ thật (bán kính .095 trong hệ xe chưa thu nhỏ)
+    chassis.position.y = Math.abs(Math.sin(t * 17 + c.ph)) * .015;
+    chassis.rotation.set(Math.cos(t * 11 + c.ph) * .015, 0, Math.sin(t * 8.5 + c.ph) * .022);
+    for (const w of wheels) w.rotation.z -= c.v / .7 / .095 * dt;
+    // khói trắng nhỏ sau ống xả; hạn chế tổng số hạt cho nhẹ
+    if ((c.puffT += dt) > .8 && ring.userData.particles.length < 24) {
+      c.puffT = 0; spawn(ring, V(c.g.position.x - tg.x * c.dir * .36, ROAD_Y + .13, c.g.position.z - tg.y * c.dir * .36), 'puff');
+    }
   }
+  stepParticles(ring, dt);
 }
 
 // ───────────── công trường vắng người: dựng khi không có session nào trong 60' ─────────────
@@ -588,15 +692,24 @@ function buildEmptyIsland() {
   // máy khoan dựng tựa vào thanh rào chắn, mũi khoan hổng khỏi mặt đường
   const jack = buildJack(); jack.position.set(-w / 2 + 1.1, .12, -d / 2 + 1.02); jack.rotation.set(-.2, .42, .4); g.add(jack);
 
+  // đèn pha ba chân quay về phía ụ đất, để qua đêm vẫn rọi chỗ đang đào dở
+  const flood = floodlight(); flood.position.set(-.45, .1, 1.05); flood.rotation.y = Math.atan2(1, -.6); g.add(flood);
+
   // đèn công trường bỏ quên: ban đêm vẫn soi đống đồ nghề, không thì cảnh tối thui
   const lamp = new THREE.PointLight(0xffedd5, 0, w * 2.2); lamp.position.set(.3, 2.4 + w * .25, .6);
-  Object.assign(g.userData, { tape, shovel, lamp, flask: V(flask.position.x, .36, flask.position.z),
-    leafT: 0, steamT: 0, flyT: 0, particles: [] });
+  Object.assign(g.userData, { tape, shovel, lamp, flask: V(flask.position.x, .36, flask.position.z), leafT: 0, steamT: 0 });
   return g;
 }
 
 // gió thổi qua: biển báo đung đưa — dùng cho cả đảo có người lẫn công trường vắng
 const swing = (isl, t) => { isl.userData.bar.userData.sign.rotation.x = Math.sin(t * 2.4) * .14 + Math.sin(t * 5.3) * .05; };
+
+// đom đóm lập loè quanh đảo khi bật chế độ đêm; ban ngày vẫn phải bước hạt cho đàn cũ tan hết
+function fireflies(g, dt, w, d) {
+  const u = g.userData;
+  if (S.night && (u.flyT += dt) > .8) { u.flyT = 0; spawn(g, V(R() * w * .9, .35 + Math.random() * .9, R() * d * .9), 'fly'); }
+  if (u.particles.length) stepParticles(g, dt);
+}
 
 function quiet(g, dt, t) {
   const u = g.userData;
@@ -610,11 +723,10 @@ function quiet(g, dt, t) {
     s.m.position.set(s.m.position.x, s.y + Math.cos(t * 4.2 - s.u * 5) * .024 * env, s.z + Math.sin(w) * .055 * env);
     s.m.rotation.set(Math.sin(t * 6.2 - s.u * 8) * .38 * env, s.yaw + Math.cos(w) * .14 * env, 0);
   }
-  // lá khô tạt ngang, hơi nóng từ bình giữ nhiệt, đom đóm lập loè khi bật chế độ đêm
+  // lá khô tạt ngang và hơi nóng từ bình giữ nhiệt; đom đóm do fireflies() lo
   if ((u.leafT += dt) > .85) { u.leafT = 0; spawn(g, V(-EMPTY_W / 2 - .4, .3 + Math.random() * .6, R() * EMPTY_D * .9), 'leaf'); }
   if ((u.steamT += dt) > .55) { u.steamT = 0; spawn(g, u.flask, 'steam'); }
-  if (S.night && (u.flyT += dt) > .45) { u.flyT = 0; spawn(g, V(R() * EMPTY_W * .85, .3 + Math.random() * .8, R() * EMPTY_D * .85), 'fly'); }
-  stepParticles(g, dt);
+  fireflies(g, dt, EMPTY_W, EMPTY_D);
 }
 
 // ───────────── mount / update / unmount: index.html điều khiển vòng đời ─────────────
@@ -637,28 +749,65 @@ export function mount(stage, { onOpen } = {}) {
   scene.add(hemi, sun, sun.target, fill);
 
   S = { stage, renderer, scene, camera, world, hemi, sun, fill, onOpen, islands: [], stations: [], sig: null, quiet: null, raf: 0,
-    night: (() => { try { return localStorage.getItem('siteNight') === '1'; } catch { return false; } })(),
+    night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
     labels: stage.querySelector('.site-labels'), tip: stage.querySelector('.site-tip') };
 
   const el = renderer.domElement;
-  let drag = null, moved = 0;
-  el.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; moved = 0; el.setPointerCapture(e.pointerId); });
+  let drag = null, moved = 0, isPan = false;
+  const pointers = new Map();
+  let pinch = null; // { dist, mid } khi kẹp 2 ngón tay
+  const minPan = new THREE.Vector3(-2.2, -0.1, -2.2), maxPan = new THREE.Vector3(2.2, 2.0, 2.2);
+
+  // dịch target theo mặt phẳng màn hình: đạo hàm từ góc yaw/pitch để tính right & screen-up trong world
+  function panCamera(dx, dy) {
+    const s = S.cam.dist * 0.001, { yaw, pitch } = S.cam;
+    S.cam.target.x -= dx * s * Math.cos(yaw);
+    S.cam.target.z += dx * s * Math.sin(yaw);
+    S.cam.target.x += dy * s * Math.sin(yaw) * Math.sin(pitch);
+    S.cam.target.y -= dy * s * Math.cos(pitch);
+    S.cam.target.z += dy * s * Math.cos(yaw) * Math.sin(pitch);
+    S.cam.target.clamp(minPan, maxPan);
+  }
+
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) { isPan = e.button === 2 || e.shiftKey; drag = { x: e.clientX, y: e.clientY }; moved = 0; pinch = null; }
+    else if (pointers.size === 2) {
+      drag = null;
+      const [a, b] = [...pointers.values()];
+      pinch = { dist: Math.hypot(b.x - a.x, b.y - a.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    }
+  });
   // raycast ngay tại điểm thả: không trông vào hover, vì click nhanh có thể chưa kịp qua một frame
-  el.addEventListener('pointerup', e => { el.releasePointerCapture(e.pointerId); drag = null; if (moved >= 4) return;
-    const r = el.getBoundingClientRect(), st = hitAt(e.clientX - r.left, e.clientY - r.top);
-    if (st?.userData.s.project && S.onOpen) S.onOpen(st.userData.s); });
+  el.addEventListener('pointerup', e => {
+    el.releasePointerCapture(e.pointerId);
+    const wasClick = pointers.size === 1 && !isPan && moved < 4;
+    pointers.delete(e.pointerId); pinch = null;
+    if (pointers.size === 0) {
+      if (wasClick) { const r = el.getBoundingClientRect(), st = hitAt(e.clientX - r.left, e.clientY - r.top); if (st?.userData.s.project && S.onOpen) S.onOpen(st.userData.s); }
+      drag = null;
+    } else if (pointers.size === 1) { const [rem] = [...pointers.values()]; drag = { x: rem.x, y: rem.y }; isPan = false; }
+  });
   el.addEventListener('pointermove', e => {
     const r = el.getBoundingClientRect(); Object.assign(S.mouse, { x: e.clientX - r.left, y: e.clientY - r.top, moved: true, inside: true });
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size >= 2) {
+      const [a, b] = [...pointers.values()], dist = Math.hypot(b.x - a.x, b.y - a.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      if (pinch) { S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (pinch.dist / dist))); panCamera(mx - pinch.mid.x, my - pinch.mid.y); }
+      pinch = { dist, mid: { x: mx, y: my } }; place(); return;
+    }
     if (!drag) return;
-    moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
-    S.cam.yaw -= (e.clientX - drag.x) * .006;
-    S.cam.pitch = Math.min(1.35, Math.max(.15, S.cam.pitch + (e.clientY - drag.y) * .005));
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (isPan) { panCamera(dx, dy); } else { S.cam.yaw -= dx * .006; S.cam.pitch = Math.min(1.35, Math.max(.15, S.cam.pitch + dy * .005)); }
     drag = { x: e.clientX, y: e.clientY }; place();
   });
   el.addEventListener('pointerleave', () => { S.mouse.inside = false; S.mouse.moved = true; });
-  el.addEventListener('wheel', e => { e.preventDefault(); S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(2.5, S.cam.dist * (1 + Math.sign(e.deltaY) * .1))); place(); }, { passive: false });
+  el.addEventListener('wheel', e => { e.preventDefault(); S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (1 + Math.sign(e.deltaY) * .1))); place(); }, { passive: false });
   el.addEventListener('dblclick', () => { if (S.home) { Object.assign(S.cam, S.home, { target: S.home.target.clone() }); place(); } });
 
   S.ro = new ResizeObserver(resize); S.ro.observe(stage);
@@ -703,7 +852,7 @@ function build(groups) {
   for (const isl of S.islands) { S.world.remove(isl.g); S.scene.remove(isl.g.userData.shadow); if (isl.lamp) S.scene.remove(isl.lamp); }
   if (S.ring) { S.world.remove(S.ring); S.ring = null; }
   if (S.quiet) { S.world.remove(S.quiet); S.scene.remove(S.quiet.userData.shadow, S.quiet.userData.lamp); S.quiet = null; }
-  S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
+  S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null; glows.length = 0;
   // không ai làm việc: một đảo duy nhất với đạo cụ bỏ lại, thay cho màn hình trống
   if (!groups.length) { S.quiet = buildEmptyIsland(); S.world.add(S.quiet); S.scene.add(S.quiet.userData.shadow, S.quiet.userData.lamp);
     S.ring = buildRing(EMPTY_W, EMPTY_D); S.world.add(S.ring); theme(); frame(); return; }
@@ -751,6 +900,10 @@ function theme() {
   S.sun.color.setHex(n ? 0x93c5fd : 0xfffbeb); S.sun.intensity = n ? .32 : .95;
   S.fill.intensity = n ? .18 : .45;
   M.stripe.emissiveIntensity = n ? .85 : .2;
+  // bóng đèn, đèn pha xe, chóp cọc tiêu sáng lên và các luồng sáng nón hiện ra khi trời tối
+  M.bulb.emissiveIntensity = n ? 1.6 : .08; M.head.emissiveIntensity = n ? 1.9 : .15;
+  M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15;
+  for (const c of glows) c.visible = n;
   const dim = sh => { sh.material.color.setHex(n ? 0x020617 : 0x7dd3fc); sh.material.opacity = n ? .45 : .28; };
   for (const isl of S.islands) { if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0; dim(isl.g.userData.shadow); }
   if (S.quiet) { dim(S.quiet.userData.shadow); S.quiet.userData.lamp.intensity = n ? 1.05 : 0; }
@@ -819,7 +972,7 @@ function loop(now) {
   if (S.quiet) { S.quiet.position.y = Math.sin(t * 1.6) * .04; quiet(S.quiet, dt, t); }
   for (const isl of S.islands) {
     isl.g.position.y = Math.sin(t * 1.6 + isl.phase) * .04;   // đảo nổi bập bềnh như bản gốc
-    swing(isl.g, t);
+    swing(isl.g, t); fireflies(isl.g, dt, isl.w, isl.d);
     // biển tên treo dưới mép trước của đảo — không đè lên đầu công nhân hàng sau
     _p.set(isl.g.position.x, -.75, isl.g.position.z + isl.d / 2).project(S.camera);
     isl.label.style.display = _p.z < 1 ? '' : 'none';
