@@ -648,6 +648,17 @@ const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b),
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
 const DROPS = { water: [sweatGeo, sweatDropMat, 2, -.3, 1], grit: [cubeGeo, M.stone, 3, .5, .55],
   plaster: [cubeGeo, M.plaster, 2, .15, .45], sand: [cubeGeo, M.sand, 4, .35, .75] };
+// tên project sơn lên dải đường giữa vạch vàng và mép đảo, như chữ kẻ trên mặt đường
+const groundName = (name, w) => {
+  const H = .4, PX = 160, up = name.toUpperCase(), cv = document.createElement('canvas'), x = cv.getContext('2d'), f = px => `800 ${px}px system-ui, sans-serif`;
+  let px = 112; x.font = f(px); x.letterSpacing = '6px';
+  const maxW = (w - 1.4) / H * PX, tw0 = x.measureText(up).width; if (tw0 > maxW) { px = Math.floor(px * maxW / tw0); x.font = f(px); }
+  const tw = Math.ceil(x.measureText(up).width) + 24; cv.width = tw; cv.height = PX; x.font = f(px); x.letterSpacing = '6px';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(248,250,252,.9)'; x.fillText(up, tw / 2, PX / 2 + 4);
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(tw / PX * H, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.userData.gname = true; return m;
+};
 let zMat = null; // chữ Z vẽ bằng canvas, tạo lần đầu cần tới
 const zSprite = () => {
   if (!zMat) { const cv = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = cv.getContext('2d');
@@ -1066,13 +1077,12 @@ export function mount(stage, { onOpen } = {}) {
   let pinch = null; // { dist, mid } khi kẹp 2 ngón tay
   const minPan = new THREE.Vector3(-2.2, -0.1, -2.2), maxPan = new THREE.Vector3(2.2, 2.0, 2.2);
 
-  // dịch target theo mặt phẳng màn hình: đạo hàm từ góc yaw/pitch để tính right & screen-up trong world
+  // kéo trượt target dọc mặt đường (XZ, không đổi độ cao): right & forward tính từ yaw
   function panCamera(dx, dy) {
     const s = S.cam.dist * 0.001, { yaw, pitch } = S.cam;
     S.cam.target.x -= dx * s * Math.cos(yaw);
     S.cam.target.z += dx * s * Math.sin(yaw);
     S.cam.target.x += dy * s * Math.sin(yaw) * Math.sin(pitch);
-    S.cam.target.y -= dy * s * Math.cos(pitch);
     S.cam.target.z += dy * s * Math.cos(yaw) * Math.sin(pitch);
     S.cam.target.clamp(minPan, maxPan);
   }
@@ -1113,7 +1123,28 @@ export function mount(stage, { onOpen } = {}) {
     drag = { x: e.clientX, y: e.clientY }; place();
   });
   el.addEventListener('pointerleave', () => { S.mouse.inside = false; S.mouse.moved = true; });
-  el.addEventListener('wheel', e => { e.preventDefault(); S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (1 + Math.sign(e.deltaY) * .1))); place(); }, { passive: false });
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    // đã sát điểm xoay mà vẫn lăn tới: đẩy cả target theo hướng con trỏ thay vì kẹt cứng ở dist tối thiểu
+    if (e.deltaY < 0 && S.cam.dist <= 1.5) {
+      const r = el.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, S.camera);
+      S.cam.target.addScaledVector(ray.ray.direction, .25).clamp(minPan, maxPan);
+    } else S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (1 + Math.sign(e.deltaY) * .1)));
+    place();
+  }, { passive: false });
+  // WASD / mũi tên đi trên mặt đường theo hướng nhìn, Q/E hạ/nâng; giữ phím = keydown lặp
+  S.ac = new AbortController();
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable="true"]') || !stage.offsetParent) return;
+    const k = { KeyW: [0, -1, 0], ArrowUp: [0, -1, 0], KeyS: [0, 1, 0], ArrowDown: [0, 1, 0], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 0, 1], KeyQ: [0, 0, -1] }[e.code];
+    if (!k) return;
+    e.preventDefault();
+    const s = Math.max(.08, S.cam.dist * .04), { yaw } = S.cam;
+    S.cam.target.x += (k[0] * Math.cos(yaw) + k[1] * Math.sin(yaw)) * s;
+    S.cam.target.z += (-k[0] * Math.sin(yaw) + k[1] * Math.cos(yaw)) * s;
+    S.cam.target.y += k[2] * s * .75;
+    S.cam.target.clamp(minPan, maxPan); place();
+  }, { signal: S.ac.signal });
   el.addEventListener('dblclick', () => { if (S.home) { Object.assign(S.cam, S.home, { target: S.home.target.clone() }); place(); } });
 
   S.ro = new ResizeObserver(resize); S.ro.observe(stage);
@@ -1122,7 +1153,7 @@ export function mount(stage, { onOpen } = {}) {
 
 export function unmount() {
   if (!S) return;
-  cancelAnimationFrame(S.raf); S.ro.disconnect();
+  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort();
   S.renderer.dispose(); S.renderer.domElement.remove();
   S.labels.replaceChildren(); S.tip.hidden = true;
   S = null;
@@ -1151,7 +1182,7 @@ export function update(sessions) {
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
     const n = isl.items.filter(s => s.running).length, w = isl.items.filter(s => s.waiting).length;
-    isl.label.innerHTML = `<b>${esc(isl.name)}</b><i class="${n ? 'live' : ''}">${n ? `● ${n} đang chạy · ` : ''}${w ? `${w} cần duyệt · ` : ''}${isl.items.length} session</i>`;
+    isl.label.innerHTML = `<i class="${n ? 'live' : ''}">${n ? `● ${n} đang chạy · ` : ''}${w ? `${w} cần duyệt · ` : ''}${isl.items.length} session</i>`;
   }
   S.empty = !list.length; S.seen = true;
 }
@@ -1160,7 +1191,7 @@ function build(groups) {
   // dựng lại cảnh vẫn nhớ ai đang đứng đâu, để người đổi việc đi bộ sang thay vì hiện ra tại chỗ mới
   const before = new Map(S.stations.map(st => [st.userData.s.id, st.userData]));
   // trả bộ nhớ GPU của cảnh cũ; geometry dùng chung sẽ tự nạp lại ở lần vẽ sau
-  S.world.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  S.world.traverse(o => { o.geometry?.dispose(); if (o.userData.gname) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
   for (const isl of S.islands) { S.world.remove(isl.g); S.scene.remove(isl.g.userData.shadow); if (isl.lamp) S.scene.remove(isl.lamp); }
   if (S.ring) { S.world.remove(S.ring); S.ring = null; }
   if (S.quiet) { S.world.remove(S.quiet); S.scene.remove(S.quiet.userData.shadow, S.quiet.userData.lamp); S.quiet = null; }
@@ -1188,6 +1219,7 @@ function build(groups) {
   sized.forEach((t, i) => {
     const g = buildIsland(t.w, t.d);
     addYard(g, t.w, t.d, t.key);
+    { const gn = groundName(t.name, t.w); gn.position.set(0, .125, t.d / 2 - .26); g.add(gn); }
     g.position.set(t.x - W / 2, 0, t.z - D / 2); S.world.add(g);
     const sh = g.userData.shadow; sh.position.x = g.position.x; sh.position.z = g.position.z; S.scene.add(sh);
     t.items.forEach((s, j) => {
