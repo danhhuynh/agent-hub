@@ -1223,7 +1223,9 @@ const nightLabel = () => { $('#nightBtn').textContent = site?.isNight() ? '🌙 
 function renderSite() {
   if (!active || !site) return;
   const list = active.map(s => { const job = s.project && findJob(s.project, s.id);
-    return { ...s, running: groupOf({ ...s, job }) === 'running', waiting: !!job?.waiting }; });
+    // job đang chờ duyệt vẫn mang status running — tách ra để công nhân đứng vẫy thay vì khoan tiếp
+    const waiting = !!job?.waiting;
+    return { ...s, waiting, running: !waiting && groupOf({ ...s, job }) === 'running' }; });
   const run = list.filter(s => s.running).length, prj = new Set(list.map(s => s.project || s.cwd || s.name)).size;
   $('#sCount').textContent = `${run} đang chạy · ${list.length} session · ${prj} dự án`;
   $('#siteEmpty').hidden = !!list.length;
