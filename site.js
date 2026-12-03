@@ -333,6 +333,7 @@ function bricks(list) {
   m.castShadow = m.receiveShadow = true; return m;
 }
 
+const HOUSE_K = 1.4; // phóng nhà + giàn giáo cho cân với công nhân
 const HW = 1.35, HD = .95; // mặt bằng nhà
 const HOUSES = [
   // khung bê tông: một sàn đã đổ, tầng trên mới dựng vài cột còn thò thép chờ
@@ -475,12 +476,12 @@ function addYard(g, w, d, key, side) {
   if (!side) g.userData.bar.position.x = -s * (w / 2 - .7);
   // dz dương = nhích về phía đường
   const put = (o, x, dz, ry = 0) => { o.position.set(x, .1, z - dir * dz); o.rotation.y = ry; g.add(o); return o; };
-  const house = put(new THREE.Group(), s * (w / 2 - 1.6), 0);
+  const house = put(new THREE.Group(), s * (w / 2 - 1.9), 0);
   house.add(box(HW + .16, .07, HD + .16, M.base, 0, .035, 0));
   houseOf(key, rnd())(house, rnd);
-  if (dir > 0) house.scale.set(1, .85, 1);
+  house.scale.set(HOUSE_K, HOUSE_K * (dir > 0 ? .85 : 1), HOUSE_K);
   const sc = scaffold(); sc.position.x = s * (HW / 2 + .22); if (s < 0) sc.scale.x = -1; house.add(sc);
-  const cr = put(crane(), s * (w / 2 - 2.42), -.5);
+  const cr = put(crane(), s * (w / 2 - 3.1), -.5);
   const base = Math.atan2(-.55, s * .8); cr.userData.set(base, .45);
   const mx = put(mixer(), -s * (w / 2 - 1.5), .15, s > 0 ? Math.PI + .35 : -.35);
   put(brickStack(), -s * .62, -.38, rnd() - .5);
