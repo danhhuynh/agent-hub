@@ -1187,7 +1187,9 @@ export function update(sessions) {
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
     const n = isl.items.filter(s => s.running).length, w = isl.items.filter(s => s.waiting).length;
-    isl.label.innerHTML = `<i class="${n ? 'live' : ''}">${n ? `● ${n} đang chạy · ` : ''}${w ? `${w} cần duyệt · ` : ''}${isl.items.length} session</i>`;
+    // chỉ hiện trạng thái; số session đã thấy qua số công nhân, không có gì để báo thì ẩn pill
+    isl.label.innerHTML = n || w ? `<i class="${n ? 'live' : ''}">${[n && `● ${n} đang chạy`, w && `${w} cần duyệt`].filter(Boolean).join(' · ')}</i>` : '';
+    isl.empty = !(n || w);
   }
   S.empty = !list.length; S.seen = true;
 }
@@ -1355,7 +1357,7 @@ function loop(now) {
     work(isl.g, dt, isl.items.some(s => s.running));
     // biển tên treo dưới mép trước của đảo — không đè lên đầu công nhân hàng sau
     _p.set(isl.g.position.x, -.3, isl.g.position.z + isl.d / 2).project(S.camera);
-    isl.label.style.display = _p.z < 1 ? '' : 'none';
+    isl.label.style.display = _p.z < 1 && !isl.empty ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
   }
   if (S.ring) drive(S.ring, dt, t);
