@@ -2,7 +2,9 @@
 // là một công nhân chibi. Rig, đạo cụ, hạt và hoạt ảnh port từ bản Gemini dựng
 // (1 công nhân, biến global) sang factory: mỗi session một rig riêng, cùng một scene.
 // Một scene duy nhất, không phải canvas mỗi tile: browser chỉ cho ~16 WebGL context.
+// Việc thợ hồ (trộn vữa, trát tường, xây gạch…) nằm ở site-actions.js.
 import * as THREE from '/vendor/three.module.js';
+import createActions from '/site-actions.js';
 
 // bản Gemini viết cho r128: màu hex coi là linear và đèn kiểu legacy — giữ y như vậy
 // để ra đúng tông pastel của bản gốc thay vì màu đậm hơn của color management r152+
@@ -24,9 +26,24 @@ const CELL_X = 2.7, CELL_Z = 2.4, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZO
   // xúc đất: đứng giữa hố (.38, .14) và đống đất (.82, -.52)
   SHOVEL_AT = { x: .02, z: -.12 },
   // máy khoan đứng trong tầm với của công nhân đứng ở (-.18, .14), vẫn nằm trong lòng hố
-  JACK_AT = { x: .16, z: .14 }, YAW_PIT = Math.atan2(.36, .26), YAW_PILE = Math.atan2(.8, -.4), MAX_WORKERS = 40, MAX_LAMPS = 8;
-// running → khoan · chờ duyệt → vẫy tay gọi · vừa xong (<15') → xúc đất · còn lại → nghỉ
-const modeOf = s => s.running ? 'drill' : s.waiting ? 'rest' : Date.now() - s.updated < 15 * 60e3 ? 'shovel' : 'rest';
+  JACK_AT = { x: .16, z: .14 }, MAX_WORKERS = 40, MAX_LAMPS = 8;
+// đang chạy → việc theo tool vừa dùng (server phân loại thành s.act), không rõ thì khoan
+const RUN_ACT = { edit: 'plaster', write: 'brick', shell: 'mortar', ship: 'barrow', read: 'plan' };
+// giữ mỗi việc tối thiểu từng này để công nhân không đổi liên tục theo từng tool
+const HOLD = 20e3, held = new Map(); // id → { mode, at, running }
+// chờ duyệt → vẫy tay gọi · vừa xong (<15') → xúc đất và quét dọn luân phiên · còn lại → nghỉ
+function modeOf(s) {
+  if (s.demo) return s.demo;
+  const now = Date.now(), idle = now - s.updated, running = !!s.running, h = held.get(s.id);
+  const want = running ? RUN_ACT[s.act] || 'drill' : s.waiting || idle >= 15 * 60e3 ? 'rest' : (idle / 150e3 | 0) % 2 ? 'sweep' : 'shovel';
+  if (running && h?.running && h.mode !== want && now - h.at < HOLD) return h.mode;
+  if (h?.mode !== want || h.running !== running) held.set(s.id, { mode: want, at: now, running });
+  return want;
+}
+// ?demo trên URL: bỏ qua session thật, mỗi hành động một công nhân (?demo=mortar,plaster để chọn)
+const DEMO = new URLSearchParams(location.search).get('demo');
+const demoSessions = () => (DEMO || Object.keys(ACTIONS).join(',')).split(',').filter(k => ACTIONS[k])
+  .map(k => ({ id: 'demo-' + k, title: ACTIONS[k].title, cwd: 'demo', name: 'demo', updated: Date.now(), running: true, demo: k }));
 
 // ───────────── vật liệu dùng chung (giữ nguyên bảng màu Gemini) ─────────────
 const M = {
@@ -368,9 +385,14 @@ function wheelbarrow() {
   const g = new THREE.Group();
   const tray = mesh(new THREE.CylinderGeometry(.2, .13, .15, 4).rotateY(Math.PI / 4), M.mug, .02, .23, 0); tray.scale.set(1.35, 1, 1); g.add(tray);
   const heap = ball(.13, M.sand, .02, .3, 0); heap.scale.set(1.35, .55, .95); g.add(heap);
-  g.add(mesh(new THREE.CylinderGeometry(.085, .085, .055, 16).rotateX(Math.PI / 2), M.dark, .25, .085, 0), ball(.028, M.curb, .25, .085, .035, false));
+  const wheel = new THREE.Group(); wheel.position.set(.25, .085, 0);
+  wheel.add(mesh(new THREE.CylinderGeometry(.085, .085, .055, 16).rotateX(Math.PI / 2), M.dark), ball(.028, M.curb, 0, 0, .035, false), box(.11, .018, .062, M.curb, 0, 0, 0, false));
+  g.add(wheel);
   for (const z of [-.11, .11]) g.add(rod([.25, .09, z * .4], [-.14, .19, z], .014, M.slate), rod([-.14, .19, z], [-.38, .26, z * 1.25], .014, M.slate),
     rod([-.38, .26, z * 1.25], [-.46, .275, z * 1.3], .022, M.dark, false), rod([-.12, .19, z], [-.15, 0, z * 1.15], .014, M.slate));
+  // trái trước, phải sau: mũi xe +x thì tay trái công nhân ở phía -z
+  const grips = [-1, 1].map(k => { const o = new THREE.Object3D(); o.position.set(-.42, .268, k * .14); g.add(o); return o; });
+  g.userData = { wheel, heap, grips };
   return g;
 }
 
@@ -521,20 +543,18 @@ function buildStation(s) {
   hit.userData.station = st;
 
   st.userData = { s, c, hit, mode: '', t: Math.random() * 40, blinkTimer: Math.random() * 2, blinking: false,
-    lastDrill: -1, lastThrow: -1, lastSweat: -1, lastPuff: -1, act: '', particles: [] };
+    lastSweat: -1, lastPuff: -1, act: '', particles: [], pit: [pit, pile], kits: {} };
   return st;
 }
 
 // ───────────── đi lại: mọi đường đi nằm gọn trong ô của công nhân, toạ độ [x, z] ─────────────
 const SEAT = [SEAT_X, SEAT_Z], FRONT = [-.35, .78], LEFT = [-.82, 0], BACK_L = [-.75, -.7], BACK_M = [.18, -.76], FRONT_R = [.8, .74],
-  PACE_A = [-.2, .76], PACE_B = [.6, .76], DIG_AT = [SHOVEL_AT.x, SHOVEL_AT.z], ENTRY = new THREE.Vector3(-.95, .1, .86),
-  SPOT = { drill: [-.1, .14], shovel: DIG_AT, wait: PACE_A, rest: SEAT },
+  PACE_A = [-.2, .76], PACE_B = [.6, .76], ENTRY = new THREE.Vector3(-.95, .1, .86),
+  SPOT = { wait: PACE_A, rest: SEAT },
   // rảnh thì đi một vòng: ra sau ngó nghiêng, vòng lên trước vươn vai rồi về ghế
   STROLL = [{ path: [SEAT, FRONT, LEFT, BACK_L, BACK_M] }, { pause: 2.2, act: 'look' }, { path: [BACK_M, BACK_L, LEFT, FRONT, FRONT_R] },
-    { pause: 2.4, act: 'stretch' }, { path: [FRONT_R, FRONT, SEAT] }],
-  // xúc vài nhát thì vác xẻng đi một lượt
-  HAUL = [DIG_AT, BACK_L, BACK_M, BACK_L, DIG_AT];
-const STROLL_SPEED = .55, TRAVEL_SPEED = .8, DIG_TIME = 6.3;
+    { pause: 2.4, act: 'stretch' }, { path: [FRONT_R, FRONT, SEAT] }];
+const STROLL_SPEED = .55, TRAVEL_SPEED = .8;
 const segLen = (p, i) => Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
 const pathLen = p => p.reduce((sum, _, i) => i ? sum + segLen(p, i) : 0, 0);
 // vị trí và hướng mặt sau khi đi được quãng s; hết đường thì trả null
@@ -561,21 +581,42 @@ function route(fromStance, pos, stance) {
   if (fromStance === 'rest' && Math.hypot(a[0] - SEAT_X, a[1] - SEAT_Z) < .1) p.push(FRONT);
   if (stance === 'rest' && a[0] < -.4 && a[1] < -.3) p.push(LEFT);
   if (stance === 'rest' || fromStance === 'new') p.push(FRONT);
-  p.push(SPOT[stance]);
+  p.push(...ACTIONS[stance]?.via || [], ACTIONS[stance]?.at || SPOT[stance]);
   return p;
+}
+
+// bộ đạo cụ của một việc, dựng lần đầu công nhân làm tới rồi giữ lại
+function kitOf(st, mode) {
+  const u = st.userData; if (u.kits[mode]) return u.kits[mode];
+  const kit = u.kits[mode] = ACTIONS[mode].build(st);
+  if (kit.props) st.add(kit.props);
+  // đồ cầm tay đặt trong hệ của ô, trừ món đã gắn sẵn lên thân / tay
+  for (const o of kit.held) if (!o.parent) st.add(o);
+  return kit;
+}
+function hideTools(st) {
+  const u = st.userData; u.c.jack.visible = u.c.shovel.visible = false;
+  for (const kit of Object.values(u.kits)) for (const o of kit.held) o.visible = false;
+}
+// bày đạo cụ của việc đang làm, cất đạo cụ của việc khác
+function dress(st) {
+  const u = st.userData, A = ACTIONS[u.mode], kit = A && kitOf(st, u.mode);
+  for (const k of Object.values(u.kits)) if (k.props) k.props.visible = k === kit;
+  for (const o of u.pit) o.visible = !A || !!A.pit;
+  hideTools(st);
+  A?.reset?.(st, kit);
+  return kit;
 }
 
 // tư thế gốc khi đã tới chỗ làm
 function settle(st) {
-  const u = st.userData, c = u.c, mode = u.mode;
-  c.jack.visible = mode === 'drill'; c.shovel.visible = mode === 'shovel';
+  const u = st.userData, c = u.c, A = ACTIONS[u.mode], kit = dress(st);
   c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
   c.root.scale.set(1, 1, 1); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
   for (const p of [c.armL, c.armR, c.elbowL, c.elbowR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
-  const [x, z] = SPOT[u.stance]; c.root.position.set(x, .1, z);
-  if (mode === 'drill') { c.root.rotation.y = Math.PI / 2; c.mouth.scale.set(.85, .7, 1); }
-  else if (mode === 'shovel') { c.root.rotation.y = YAW_PIT; c.mouth.scale.set(.95, .9, 1); }
-  else { c.root.rotation.y = .42; c.mouth.scale.set(1.25, 1.25, 1); }
+  const [x, z] = u.stance === 'wait' ? SPOT.wait : A?.at || SPOT.rest; c.root.position.set(x, .1, z);
+  c.root.rotation.y = A ? A.yaw : .42; c.mouth.scale.set(...(A?.mouth || [1.25, 1.25]), 1);
+  for (const o of kit?.held || []) o.visible = true;
 }
 
 // đổi việc thì đi bộ tới chỗ mới thay vì nhảy cóc. u.from là chỗ cũ khi cảnh vừa được dựng lại
@@ -587,14 +628,14 @@ function setMode(st, mode) {
   if (!from) return;
   if (from.stance !== stance) u.go = { path: route(from.stance, from.pos, stance), s: 0 };
   if (!u.go) return;
-  c.jack.visible = c.shovel.visible = false; c.root.position.copy(from.pos); c.root.rotation.y = from.yaw;
+  hideTools(st); c.root.position.copy(from.pos); c.root.rotation.y = from.yaw;
 }
 
 // đang trên đường tới chỗ làm; tới nơi thì bắt đầu chu kỳ từ đầu
 function travel(st, dt) {
   const u = st.userData, c = u.c, at = pathAt(u.go.path, u.go.s += dt * TRAVEL_SPEED);
-  if (!at) { u.go = null; u.t = 0; u.lastThrow = -1; settle(st); return; }
-  c.sweat.visible = false; c.jack.visible = c.shovel.visible = false;
+  if (!at) { u.go = null; u.t = 0; u.beat = -1; settle(st); return; }
+  c.sweat.visible = false;
   walkPose(c, at, u.go.s, dt);
 }
 
@@ -605,6 +646,8 @@ const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a }), sweatDropMat 
 // lá khô bay ngang công trường vắng: vật liệu dùng chung nên đừng dispose khi hạt chết
 const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b), std(0xef4444), std(0x84cc16)];
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
+const DROPS = { water: [sweatGeo, sweatDropMat, 2, -.3, 1], grit: [cubeGeo, M.stone, 3, .5, .55],
+  plaster: [cubeGeo, M.plaster, 2, .15, .45], sand: [cubeGeo, M.sand, 4, .35, .75] };
 // tên project sơn lên dải đường giữa vạch vàng và mép đảo, như chữ kẻ trên mặt đường
 const groundName = (name, w) => {
   const H = .4, PX = 160, up = name.toUpperCase(), cv = document.createElement('canvas'), x = cv.getContext('2d'), f = px => `800 ${px}px system-ui, sans-serif`;
@@ -647,6 +690,13 @@ function spawn(st, pos, kind) {
   if (kind === 'sweat') {
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(sweatGeo, sweatDropMat); m.scale.set(.8, 1.3, .8);
       add(m, V(R() * 1.1 - .3, 1.2 + Math.random() * .5, R() * 1.1), -5.5, 'solid', .5); }
+    return;
+  }
+  // giọt nước, vụn vữa, cát: rơi rồi nảy trên mặt đường
+  if (DROPS[kind]) {
+    const [geo, mat, n, lift, size] = DROPS[kind];
+    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(geo, mat); m.scale.setScalar(size);
+      add(m, V(R() * .45, lift + Math.random() * .35, R() * .45), -4.5, 'solid', .5); }
     return;
   }
   for (let i = 0, n = kind === 'drill' ? 5 : 6; i < n; i++) {
@@ -694,58 +744,15 @@ function animate(st, dt) {
 
   if (u.go) { travel(st, dt); stepParticles(st, dt); return; }
 
-  if (u.mode !== 'rest') {
-    c.sweat.visible = true; c.sweat.position.y = .36 - ((t * .25) % .08);
-    const tick = Math.floor(t / 1.8);
-    if (tick !== u.lastSweat) { u.lastSweat = tick; spawn(st, V(c.root.position.x, .92, c.root.position.z), 'sweat'); }
-  }
-
-  if (u.mode === 'drill') {
-    const freq = 24, vib = Math.sin(t * freq), bounce = Math.abs(vib);
-    c.root.position.y = .1 + bounce * .048;
-    c.body.rotation.x = .18 + vib * .04;
-    c.head.rotation.x = -.06 - vib * .07; c.head.rotation.z = Math.sin(t * 6) * .05;
-    c.legL.rotation.x = -.18 + bounce * .1; c.legR.rotation.x = .14 - bounce * .1;
-    c.jack.position.set(JACK_AT.x, .1 + bounce * .055, JACK_AT.z); c.jack.rotation.z = -.08 + vib * .03;
-    c.bit.position.y = .08 - bounce * .035;
-    // găng tay bám đúng hai đầu ghi-đông đang rung, khuỷu tay tự gập theo
-    c.root.updateMatrixWorld(true); c.jack.updateMatrixWorld(true);
-    reach(c, true, gripIn(c, c.jackGripL)); reach(c, false, gripIn(c, c.jackGripR));
-    const step = Math.floor(t * freq / (Math.PI * 2));
-    if (step !== u.lastDrill) { u.lastDrill = step; spawn(st, V(JACK_AT.x + .02, .14, JACK_AT.z), 'drill'); }
-
-  } else if (u.mode === 'shovel') {
-    const round = DIG_TIME + pathLen(HAUL) / STROLL_SPEED, now = t % round;
-    if (now >= DIG_TIME) { haul(st, (now - DIG_TIME) * STROLL_SPEED, dt); stepParticles(st, dt); return; }
-    // xúc ở hố → xoay người hất sang đống đất → quay lại; xẻng luôn nằm trong hai tay và chĩa về điểm đang xúc
-    const cycle = 2.1, p = (now % cycle) / cycle, idx = Math.floor(t / round) * 10 + Math.floor(now / cycle);
-    let yaw, bend, aim, hop = 0;
-    if (p < .4) {
-      const k = smoothstep(p / .4);
-      yaw = YAW_PIT; bend = lerp(.12, .5, k); aim = DIG_TOP.clone().lerp(DIG_LOW, k);
-      _tgL.copy(G_TOP_L).lerp(G_LOW_L, k); _tgR.copy(G_TOP_R).lerp(G_LOW_R, k);
-      c.dirt.visible = k > .7;
-    } else if (p < .72) {
-      const k = smoothstep((p - .4) / .32); hop = Math.sin(k * Math.PI) * .06;
-      yaw = lerp(YAW_PIT, YAW_PILE, k); bend = lerp(.5, -.08, k); aim = DIG_LOW.clone().lerp(THROW, k);
-      _tgL.copy(G_LOW_L).lerp(G_UP_L, k); _tgR.copy(G_LOW_R).lerp(G_UP_R, k);
-      if (k > .85 && u.lastThrow !== idx) { u.lastThrow = idx; c.dirt.visible = false; spawn(st, localOf(st, c.dirt), 'shovel'); }
-    } else {
-      const k = smoothstep((p - .72) / .28);
-      yaw = lerp(YAW_PILE, YAW_PIT, k); bend = lerp(-.08, .12, k); aim = THROW.clone().lerp(DIG_TOP, k);
-      _tgL.copy(G_UP_L).lerp(G_TOP_L, k); _tgR.copy(G_UP_R).lerp(G_TOP_R, k);
-      c.dirt.visible = false;
+  const A = ACTIONS[u.mode];
+  if (A) {
+    c.sweat.visible = !!A.sweat;
+    if (A.sweat) {
+      c.sweat.position.y = .36 - ((t * .25) % .08);
+      const tick = Math.floor(t / 1.8);
+      if (tick !== u.lastSweat) { u.lastSweat = tick; spawn(st, V(c.root.position.x, .92, c.root.position.z), 'sweat'); }
     }
-    c.root.position.set(SHOVEL_AT.x, .1 + hop, SHOVEL_AT.z); c.root.rotation.y = yaw;
-    c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0); c.mouth.scale.set(.95, .9, 1);
-    c.body.rotation.x = bend; c.head.rotation.x = -bend * .45;
-    c.legL.rotation.x = hop * 3; c.legR.rotation.x = -hop * 3;
-    reach(c, true, _tgL); reach(c, false, _tgR);
-    c.root.updateMatrixWorld(true);
-    // tay nắm ở giữa hai găng; gốc xẻng nằm trước điểm nắm 0.12 dọc cán
-    const grip = st.worldToLocal(c.gloveL.getWorldPosition(_w).add(c.gloveR.getWorldPosition(_w2)).multiplyScalar(.5));
-    c.shovel.position.copy(grip); c.shovel.lookAt(st.localToWorld(aim)); c.shovel.translateZ(.12);
-
+    A.tick(st, u.kits[u.mode], t, dt);
   } else if (!u.s.waiting) idle(st, t, dt);
   else {
     // chờ duyệt: ra mép ô vẫy tay gọi, lau mồ hôi "phù!", rồi sốt ruột đi sang đầu kia vẫy tiếp
@@ -766,25 +773,8 @@ function animate(st, dt) {
   stepParticles(st, dt);
 }
 
-// vác xẻng trên vai đi một lượt ra phía sau ô rồi quay lại hố
-function haul(st, s, dt) {
-  const c = st.userData.c, at = pathAt(HAUL, s) || { x: DIG_AT[0], z: DIG_AT[1], yaw: YAW_PIT };
-  walkPose(c, at, s, dt); c.dirt.visible = false;
-  c.root.updateMatrixWorld(true);
-  reach(c, false, _tgR.set(-.2, .2, .17));
-  c.shovel.position.copy(st.worldToLocal(c.body.localToWorld(_w.set(-.25, .33, -.07))));
-  c.shovel.lookAt(c.body.localToWorld(_w2.set(-.27, .56, -.5)));
-}
-
 // ───────────── rảnh: ra góc nghỉ — uống trà nóng, ngồi đung đưa chân, rảnh lâu thì ngủ gật ─────────────
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();
-const DIG_TOP = new THREE.Vector3(.42, .45, .2), DIG_LOW = new THREE.Vector3(.44, .02, .2), THROW = new THREE.Vector3(.95, .75, -.62);
-// điểm nắm của hai găng tay (hệ toạ độ c.body): khép trước ngực để cán xẻng lọt đúng giữa,
-// tay phải thấp hơn một chút vì nắm đốc chữ D. Ra ngoài tầm với thì IK tự duỗi thẳng tay.
-const G_TOP_L = V(.11, .17, .16), G_TOP_R = V(-.11, .12, .13),
-  G_LOW_L = V(.1, .03, .19), G_LOW_R = V(-.11, 0, .14),
-  G_UP_L = V(.12, .3, .14), G_UP_R = V(-.12, .24, .1),
-  _tgL = new THREE.Vector3(), _tgR = new THREE.Vector3();
 const localOf = (st, obj, dy = 0) => st.worldToLocal(obj.getWorldPosition(_w)).add(V(0, dy, 0));
 // đi dạo: trả về false khi đã hết vòng
 function stroll(st, time, dt) {
@@ -845,6 +835,10 @@ function idle(st, t, dt) {
     if (tick !== u.lastPuff) { u.lastPuff = tick; spawn(st, localOf(st, c.head, .75), 'zzz'); }
   }
 }
+
+// ───────────── việc thợ hồ: định nghĩa ở site-actions.js, dùng chung đồ nghề của file này ─────────────
+const ACTIONS = createActions({ THREE, M, std, mesh, box, ball, rod, bricks, wheelbarrow, V, lerp, smoothstep,
+  reach, gripIn, walkPose, pathAt, pathLen, spawn, ARM_FORE, WALK_SPEED: STROLL_SPEED, LEFT, BACK_L, BACK_M, SHOVEL_AT, JACK_AT });
 
 // ───────────── vòng đường bao quanh công trường + xe mini chạy vòng ─────────────
 // bảng màu pastel; mỗi xe đổi sang màu kế tiếp sau mỗi vòng
@@ -1175,6 +1169,7 @@ export const isNight = () => !!S?.night;
 // sessions: [{ id, title, project, name, updated, running, waiting, last, model, cost }]
 export function update(sessions) {
   if (!S) return;
+  if (DEMO !== null) sessions = demoSessions();
   const list = [...sessions].sort((a, b) => (b.running || b.waiting) - (a.running || a.waiting) || b.updated - a.updated).slice(0, MAX_WORKERS);
   const by = new Map();
   for (const s of list) { const k = s.project || s.cwd || s.name; if (!by.has(k)) by.set(k, { key: k, name: s.name, items: [] }); by.get(k).items.push(s); }
@@ -1332,9 +1327,9 @@ function pick() {
   }
   S.renderer.domElement.style.cursor = st?.userData.s.project ? 'pointer' : '';
   const tip = S.tip; if (!st) return tip.hidden = true;
-  const s = st.userData.s, mode = st.userData.mode;
+  const s = st.userData.s, A = ACTIONS[st.userData.mode];
   tip.innerHTML = `<b>${esc(s.title || 'Session')}</b>`
-    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.running ? '● đang khoan — đang chạy' : s.waiting ? 'đang vẫy — cần duyệt' : mode === 'shovel' ? 'đang xúc đất — vừa xong' : { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[st.userData.act] || 'đang nghỉ'}</span>`
+    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.waiting ? 'đang vẫy — cần duyệt' : A ? `${s.running ? '● ' : ''}${A.label} — ${s.running ? A.why : 'vừa xong'}` : { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[st.userData.act] || 'đang nghỉ'}</span>`
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
     + (s.project ? '<div class="m">bấm để mở session</div>' : '');

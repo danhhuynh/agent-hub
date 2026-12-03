@@ -85,6 +85,15 @@ const promptOf = m => { const c = m.message?.content;
   return m.type === 'user' && !m.isMeta && (!t.startsWith('<') || /^<(bash-input|attached-files)>/.test(t)) ? t.trim() : ''; };
 // `!cmd` output the hub sends along with a prompt: hidden from titles/previews
 const noSh = t => t.replace(/<bash-input>[\s\S]*?<\/bash-stdout>[^\n]*\n*|<attached-files>[\s\S]*?<\/attached-files>/g, '').trim();
+// what a session is busy with, from its latest tool call since the newest prompt (picks the worker's job on the construction site).
+// Only the category leaves the server, never the tool's input.
+const TOOL_ACT = { Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Write: 'write', Read: 'read', Grep: 'read', Glob: 'read', LSP: 'read', Bash: 'shell' };
+const SHIP = /\bgit\s+(-C\s+\S+\s+)?(commit|push)\b|\bgh\s+pr\s+(create|merge)\b/;
+const actOf = newestFirst => { for (const m of newestFirst) {
+  if (m.isSidechain) continue;
+  if (promptOf(m)) return;
+  const use = m.type === 'assistant' && Array.isArray(m.message?.content) && m.message.content.findLast(c => c.type === 'tool_use');
+  if (use) return use.name === 'Bash' && SHIP.test(use.input?.command || '') ? 'ship' : TOOL_ACT[use.name]; } };
 const sessionInfo = (file, names = loadTitles()) => {
   const tail = jl(slice(file, 256e3, true)).reverse(), head = jl(slice(file, 256e3));
   const title = tail.find(m => m.customTitle)?.customTitle || names[basename(file, '.jsonl')] || tail.find(m => m.agentName)?.agentName
@@ -94,7 +103,7 @@ const sessionInfo = (file, names = loadTitles()) => {
   const model = tail.find(m => m.type === 'assistant' && m.message?.model && !m.message.model.startsWith('<'))?.message.model;
   return { id: basename(file, '.jsonl'), title: title.slice(0, 140), updated: statSync(file).mtimeMs, cwd: head.find(m => m.cwd)?.cwd,
     last: ans?.message.content.filter(c => c.type === 'text').map(c => c.text).join(' ').replace(/\s+/g, ' ').trim().slice(0, 220),
-    model: model?.replace(/^claude-/, ''), cost: tail.find(m => m.type === 'cost-state')?.totalCostUSD };
+    act: actOf(tail), model: model?.replace(/^claude-/, ''), cost: tail.find(m => m.type === 'cost-state')?.totalCostUSD };
 };
 // session names: one haiku call on a new session's first prompt (like Claude desktop) → sid: title; beats the raw prompt in lists
 const TITLES = new URL('./titles.json', import.meta.url).pathname;
@@ -302,7 +311,7 @@ const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).o
 const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
 // allowlist file tĩnh — không ghép path từ URL nên không có traversal
-const STATIC = { '/site.js': ['site.js', 'text/javascript'],
+const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
 
 const handle = async (req, res) => {
