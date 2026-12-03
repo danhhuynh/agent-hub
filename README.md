@@ -53,7 +53,7 @@ When a session changes state, its worker walks over to the new spot, and a new s
 
 - **Six lots, three on each side** of the main road, with one four-way and one three-way junction. Every road fades out into the void at its ends. Unused lots are vacant land, and a seventh project adds another column at the far end.
 - **Lots grow backwards.** A lot is always three workers wide. More sessions add rows behind, so the road and the neighbouring lots never move. A project keeps its lot and a session keeps its zone, remembered in the browser.
-- **Traffic.** Cars drive in from the void, go straight or turn at the junctions, obey the traffic lights, keep their distance and drive back out.
+- **Traffic.** Cars drive in from the void on the right-hand side, go straight or turn at the junctions, obey the traffic lights, keep their distance and drive back out.
 - **Deliveries.** While a lot has a running session, a concrete mixer truck now and then turns in through its gate, spins its drum, then backs out when the lane is clear.
 
 ![Junction with traffic lights](docs/site-road/crossroad.jpg)

@@ -115,7 +115,8 @@ export function throughRoutes(cols) {
   const J = junctionsFor(cols), { x0, x1 } = roadSpan(cols), W = x0 - FADE + .5, E = x1 + FADE - .5, END = ARM_SOLID + FADE - .5;
   const out = [{ a: [W, LANE], b: [E, LANE], weight: 4 }, { a: [E, -LANE], b: [W, -LANE], weight: 4 }];
   for (const j of J) for (const arm of j.arms) {
-    const inX = j.x - arm * SIDE_LANE, outX = j.x + arm * SIDE_LANE, far = arm * END;
+    // đi bên phải trên đường nhánh: hướng +z (nam) ở phía -x. Xe vào nhánh chạy theo chiều arm, xe ra chạy ngược lại
+    const inX = j.x + arm * SIDE_LANE, outX = j.x - arm * SIDE_LANE, far = arm * END;
     // vào nhánh từ trục chính (hai chiều)
     out.push({ a: [W, LANE], b: [outX, far], corner: [outX, LANE], r: arm > 0 ? .55 : .95 });
     out.push({ a: [E, -LANE], b: [outX, far], corner: [outX, -LANE], r: arm < 0 ? .55 : .95 });
