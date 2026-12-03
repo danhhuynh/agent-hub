@@ -1165,6 +1165,8 @@ function place() {
   const { yaw, pitch, dist, target } = S.cam;
   S.camera.position.set(target.x + dist * Math.cos(pitch) * Math.sin(yaw), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(pitch) * Math.cos(yaw));
   S.camera.lookAt(target);
+  // label HTML được chiếu trước khi render: không cập nhật ma trận ngay thì chúng dùng camera của frame trước, xoay là giật
+  S.camera.updateMatrixWorld();
   // nắng và đèn phụ đi theo tâm cảnh, giữ đúng hướng chiếu của bản Gemini (5, 9, 6)
   const k = Math.max(1, S.home ? S.home.dist / 7 : 1);
   S.sun.position.set(target.x + 5 * k, 9 * k, target.z + 6 * k); S.sun.target.position.copy(target); S.sun.target.updateMatrixWorld();
@@ -1223,7 +1225,10 @@ function loop(now) {
   for (const st of S.stations) {
     animate(st, dt);
     // tên bám theo đầu (kể cả khi ngồi / gục ngủ); gần camera hơn thì nằm trên
-    const tag = st.userData.tag; st.userData.c.head.getWorldPosition(_p); _p.y += .95; _p.project(S.camera);
+    // neo được làm mượt trong toạ độ thế giới để tên không rung theo nhịp khoan; xoay camera vẫn bám tức thì
+    const u = st.userData, tag = u.tag; u.c.head.getWorldPosition(_p);
+    if (u.anchor) u.anchor.lerp(_p, 1 - Math.exp(-dt * 5)); else u.anchor = _p.clone();
+    _p.copy(u.anchor); _p.y += .95; _p.project(S.camera);
     tag.style.display = _p.z < 1 ? '' : 'none'; tag.style.zIndex = st === S.hovered ? 3000 : Math.round((1 - _p.z) * 1000) + (st.userData.s.waiting ? 1000 : 0);
     tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, -100%)`;
   }
