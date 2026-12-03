@@ -605,6 +605,17 @@ const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a }), sweatDropMat 
 // lá khô bay ngang công trường vắng: vật liệu dùng chung nên đừng dispose khi hạt chết
 const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b), std(0xef4444), std(0x84cc16)];
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
+// tên project sơn lên dải đường giữa vạch vàng và mép đảo, như chữ kẻ trên mặt đường
+const groundName = (name, w) => {
+  const H = .4, PX = 160, up = name.toUpperCase(), cv = document.createElement('canvas'), x = cv.getContext('2d'), f = px => `800 ${px}px system-ui, sans-serif`;
+  let px = 112; x.font = f(px); x.letterSpacing = '6px';
+  const maxW = (w - 1.4) / H * PX, tw0 = x.measureText(up).width; if (tw0 > maxW) { px = Math.floor(px * maxW / tw0); x.font = f(px); }
+  const tw = Math.ceil(x.measureText(up).width) + 24; cv.width = tw; cv.height = PX; x.font = f(px); x.letterSpacing = '6px';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(248,250,252,.9)'; x.fillText(up, tw / 2, PX / 2 + 4);
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(tw / PX * H, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.userData.gname = true; return m;
+};
 let zMat = null; // chữ Z vẽ bằng canvas, tạo lần đầu cần tới
 const zSprite = () => {
   if (!zMat) { const cv = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = cv.getContext('2d');
@@ -1156,7 +1167,7 @@ export function update(sessions) {
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
     const n = isl.items.filter(s => s.running).length, w = isl.items.filter(s => s.waiting).length;
-    isl.label.innerHTML = `<b>${esc(isl.name)}</b><i class="${n ? 'live' : ''}">${n ? `● ${n} đang chạy · ` : ''}${w ? `${w} cần duyệt · ` : ''}${isl.items.length} session</i>`;
+    isl.label.innerHTML = `<i class="${n ? 'live' : ''}">${n ? `● ${n} đang chạy · ` : ''}${w ? `${w} cần duyệt · ` : ''}${isl.items.length} session</i>`;
   }
   S.empty = !list.length; S.seen = true;
 }
@@ -1165,7 +1176,7 @@ function build(groups) {
   // dựng lại cảnh vẫn nhớ ai đang đứng đâu, để người đổi việc đi bộ sang thay vì hiện ra tại chỗ mới
   const before = new Map(S.stations.map(st => [st.userData.s.id, st.userData]));
   // trả bộ nhớ GPU của cảnh cũ; geometry dùng chung sẽ tự nạp lại ở lần vẽ sau
-  S.world.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  S.world.traverse(o => { o.geometry?.dispose(); if (o.userData.gname) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
   for (const isl of S.islands) { S.world.remove(isl.g); S.scene.remove(isl.g.userData.shadow); if (isl.lamp) S.scene.remove(isl.lamp); }
   if (S.ring) { S.world.remove(S.ring); S.ring = null; }
   if (S.quiet) { S.world.remove(S.quiet); S.scene.remove(S.quiet.userData.shadow, S.quiet.userData.lamp); S.quiet = null; }
@@ -1193,6 +1204,7 @@ function build(groups) {
   sized.forEach((t, i) => {
     const g = buildIsland(t.w, t.d);
     addYard(g, t.w, t.d, t.key);
+    { const gn = groundName(t.name, t.w); gn.position.set(0, .125, t.d / 2 - .26); g.add(gn); }
     g.position.set(t.x - W / 2, 0, t.z - D / 2); S.world.add(g);
     const sh = g.userData.shadow; sh.position.x = g.position.x; sh.position.z = g.position.z; S.scene.add(sh);
     t.items.forEach((s, j) => {
