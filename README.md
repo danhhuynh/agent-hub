@@ -28,10 +28,24 @@ The dashboard shows every Claude Code session touched in the last 60 minutes, in
 ### Construction site view
 **Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a floating island, and each session is a chibi worker in their own zone, colored to match the session's avatar. The dot on each name tag shows the state at a glance: blue is running, grey is idle, and a pulsing amber `!` needs your approval.
 
-- **Drilling**: the session is running right now.
-- **Shoveling dirt**: it finished in the last 15 minutes. Every few scoops they shoulder the shovel and walk a short round.
+While a session is running, the worker's job follows the latest tool it used since your last prompt:
+
+| Latest tool | Job | What you see |
+|---|---|---|
+| `Edit` | **Plastering** | Scooping mortar off a hawk and troweling a brick wall, strip by strip |
+| `Write` | **Bricklaying** | Fetching bricks from a pallet, laying them and tapping them level as the wall grows |
+| `Bash` | **Mixing mortar** | Working a shovel back and forth in a mortar trough, topping it up with a bucket of water |
+| `Bash` with `git commit`, `git push` or `gh pr create` | **Pushing a wheelbarrow** | Shoveling sand into it, wheeling it across the zone, tipping it out and pulling it back |
+| `Read`, `Grep`, `Glob` | **Reading blueprints** | Studying a drawing, scratching their head, running a tape measure to a stake |
+| anything else, or none yet | **Drilling** | Hanging on to a jackhammer |
+
+A worker keeps a job for at least 20 seconds, and the view refreshes every 10, so it trails the session slightly. The server sends only the job category to the page, never the tool's input.
+
+- **Shoveling and sweeping**: it finished in the last 15 minutes. Workers alternate between the two.
 - **Waving**: it is waiting for your approval, pacing along the front of the zone.
 - **On a break**: idle workers sit in their zone's break corner, sipping hot tea, swinging their legs, or getting up for a stroll and a stretch. After 35 minutes idle they doze off, with a few `Z`s floating up.
+
+To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`).
 
 When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Workers never leave their own zone.
 
@@ -40,6 +54,8 @@ Behind the workers, each island has its own half-built house (each project gets 
 Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
 
 ![Construction site](docs/site.png)
+
+![Every job at night](docs/site-actions/all-jobs.jpg)
 
 ### And more
 - **Recent sessions in the sidebar**: everything active in the last 30 minutes, one click away.
