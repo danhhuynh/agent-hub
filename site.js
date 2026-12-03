@@ -1,10 +1,14 @@
-// Công trường: view con của Dashboard. Mỗi project là một đảo đường nổi, mỗi session
-// là một công nhân chibi. Rig, đạo cụ, hạt và hoạt ảnh port từ bản Gemini dựng
+// Công trường: view con của Dashboard. Mỗi project là một lô đất mặt tiền trên phố công trường,
+// mỗi session là một công nhân chibi. Rig, đạo cụ, hạt và hoạt ảnh port từ bản Gemini dựng
 // (1 công nhân, biến global) sang factory: mỗi session một rig riêng, cùng một scene.
 // Một scene duy nhất, không phải canvas mỗi tile: browser chỉ cho ~16 WebGL context.
 // Việc thợ hồ (trộn vữa, trát tường, xây gạch…) nằm ở site-actions.js.
+// Đường, đèn giao thông và xe nằm ở site-road.js; bố cục lô và luật chạy xe ở site-street.js.
 import * as THREE from '/vendor/three.module.js';
 import createActions from '/site-actions.js';
+import createRoads from '/site-road.js';
+import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
+  assignCells, columnsFor } from '/site-street.js';
 
 // bản Gemini viết cho r128: màu hex coi là linear và đèn kiểu legacy — giữ y như vậy
 // để ra đúng tông pastel của bản gốc thay vì màu đậm hơn của color management r152+
@@ -18,11 +22,13 @@ const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 36
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'vừa xong' : s < 3600 ? `${s / 60 | 0} phút trước` : `${s / 3600 | 0} giờ trước`; };
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 
-// ô của một công nhân trên đảo, và giới hạn để cảnh không quá nặng
+// ô của một công nhân trong lô, và giới hạn để cảnh không quá nặng
 const CELL_X = 2.7, CELL_Z = 2.4, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
   SEAT_X = -.4, SEAT_Z = .5,
-  // dải sân phía sau mỗi đảo, chừa chỗ cho nhà đang xây và máy móc
+  // dải sân phía sau mỗi lô, chừa chỗ cho nhà đang xây và máy móc
   YARD = 1.7,
+  // lô: bề ngang cố định COLS công nhân một hàng, đông thêm thì nối hàng ra phía sau
+  COLS = 3, APRON = .9, BACK = YARD + .55,
   // xúc đất: đứng giữa hố (.38, .14) và đống đất (.82, -.52)
   SHOVEL_AT = { x: .02, z: -.12 },
   // máy khoan đứng trong tầm với của công nhân đứng ở (-.18, .14), vẫn nằm trong lòng hố
@@ -40,9 +46,19 @@ function modeOf(s) {
   if (h?.mode !== want || h.running !== running) held.set(s.id, { mode: want, at: now, running });
   return want;
 }
-// ?demo trên URL: bỏ qua session thật, mỗi hành động một công nhân (?demo=mortar,plaster để chọn)
+// ?demo trên URL: bỏ qua session thật, mỗi hành động một công nhân (?demo=mortar,plaster để chọn).
+// ?demo=lots dựng 6 project giả; ?demo=lots:1,6,2 chọn số session của từng project
 const DEMO = new URLSearchParams(location.search).get('demo');
-const demoSessions = () => (DEMO || Object.keys(ACTIONS).join(',')).split(',').filter(k => ACTIONS[k])
+const DEMO_NAMES = ['demo-shop', 'demo-api', 'demo-web', 'demo-app', 'demo-docs', 'demo-data', 'demo-ops', 'demo-lab'];
+function demoLots(counts) {
+  const jobs = Object.keys(ACTIONS);
+  return counts.flatMap((n, p) => Array.from({ length: n }, (_, i) => {
+    const k = jobs[(p * 2 + i) % jobs.length];
+    return { id: `${DEMO_NAMES[p]}-${i}`, title: ACTIONS[k].title, cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: Date.now(), running: true, demo: k };
+  }));
+}
+const demoSessions = () => DEMO.startsWith('lots') ? demoLots((DEMO.split(':')[1] || '3,2,4,1,2,3').split(',').slice(0, DEMO_NAMES.length).map(Number))
+  : (DEMO || Object.keys(ACTIONS).join(',')).split(',').filter(k => ACTIONS[k])
   .map(k => ({ id: 'demo-' + k, title: ACTIONS[k].title, cwd: 'demo', name: 'demo', updated: Date.now(), running: true, demo: k }));
 
 // ───────────── vật liệu dùng chung (giữ nguyên bảng màu Gemini) ─────────────
@@ -70,6 +86,8 @@ const M = {
   roof: std(0x9a5348, { roughness: .8 }), plank: std(0xa97f52, { roughness: .85 }), rebar: std(0x9a6b58, { roughness: .6, metalness: .3 }),
   rig: std(0xd49a2a, { roughness: .55 }), sand: std(0xc29a62, { roughness: .95 }), bar: std(0xa8433a, { roughness: .4, metalness: .4 }),
   win: std(0xa9cfe0, { emissive: 0xfbbf24, emissiveIntensity: 0, roughness: .25 }),
+  // nền lô màu đất để tách khỏi nhựa đường; lô trống thì cỏ mọc
+  ground: std(0x8a6f55, { roughness: .95 }), meadow: std(0x4d8456, { roughness: .95 }), apron: std(0x293548, { roughness: .85 }), drive: std(0x6b7789, { roughness: .9 }),
   // ba vật liệu phát sáng ban đêm: bóng đèn đường/đèn pha, đèn pha xe, chóp cọc tiêu
   bulb: std(0xfef3c7, { emissive: 0xfbbf24, emissiveIntensity: .08, roughness: .15 }),
   head: std(0xfef9c3, { emissive: 0xfef08a, emissiveIntensity: .15, roughness: .1 }),
@@ -79,9 +97,9 @@ const M = {
 // ponytail: chỉ bật/tắt visible theo ngày-đêm, không thêm PointLight nào — số đèn thật giữ nguyên cho nhẹ shader.
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 const beamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-// mọi nón sáng dựng ra đều ghi vào đây để theme() bật tắt một lượt; build() xoá sạch trước khi dựng lại
-const glows = [];
-const glowCone = (r, h, mat) => { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 16, 1, true).translate(0, -h / 2, 0), mat); glows.push(m); return m; };
+// mọi nón sáng đều đánh dấu để theme() bật tắt một lượt
+const glowing = m => (m.userData.glow = true, m);
+const glowCone = (r, h, mat) => glowing(new THREE.Mesh(new THREE.ConeGeometry(r, h, 16, 1, true).translate(0, -h / 2, 0), mat));
 const shirtCache = new Map();
 // ô làm việc tô nhạt theo màu áo → nhìn sàn là biết ô của ai
 const zoneCache = new Map();
@@ -131,10 +149,14 @@ function roundedTile(w, d, thick, r) {
   g.rotateX(Math.PI / 2); return g;
 }
 
-// ───────────── đảo đường của một project ─────────────
-function buildIsland(w, d) {
-  const g = new THREE.Group();
-  g.add(mesh(roundedTile(w - .1, d - .1, .46, .42), M.earth, 0, -.18, 0));
+// ───────────── lô đất mặt tiền của một project ─────────────
+// toạ độ trong lô: gốc ở giữa lô; dir = chiều từ đường ra sau lô theo z (-1 lô phía bắc, +1 phía nam).
+// Chỉ bố cục lật theo dir, công nhân và nhà vẫn quay mặt về +z phía camera
+const lotDepth = rows => APRON + rows * CELL_Z + BACK;
+function buildLot(d, dir, vacant) {
+  const w = LOT_W, g = new THREE.Group(), front = -dir * d / 2, back = dir * d / 2;
+  const gate = dir * (w / 2 - GATE_IN);   // phía bắc cổng bên trái, phía nam bên phải
+  g.add(mesh(roundedTile(w - .1, d - .1, .46, .2), M.earth, 0, -.18, 0));
   // đá lấm tấm trên mặt cắt đất, rải theo chu vi
   const stoneGeo = new THREE.DodecahedronGeometry(.1, 0);
   for (let i = 0, n = Math.round((w + d) * 1.1); i < n; i++) {
@@ -143,29 +165,56 @@ function buildIsland(w, d) {
     else st.position.set((side === 2 ? 1 : -1) * (w / 2 - .02), st.position.y, k * d);
     st.scale.set(1.2, .8, .7); g.add(st);
   }
-  g.add(mesh(roundedTile(w - .04, d - .04, .12, .44), M.base, 0, -.05, 0));
-  g.add(mesh(roundedTile(w, d, .12, .45), M.asphalt, 0, .05, 0));
+  g.add(mesh(roundedTile(w - .04, d - .04, .12, .22), M.base, 0, -.05, 0));
+  g.add(mesh(roundedTile(w, d, .12, .22), vacant ? M.meadow : M.ground, 0, .05, 0));
 
-  // vỉa hè + dải cỏ phía sau, kèm cụm cỏ và bông hoa vàng
-  g.add(mesh(new THREE.BoxGeometry(w - .55, .11, .46), M.curb, 0, .13, -d / 2 + .36));
-  g.add(mesh(new THREE.BoxGeometry(w - .75, .05, .32), M.grass, 0, .19, -d / 2 + .34));
-  g.add(mesh(new THREE.ConeGeometry(.1, .2, 6), M.tuft, -w / 2 + .62, .28, -d / 2 + .34, false));
-  g.add(mesh(new THREE.SphereGeometry(.05, 10, 10), M.flower, -w / 2 + .74, .25, -d / 2 + .38, false));
+  // dải mặt tiền sơn tên project, và lối bê tông cho xe vào cổng
+  g.add(box(w - .16, .012, APRON - .1, M.apron, 0, .104, front + dir * APRON / 2));
+  g.add(box(DRIVE_W - .2, .014, 2.7, M.drive, gate, .106, front + dir * 1.37));
+  for (const k of [-.24, .24]) g.add(box(.09, .016, 2.5, M.apron, gate + k, .107, front + dir * 1.3, false));
 
-  // vạch nét đứt vàng chạy ngang mép trước
-  const dashGeo = new THREE.BoxGeometry(.48, .02, .13);
-  for (let x = -w / 2 + .72; x < w / 2 - .5; x += .88) g.add(mesh(dashGeo, M.dash, x, .105, d / 2 - .54));
+  // rào thấp dọc mặt tiền, chừa cổng
+  const rail = (a, b) => {
+    for (let i = 0, n = Math.ceil((b - a) / .9); i <= n; i++) g.add(mesh(new THREE.CylinderGeometry(.028, .032, .26, 8), M.white, a + (b - a) * i / n, .23, front + dir * .08));
+    for (const y of [.22, .32]) g.add(box(b - a, .028, .022, M.orange, (a + b) / 2, y, front + dir * .08, false));
+  };
+  for (const [a, b] of [[-w / 2 + .14, gate - DRIVE_W / 2], [gate + DRIVE_W / 2, w / 2 - .14]]) if (b - a > .3) rail(a, b);
+  for (const k of [-1, 1]) {
+    const x = gate + k * (DRIVE_W / 2 + .02);
+    g.add(mesh(new THREE.CylinderGeometry(.055, .065, .56, 10), M.orange, x, .38, front + dir * .1), ball(.066, M.beacon, x, .71, front + dir * .1, false));
+  }
 
-  g.add(cone(-w / 2 + .62, d / 2 - .88, .2), cone(w / 2 - .55, d / 2 - .98, -.3));
-  const bar = barricade(); bar.position.set(-w / 2 + .78, .1, -d / 2 + .94); g.add(bar);
-  // đèn đường đứng ở góc phải vỉa hè, xa rào chắn và khóm cỏ bên trái
-  const lamp = streetLamp(); lamp.position.set(w / 2 - .72, .2, -d / 2 + .3); g.add(lamp);
+  // phía sau lô: bó vỉa + dải cỏ, kèm cụm cỏ và bông hoa vàng
+  const bz = back - dir * .36;
+  g.add(mesh(new THREE.BoxGeometry(w - .55, .11, .46), M.curb, 0, .13, bz));
+  g.add(mesh(new THREE.BoxGeometry(w - .75, .05, .32), M.grass, 0, .19, bz + dir * .02));
+  g.add(mesh(new THREE.ConeGeometry(.1, .2, 6), M.tuft, -w / 2 + .62, .28, bz + dir * .02, false));
+  g.add(mesh(new THREE.SphereGeometry(.05, 10, 10), M.flower, -w / 2 + .74, .25, bz - dir * .02, false));
 
-  // đĩa bóng mờ dưới đảo — đảo nổi lơ lửng như bản Gemini
+  const bar = barricade(); bar.position.set(-w / 2 + .78, .1, back - dir * .94); g.add(bar);
+  g.add(cone(gate - dir * (DRIVE_W / 2 + .35), front + dir * 1.2, .2));
+
+  // đĩa bóng mờ dưới lô — cả con phố nổi lơ lửng
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: .28 }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.88; shadow.scale.set(w * .62, d * .62, 1);
-  // đom đóm bay trên đảo dùng chung hệ hạt của trạm, nên đảo cũng cần danh sách hạt riêng
-  g.userData = { w, d, shadow, bar, particles: [], flyT: 0 };
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.88; shadow.scale.set(w * .6, d * .62, 1);
+  // đom đóm bay trên lô dùng chung hệ hạt của trạm, nên lô cũng cần danh sách hạt riêng
+  g.userData = { w, d, dir, front, shadow, bar, particles: [], flyT: 0 };
+  return g;
+}
+// chữ trên dải mặt tiền, né phần lối xe vào
+function paintName(g, text) {
+  const { w, d, dir, front } = g.userData, n = groundName(text, w - DRIVE_W - .4);
+  n.position.set(-dir * (DRIVE_W / 2), .125, front + dir * APRON / 2); g.add(n);
+}
+// lô chưa có project: cỏ mọc, vài tảng đá và đống đất chờ khởi công
+function buildVacant(slot) {
+  const d = lotDepth(1), g = buildLot(d, slotDir(slot), true), rnd = seeded('trống' + slot), w = LOT_W - 1.6;
+  for (let i = 0; i < 26; i++) g.add(mesh(new THREE.ConeGeometry(.07 + rnd() * .06, .15 + rnd() * .14, 6), M.tuft, (rnd() - .5) * w, .17, (rnd() - .5) * (d - 2.2), false));
+  for (let i = 0; i < 5; i++) { const st = mesh(new THREE.DodecahedronGeometry(.1 + rnd() * .14, 0), M.stone, (rnd() - .5) * w, .14, (rnd() - .5) * (d - 2.2)); st.rotation.set(rnd() * 3, rnd() * 3, 0); g.add(st); }
+  for (let i = 0; i < 9; i++) g.add(ball(.045, M.flower, (rnd() - .5) * w, .13, (rnd() - .5) * (d - 2.2), false));
+  const pile = ball(.5, M.soil, 1.6, .1, 0); pile.scale.set(1.2, .5, 1); g.add(pile);
+  const pallet = brickStack(); pallet.position.set(-1.4, .1, .1); pallet.rotation.y = .4; g.add(pallet);
+  paintName(g, 'đất trống');
   return g;
 }
 
@@ -340,7 +389,7 @@ function scaffold(len = 1.05) {
   return g;
 }
 
-// cẩu tháp mini: cần quay và tời lên xuống, chỉ chạy khi đảo có session đang chạy
+// cẩu tháp mini: cần quay và tời lên xuống, chỉ chạy khi lô có session đang chạy
 function crane() {
   const g = new THREE.Group(), H = 1.95;
   g.add(box(.3, .09, .3, M.concrete, 0, .045, 0));
@@ -360,7 +409,7 @@ function crane() {
   return g;
 }
 
-// máy trộn hồ: thùng nghiêng trên khung hai bánh, thùng quay khi đảo có việc
+// máy trộn hồ: thùng nghiêng trên khung hai bánh, thùng quay khi lô có việc
 function mixer() {
   const g = new THREE.Group();
   for (const z of [-.15, .15]) {
@@ -406,7 +455,7 @@ function brickStack() {
   return g;
 }
 
-// mỗi project bốc một kiểu nhà rồi nhớ luôn trong trình duyệt; ưu tiên kiểu đang ít dùng để các đảo không giống hệt nhau
+// mỗi project bốc một kiểu nhà rồi nhớ luôn trong trình duyệt; ưu tiên kiểu đang ít dùng để các lô không giống hệt nhau
 function houseOf(key, roll) {
   let seen = {}; try { seen = JSON.parse(localStorage.getItem('siteHouses')) || {}; } catch {}
   if (!HOUSES[seen[key]]) {
@@ -416,14 +465,18 @@ function houseOf(key, roll) {
   return HOUSES[seen[key]];
 }
 
-// bày sân sau của một đảo; side = phía đặt nhà (+1 phải, -1 trái)
+// bày sân sau của một lô; side = phía đặt nhà (+1 phải, -1 trái)
 function addYard(g, w, d, key, side) {
-  const rnd = seeded(key), s = side || (rnd() < .5 ? -1 : 1), z = -d / 2 + 1.55;
+  const { dir } = g.userData, rnd = seeded(key), s = side || (rnd() < .5 ? -1 : 1);
+  // lô phía nam có sân sau nằm gần camera: đẩy sát mép sau hơn cho đỡ che công nhân
+  const z = dir * (d / 2 - (dir > 0 ? 1.15 : 1.55));
   if (!side) g.userData.bar.position.x = -s * (w / 2 - .7);
-  const put = (o, x, dz, ry = 0) => { o.position.set(x, .1, z + dz); o.rotation.y = ry; g.add(o); return o; };
+  // dz dương = nhích về phía đường
+  const put = (o, x, dz, ry = 0) => { o.position.set(x, .1, z - dir * dz); o.rotation.y = ry; g.add(o); return o; };
   const house = put(new THREE.Group(), s * (w / 2 - 1.6), 0);
   house.add(box(HW + .16, .07, HD + .16, M.base, 0, .035, 0));
   houseOf(key, rnd())(house, rnd);
+  if (dir > 0) house.scale.set(1, .85, 1);
   const sc = scaffold(); sc.position.x = s * (HW / 2 + .22); if (s < 0) sc.scale.x = -1; house.add(sc);
   const cr = put(crane(), s * (w / 2 - 2.42), -.5);
   const base = Math.atan2(-.55, s * .8); cr.userData.set(base, .45);
@@ -433,7 +486,7 @@ function addYard(g, w, d, key, side) {
   g.userData.works = { crane: cr, drum: mx.userData.drum, base, t: rnd() * 9 };
 }
 
-// session trên đảo đang chạy thì cẩu quay, máy trộn quay; không ai chạy thì đứng im
+// session trong lô đang chạy thì cẩu quay, máy trộn quay; không ai chạy thì đứng im
 function work(g, dt, busy) {
   const u = g.userData.works; if (!u || !busy) return;
   const t = (u.t += dt);
@@ -648,11 +701,11 @@ const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b),
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
 const DROPS = { water: [sweatGeo, sweatDropMat, 2, -.3, 1], grit: [cubeGeo, M.stone, 3, .5, .55],
   plaster: [cubeGeo, M.plaster, 2, .15, .45], sand: [cubeGeo, M.sand, 4, .35, .75] };
-// tên project sơn lên dải đường giữa vạch vàng và mép đảo, như chữ kẻ trên mặt đường
+// tên project sơn lên dải mặt tiền của lô, như chữ kẻ trên mặt đường
 const groundName = (name, w) => {
   const H = .4, PX = 160, up = name.toUpperCase(), cv = document.createElement('canvas'), x = cv.getContext('2d'), f = px => `800 ${px}px system-ui, sans-serif`;
   let px = 112; x.font = f(px); x.letterSpacing = '6px';
-  const maxW = (w - 1.4) / H * PX, tw0 = x.measureText(up).width; if (tw0 > maxW) { px = Math.floor(px * maxW / tw0); x.font = f(px); }
+  const maxW = w / H * PX, tw0 = x.measureText(up).width; if (tw0 > maxW) { px = Math.floor(px * maxW / tw0); x.font = f(px); }
   const tw = Math.ceil(x.measureText(up).width) + 24; cv.width = tw; cv.height = PX; x.font = f(px); x.letterSpacing = '6px';
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(248,250,252,.9)'; x.fillText(up, tw / 2, PX / 2 + 4);
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
@@ -840,136 +893,18 @@ function idle(st, t, dt) {
 const ACTIONS = createActions({ THREE, M, std, mesh, box, ball, rod, bricks, wheelbarrow, V, lerp, smoothstep,
   reach, gripIn, walkPose, pathAt, pathLen, spawn, ARM_FORE, WALK_SPEED: STROLL_SPEED, LEFT, BACK_L, BACK_M, SHOVEL_AT, JACK_AT });
 
-// ───────────── vòng đường bao quanh công trường + xe mini chạy vòng ─────────────
-// bảng màu pastel; mỗi xe đổi sang màu kế tiếp sau mỗi vòng
-const CAR_COLORS = [0xfb7185, 0x38bdf8, 0x34d399, 0xfbbf24, 0xc084fc];
-const ROAD_W = 1.1, ROAD_Y = -.2;
-// xe chibi: thân + cabin bo tròn (extrude có bevel), dựng theo hệ trục mũi xe = +x rồi xoay vào hệ đường.
-// hình học và vật liệu dùng chung, chỉ riêng sơn là của từng xe vì còn đổi màu theo vòng.
-let carGeo = null;
-const extrude = (shape, depth, bevel) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSegments: 4, steps: 1, bevelSize: bevel, bevelThickness: bevel }).translate(0, 0, -depth / 2);
-function carGeos() {
-  if (carGeo) return carGeo;
-  const low = new THREE.Shape();
-  low.moveTo(-.32, .06); low.lineTo(.32, .06); low.quadraticCurveTo(.38, .06, .38, .14); low.lineTo(.36, .22); low.quadraticCurveTo(.34, .26, .26, .26);
-  low.lineTo(-.26, .26); low.quadraticCurveTo(-.35, .26, -.36, .19); low.lineTo(-.37, .12); low.quadraticCurveTo(-.37, .06, -.32, .06);
-  const cab = new THREE.Shape();
-  cab.moveTo(-.2, .24); cab.lineTo(.17, .24); cab.quadraticCurveTo(.13, .44, .02, .45); cab.lineTo(-.12, .45); cab.quadraticCurveTo(-.22, .44, -.23, .28); cab.closePath();
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-  return carGeo = {
-    low: extrude(low, .38, .045), cab: extrude(cab, .31, .038),
-    wind: box(.05, .13, .29), rear: box(.04, .12, .27), side: box(.24, .115, .392), bump: box(.07, .055, .42),
-    smile: new THREE.TorusGeometry(.042, .011, 8, 14, Math.PI), mirror: new THREE.SphereGeometry(.032, 10, 10),
-    stem: new THREE.CylinderGeometry(.007, .009, .11, 8), tip: new THREE.SphereGeometry(.024, 10, 10),
-    rim: new THREE.CylinderGeometry(.056, .056, .03, 14).rotateZ(Math.PI / 2), lens: new THREE.SphereGeometry(.046, 12, 10).scale(.55, 1, 1),
-    tail: new THREE.SphereGeometry(.038, 12, 10).scale(.5, 1, 1),
-    // nón sáng đèn pha: đỉnh nón ở gốc, chúc nhẹ xuống mặt đường
-    beam: new THREE.ConeGeometry(.22, .95, 16, 1, true).translate(0, -.475, 0),
-    tire: new THREE.CylinderGeometry(.095, .095, .085, 16).rotateX(Math.PI / 2), hub: new THREE.CylinderGeometry(.052, .052, .092, 12).rotateX(Math.PI / 2),
-    spoke: box(.075, .02, .096),
-    cream: std(0xfffbeb, { roughness: .3 }), glass: std(0x1e293b, { roughness: .12, metalness: .45 }), tipMat: std(0xfacc15, { emissive: 0xf59e0b, emissiveIntensity: .4 }),
-  };
-}
-function buildCar(color) {
-  const G = carGeos(), g = new THREE.Group(), pivot = new THREE.Group(), chassis = new THREE.Group();
-  const paint = std(color, { roughness: .26, metalness: .08 });
-  // pivot đưa mũi xe từ +x sang +z (hướng drive() đang dùng) và thu nhỏ cho vừa làn đường
-  pivot.rotation.y = -Math.PI / 2; pivot.scale.setScalar(.7); g.add(pivot); pivot.add(chassis);
-  chassis.add(mesh(G.low, paint), mesh(G.cab, G.cream), mesh(G.wind, G.glass, .135, .345, 0, false), mesh(G.rear, G.glass, -.205, .345, 0, false),
-    mesh(G.side, G.glass, -.04, .345, 0, false), mesh(G.bump, M.white, .395, .095, 0, false), mesh(G.bump, M.white, -.385, .095, 0, false));
-  chassis.children[2].rotation.z = .34; chassis.children[3].rotation.z = -.2;
-  // lưới tản nhiệt mỉm cười
-  const smile = mesh(G.smile, G.glass, .422, .155, 0, false); smile.rotation.set(Math.PI, Math.PI / 2, 0); chassis.add(smile);
-  const stem = mesh(G.stem, M.dark, -.08, .52, 0, false); stem.rotation.z = .22;
-  chassis.add(stem, mesh(G.tip, G.tipMat, -.092, .58, 0, false), mesh(G.mirror, G.cream, .11, .28, .215, false), mesh(G.mirror, G.cream, .11, .28, -.215, false));
-  for (const z of [-.135, .135]) {
-    const beam = new THREE.Mesh(G.beam, beamMat); beam.rotation.z = Math.PI / 2 - .11; beam.position.set(.43, .185, z); glows.push(beam);
-    chassis.add(mesh(G.rim, M.white, .412, .185, z, false), mesh(G.lens, M.head, .426, .185, z, false), mesh(G.tail, M.tail, -.408, .175, z, false), beam);
-  }
-  // bánh nằm ngoài chassis để thân nảy nhún mà bánh vẫn bám mặt đường
-  const wheels = [];
-  for (const [x, z] of [[.22, .215], [.22, -.215], [-.22, .215], [-.22, -.215]]) {
-    const w = new THREE.Group(); w.position.set(x, .095, z); w.add(mesh(G.tire, M.dark), mesh(G.hub, M.white, 0, 0, 0, false), mesh(G.spoke, paint, 0, 0, 0, false));
-    pivot.add(w); wheels.push(w);
-  }
-  g.userData = { paint, chassis, wheels };
-  return g;
-}
-// xe bồn chở bê tông: cùng hệ trục và bánh với xe con, thêm bồn tự quay sau cabin
-function buildTruck() {
-  const G = carGeos(), g = new THREE.Group(), pivot = new THREE.Group(), chassis = new THREE.Group();
-  pivot.rotation.y = -Math.PI / 2; pivot.scale.setScalar(.8); g.add(pivot); pivot.add(chassis);
-  chassis.add(box(1.08, .08, .34, M.slate, -.04, .15, 0), box(.27, .33, .42, M.orange, .38, .355, 0), box(.29, .04, .44, G.cream, .38, .54, 0),
-    box(.02, .14, .34, G.glass, .518, .41, 0, false), box(.16, .12, .43, G.glass, .4, .42, 0, false), mesh(G.bump, M.white, .52, .15, 0, false), mesh(G.bump, M.white, -.57, .15, 0, false));
-  const tilt = new THREE.Group(); tilt.position.set(-.19, .41, 0); tilt.rotation.z = -.2; chassis.add(tilt);
-  const drum = new THREE.Group(); tilt.add(drum);
-  const profile = [[.07, -.33], [.17, -.25], [.23, -.04], [.22, .1], [.13, .26], [0, .28]].map(([x, y]) => new THREE.Vector2(x, y));
-  drum.add(mesh(new THREE.LatheGeometry(profile, 20).rotateZ(-Math.PI / 2), M.white));
-  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2, p = (x, r, k) => [x, Math.cos(a + k) * r, Math.sin(a + k) * r];
-    drum.add(rod(p(-.25, .178, 0), p(-.04, .236, .7), .024, M.orange, false), rod(p(-.04, .236, .7), p(.17, .192, 1.4), .024, M.orange, false)); }
-  chassis.add(rod([-.47, .39, 0], [-.62, .24, 0], .035, M.steel, false));
-  for (const z of [-.14, .14]) {
-    const beam = new THREE.Mesh(G.beam, beamMat); beam.rotation.z = Math.PI / 2 - .11; beam.position.set(.54, .24, z); glows.push(beam);
-    chassis.add(mesh(G.lens, M.head, .525, .24, z, false), mesh(G.tail, M.tail, -.585, .16, z, false), beam);
-  }
-  const wheels = [];
-  for (const x of [.36, -.2, -.43]) for (const z of [.21, -.21]) {
-    const w = new THREE.Group(); w.position.set(x, .095, z); w.add(mesh(G.tire, M.dark), mesh(G.hub, M.white, 0, 0, 0, false), mesh(G.spoke, M.orange, 0, 0, 0, false));
-    pivot.add(w); wheels.push(w);
-  }
-  g.userData = { chassis, wheels, drum, tail: .55 };
-  return g;
-}
-function buildRing(W, D) {
-  const g = new THREE.Group(), m = 1.25, w = W + m * 2, d = D + m * 2, r = 1.4;
-  const band = (ww, dd, rr, thick, mat, y) => { const sh = rrect(ww + ROAD_W, dd + ROAD_W, rr + ROAD_W / 2);
-    sh.holes.push(rrect(ww - ROAD_W, dd - ROAD_W, rr - ROAD_W / 2, new THREE.Path()));
-    const geo = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false, curveSegments: 10 }).rotateX(Math.PI / 2);
-    g.add(mesh(geo, mat, 0, y, 0)); };
-  band(w, d, r, .26, M.earth, ROAD_Y - .06); band(w, d, r, .06, M.asphalt, ROAD_Y);
-  // vạch giữa đường nét đứt, rải theo độ dài thật của vòng
-  const path = rrect(w, d, r), L = path.getLength(), dash = new THREE.BoxGeometry(.05, .015, .26);
-  for (let i = 0, n = Math.floor(L / .62); i < n; i++) {
-    const p = path.getPointAt(i / n), t = path.getTangentAt(i / n), dm = mesh(dash, M.dash, p.x, ROAD_Y + .008, p.y, false);
-    dm.rotation.y = Math.atan2(t.x, t.y); g.add(dm); }
-  // hai làn ngược chiều, xe trong cùng làn cách đều nhau nên không bao giờ đâm nhau
-  // ít xe để mắt còn dành cho công nhân; chiếc đầu tiên là xe bồn
-  const per = Math.max(1, Math.min(2, Math.round(L / 18))), cars = [];
-  for (const [lane, dir, speed] of [[.27, 1, 1.5], [-.27, -1, 1.15]])
-    for (let i = 0; i < per; i++) { const car = cars.length ? buildCar(CAR_COLORS[(cars.length * 3) % CAR_COLORS.length]) : buildTruck();
-      g.add(car); cars.push({ g: car, u: (i + (dir < 0 ? .5 : 0)) / per, lane, dir, speed: speed / L, v: speed, ph: Math.random() * 6, ci: cars.length * 3 % CAR_COLORS.length, puffT: Math.random() }); }
-  g.userData = { path, cars, particles: [] };
-  return g;
-}
-const _t = new THREE.Vector2();
-function drive(ring, dt, t) {
-  const { path, cars } = ring.userData;
-  for (const c of cars) {
-    const prev = c.u, { paint, chassis, wheels, drum, tail = .36 } = c.g.userData;
-    if (drum) drum.rotation.x += 2.6 * dt;
-    c.u = (c.u + c.dir * c.speed * dt + 1) % 1;
-    // qua vạch xuất phát (u nhảy vòng) thì sơn lại màu pastel kế tiếp
-    if (paint && Math.abs(c.u - prev) > .5) { c.ci = (c.ci + 1) % CAR_COLORS.length; paint.color.setHex(CAR_COLORS[c.ci]); }
-    const p = path.getPointAt(c.u), tg = path.getTangentAt(c.u, _t);
-    c.g.position.set(p.x - tg.y * c.lane, ROAD_Y, p.y + tg.x * c.lane);
-    c.g.rotation.y = Math.atan2(tg.x * c.dir, tg.y * c.dir);
-    // thân nảy nhún và lắc nhẹ, bánh quay theo đúng tốc độ thật (bán kính .095 trong hệ xe chưa thu nhỏ)
-    chassis.position.y = Math.abs(Math.sin(t * 17 + c.ph)) * .015;
-    chassis.rotation.set(Math.cos(t * 11 + c.ph) * .015, 0, Math.sin(t * 8.5 + c.ph) * .022);
-    for (const w of wheels) w.rotation.z -= c.v / .7 / .095 * dt;
-    // khói trắng nhỏ sau ống xả; hạn chế tổng số hạt cho nhẹ
-    if ((c.puffT += dt) > .8 && ring.userData.particles.length < 24) {
-      c.puffT = 0; spawn(ring, V(c.g.position.x - tg.x * c.dir * tail, ROAD_Y + .13, c.g.position.z - tg.y * c.dir * tail), 'puff');
-    }
-  }
-  stepParticles(ring, dt);
-}
+// ───────────── phố công trường: định nghĩa ở site-road.js, dùng chung đồ nghề của file này ─────────────
+const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing });
 
 // ───────────── công trường vắng người: dựng khi không có session nào trong 60' ─────────────
-const EMPTY_W = 5.2, EMPTY_D = 4.4 + YARD, LEAN = V(1.16, .58, .1);
-function buildEmptyIsland() {
-  const w = EMPTY_W, d = EMPTY_D, g = buildIsland(w, d), tape = [];
+const EMPTY_W = 5.2, LEAN = V(1.16, .58, .1);
+function buildEmptyLot(slot) {
+  // đạo cụ bày gọn trong khoảng EMPTY_W giữa lô; toạ độ z tính cho lô phía bắc
+  const w = EMPTY_W, d = lotDepth(1), g = buildLot(d, slotDir(slot)), tape = [];
   addYard(g, w, d, 'vắng', 1);
+  g.userData.bar.position.x = -w / 2 + .78;
+  paintName(g, 'tạm nghỉ');
+  g.add(cone(-w / 2 + .62, d / 2 - .88, .2), cone(w / 2 - .55, d / 2 - .98, -.3));
 
   // dây cảnh báo vàng-đen căng giữa hai cọc tiêu, võng xuống ở giữa như dây thật
   const a = V(-w / 2 + .62, .46, d / 2 - .88), b = V(w / 2 - .55, .46, d / 2 - .98), n = 18;
@@ -1013,15 +948,15 @@ function buildEmptyIsland() {
   const flood = floodlight(); flood.position.set(-.45, .1, 1.05); flood.rotation.y = Math.atan2(1, -.6); g.add(flood);
 
   // đèn công trường bỏ quên: ban đêm vẫn soi đống đồ nghề, không thì cảnh tối thui
-  const lamp = new THREE.PointLight(0xffedd5, 0, w * 2.2); lamp.position.set(.3, 2.4 + w * .25, .6);
+  const lamp = new THREE.PointLight(0xffedd5, 0, w * 2.2); lamp.position.set(.3, 2.4 + w * .25, .6);   // build() cộng thêm vị trí lô
   Object.assign(g.userData, { tape, shovel, lamp, flask: V(flask.position.x, .36, flask.position.z), leafT: 0, steamT: 0 });
   return g;
 }
 
-// gió thổi qua: biển báo đung đưa — dùng cho cả đảo có người lẫn công trường vắng
+// gió thổi qua: biển báo đung đưa — dùng cho cả lô có người lẫn công trường vắng
 const swing = (isl, t) => { isl.userData.bar.userData.sign.rotation.x = Math.sin(t * 2.4) * .14 + Math.sin(t * 5.3) * .05; };
 
-// đom đóm lập loè quanh đảo khi bật chế độ đêm; ban ngày vẫn phải bước hạt cho đàn cũ tan hết
+// đom đóm lập loè quanh lô khi bật chế độ đêm; ban ngày vẫn phải bước hạt cho đàn cũ tan hết
 function fireflies(g, dt, w, d) {
   const u = g.userData;
   if (S.night && (u.flyT += dt) > .8) { u.flyT = 0; spawn(g, V(R() * w * .9, .35 + Math.random() * .9, R() * d * .9), 'fly'); }
@@ -1041,9 +976,9 @@ function quiet(g, dt, t) {
     s.m.rotation.set(Math.sin(t * 6.2 - s.u * 8) * .38 * env, s.yaw + Math.cos(w) * .14 * env, 0);
   }
   // lá khô tạt ngang và hơi nóng từ bình giữ nhiệt; đom đóm do fireflies() lo
-  if ((u.leafT += dt) > .85) { u.leafT = 0; spawn(g, V(-EMPTY_W / 2 - .4, .3 + Math.random() * .6, R() * EMPTY_D * .9), 'leaf'); }
+  if ((u.leafT += dt) > .85) { u.leafT = 0; spawn(g, V(-EMPTY_W / 2 - .4, .3 + Math.random() * .6, R() * u.d * .9), 'leaf'); }
   if ((u.steamT += dt) > .55) { u.steamT = 0; spawn(g, u.flask, 'steam'); }
-  fireflies(g, dt, EMPTY_W, EMPTY_D);
+  fireflies(g, dt, EMPTY_W, u.d);
 }
 
 // ───────────── mount / update / unmount: index.html điều khiển vòng đời ─────────────
@@ -1065,7 +1000,7 @@ export function mount(stage, { onOpen } = {}) {
   const fill = new THREE.DirectionalLight(0xbae6fd, .45);
   scene.add(hemi, sun, sun.target, fill);
 
-  S = { stage, renderer, scene, camera, world, hemi, sun, fill, onOpen, islands: [], stations: [], sig: null, quiet: null, raf: 0,
+  S = { stage, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -1075,7 +1010,7 @@ export function mount(stage, { onOpen } = {}) {
   let drag = null, moved = 0, isPan = false;
   const pointers = new Map();
   let pinch = null; // { dist, mid } khi kẹp 2 ngón tay
-  const minPan = new THREE.Vector3(-2.2, -0.1, -2.2), maxPan = new THREE.Vector3(2.2, 2.0, 2.2);
+  const { minPan, maxPan } = S.pan = { minPan: new THREE.Vector3(-2.2, -0.1, -2.2), maxPan: new THREE.Vector3(2.2, 2.0, 2.2) };   // frame() nới theo cỡ phố
 
   // kéo trượt target dọc mặt đường (XZ, không đổi độ cao): right & forward tính từ yaw
   function panCamera(dx, dy) {
@@ -1153,7 +1088,7 @@ export function mount(stage, { onOpen } = {}) {
 
 export function unmount() {
   if (!S) return;
-  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort();
+  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort(); S.road?.dispose();
   S.renderer.dispose(); S.renderer.domElement.remove();
   S.labels.replaceChildren(); S.tip.hidden = true;
   S = null;
@@ -1174,7 +1109,7 @@ export function update(sessions) {
   const by = new Map();
   for (const s of list) { const k = s.project || s.cwd || s.name; if (!by.has(k)) by.set(k, { key: k, name: s.name, items: [] }); by.get(k).items.push(s); }
   const groups = [...by.values()];
-  const sig = groups.map(g => g.key + ':' + g.items.map(s => s.id).join(',')).join('|');
+  const sig = groups.map(g => g.key + ':' + g.items.map(s => s.id).sort().join(',')).sort().join('|');
   if (sig !== S.sig) { S.sig = sig; build(groups); }
   else for (const st of S.stations) st.userData.s = list.find(s => s.id === st.userData.s.id) || st.userData.s;
   for (const st of S.stations) { const u = st.userData, txt = u.s.title || 'Session'; setMode(st, modeOf(u.s)); if (u.tag.textContent !== txt) u.tag.textContent = txt;
@@ -1186,7 +1121,27 @@ export function update(sessions) {
     isl.label.innerHTML = n || w ? `<i class="${n ? 'live' : ''}">${[n && `● ${n} đang chạy`, w && `${w} cần duyệt`].filter(Boolean).join(' · ')}</i>` : '';
     isl.empty = !(n || w);
   }
+  // xe bồn chỉ ghé những lô đang có session chạy
+  S.road.traffic.setBusy(S.islands.filter(isl => isl.items.some(s => s.running)).map(isl => isl.slot));
   S.empty = !list.length; S.seen = true;
+}
+
+// project nào ở lô nào, session nào ở ô nào: nhớ trong trình duyệt để tải lại trang vẫn y chỗ cũ
+let plan = null; const here = new Set();
+function planFor(groups) {
+  if (!plan) { try { plan = JSON.parse(localStorage.getItem('siteLots')); } catch {} plan = { slots: {}, cells: {}, ...plan }; }
+  const slots = assignSlots(groups.map(g => g.key), plan.slots, here);
+  here.clear();
+  for (const g of groups) { here.add(g.key); plan.slots[g.key] = slots.get(g.key); plan.cells[g.key] = assignCells(g.items.map(s => s.id), plan.cells[g.key]); }
+  try { localStorage.setItem('siteLots', JSON.stringify(plan)); } catch {}
+  return slots;
+}
+
+// đặt lô vào đúng slot: mép trước cố định cạnh đường, lô sâu thêm thì chỉ lùi ra sau
+function placeLot(g, slot) {
+  const { d, dir, shadow } = g.userData;
+  g.position.set(colX(slotCol(slot)), 0, dir * (LOT_FRONT + d / 2)); S.world.add(g); S.lots.push(g);
+  shadow.position.x = g.position.x; shadow.position.z = g.position.z; S.scene.add(shadow);
 }
 
 function build(groups) {
@@ -1194,40 +1149,36 @@ function build(groups) {
   const before = new Map(S.stations.map(st => [st.userData.s.id, st.userData]));
   // trả bộ nhớ GPU của cảnh cũ; geometry dùng chung sẽ tự nạp lại ở lần vẽ sau
   S.world.traverse(o => { o.geometry?.dispose(); if (o.userData.gname) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
-  for (const isl of S.islands) { S.world.remove(isl.g); S.scene.remove(isl.g.userData.shadow); if (isl.lamp) S.scene.remove(isl.lamp); }
-  if (S.ring) { S.world.remove(S.ring); S.ring = null; }
-  if (S.quiet) { S.world.remove(S.quiet); S.scene.remove(S.quiet.userData.shadow, S.quiet.userData.lamp); S.quiet = null; }
-  S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null; glows.length = 0;
-  // không ai làm việc: một đảo duy nhất với đạo cụ bỏ lại, thay cho màn hình trống
-  if (!groups.length) { S.quiet = buildEmptyIsland(); S.world.add(S.quiet); S.scene.add(S.quiet.userData.shadow, S.quiet.userData.lamp);
-    S.ring = buildRing(EMPTY_W, EMPTY_D); S.world.add(S.ring); theme(); frame(); return; }
+  for (const g of S.lots) { S.world.remove(g); S.scene.remove(g.userData.shadow); }
+  for (const isl of S.islands) if (isl.lamp) S.scene.remove(isl.lamp);
+  if (S.quiet) S.scene.remove(S.quiet.userData.lamp);
+  S.quiet = null; S.lots = []; S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
 
-  // mỗi project một đảo, đảo to ra theo số công nhân; xếp các đảo theo hàng kiểu shelf
-  const sized = groups.map(g => { const cols = Math.ceil(Math.sqrt(g.items.length * 1.3)), rows = Math.ceil(g.items.length / cols);
-    return { ...g, cols, rows, w: Math.max(3.2, cols * CELL_X + .9), d: Math.max(3.2, rows * CELL_Z + 1.7) + YARD }; });
-  const gap = 1.6, maxW = Math.max(7, Math.sqrt(sized.reduce((a, t) => a + (t.w + gap) * (t.d + gap), 0)) * 1.15);
-  let x = 0, z = 0, rowD = 0;
-  for (const t of sized) {
-    if (x > 0 && x + t.w > maxW) { z += rowD + gap; x = 0; rowD = 0; }
-    t.row = z; t.x = x + t.w / 2; t.z = z + t.d / 2; x += t.w + gap; rowD = Math.max(rowD, t.d);
+  const slots = planFor(groups), taken = new Set(slots.values()), cols = columnsFor(taken);
+  // con phố đứng ngoài S.world: session ra vào không làm đường dựng lại, xe vẫn chạy tiếp
+  if (S.road?.cols !== cols) {
+    if (S.road) { S.scene.remove(S.road.g); S.road.dispose(); }
+    S.road = ROADS.build(cols); S.scene.add(S.road.g);
   }
-  const W = Math.max(...sized.map(t => t.x + t.w / 2)), D = z + rowD;
-  // hàng ngắn hơn thì dồn vào giữa, khỏi để một góc trống hoác trong vòng đường
-  const ends = new Map();
-  for (const t of sized) ends.set(t.row, t.x + t.w / 2);
-  for (const t of sized) t.x += (W - ends.get(t.row)) / 2;
-  S.ring = buildRing(W, D); S.world.add(S.ring);
+  // không ai làm việc: một lô với đạo cụ bỏ lại, các lô khác để trống
+  if (!groups.length) {
+    const slot = slotAt(0); taken.add(slot);
+    S.quiet = buildEmptyLot(slot); placeLot(S.quiet, slot);
+    S.quiet.userData.lamp.position.add(S.quiet.position); S.scene.add(S.quiet.userData.lamp);
+  }
+  for (let slot = 0; slot < cols * 2; slot++) if (!taken.has(slot)) placeLot(buildVacant(slot), slot);
 
-  sized.forEach((t, i) => {
-    const g = buildIsland(t.w, t.d);
-    addYard(g, t.w, t.d, t.key);
-    { const gn = groundName(t.name, t.w); gn.position.set(0, .125, t.d / 2 - .26); g.add(gn); }
-    g.position.set(t.x - W / 2, 0, t.z - D / 2); S.world.add(g);
-    const sh = g.userData.shadow; sh.position.x = g.position.x; sh.position.z = g.position.z; S.scene.add(sh);
-    t.items.forEach((s, j) => {
-      const st = buildStation(s), cx = j % t.cols, cz = (j / t.cols) | 0;
-      // ô lùi về sau một chút để chừa chỗ cho vạch kẻ và cọc tiêu ở mép trước
-      st.position.set((cx - (t.cols - 1) / 2) * CELL_X - .3, 0, (cz - (t.rows - 1) / 2) * CELL_Z - .05 + YARD / 2);
+  groups.forEach((group, i) => {
+    const slot = slots.get(group.key), cells = plan.cells[group.key], dir = slotDir(slot);
+    const rows = Math.floor(Math.max(...group.items.map(s => cells[s.id])) / COLS) + 1, d = lotDepth(rows);
+    const t = { ...group, slot, w: LOT_W, d }, g = buildLot(d, dir);
+    addYard(g, LOT_W, d, t.key);
+    paintName(g, t.name);
+    placeLot(g, slot);
+    t.items.forEach(s => {
+      const st = buildStation(s), cell = cells[s.id], cx = cell % COLS, row = (cell / COLS) | 0;
+      // hàng 0 sát mặt đường, hàng sau nối dần ra phía sau; chừa dải bên cổng cho xe
+      st.position.set((cx - (COLS - 1) / 2) * CELL_X - dir * (DRIVE_W - .2) / 2 - ZONE_X, 0, g.userData.front + dir * (APRON + CELL_Z * (row + .5)) - ZONE_Z);
       const u = st.userData, old = before.get(s.id);
       if (old) { u.t = old.t; u.go = old.go; u.from = { stance: old.stance, pos: old.c.root.position.clone(), yaw: old.c.root.rotation.y }; }
       else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };   // session mới: đi vào ô
@@ -1236,10 +1187,10 @@ function build(groups) {
       const tag = st.userData.tag = Object.assign(document.createElement('div'), { className: 'site-name', textContent: s.title || 'Session' });
       tag.style.setProperty('--c', `hsl(${hue(s.id || s.title)} 72% 58%)`); S.labels.append(tag);
     });
-    // đèn công trường về đêm: một đèn mỗi đảo, có trần để shader không quá nặng
-    if (i < MAX_LAMPS) { t.lamp = new THREE.PointLight(0xffedd5, 0, Math.max(t.w, t.d) * 2.2);
-      t.lamp.position.set(g.position.x + .3, 2.4 + Math.max(t.w, t.d) * .25, g.position.z + .6); S.scene.add(t.lamp); }
-    t.g = g; t.phase = i * 1.3;
+    // đèn công trường về đêm: một đèn mỗi lô, có trần để shader không quá nặng
+    if (i < MAX_LAMPS) { t.lamp = new THREE.PointLight(0xffedd5, 0, Math.max(t.w, t.d) * 1.6);
+      t.lamp.position.set(g.position.x + .3, 3.8, g.position.z + .6); S.scene.add(t.lamp); }
+    t.g = g;
     t.label = Object.assign(document.createElement('div'), { className: 'site-lab' }); S.labels.append(t.label);
     S.islands.push(t);
   });
@@ -1257,34 +1208,39 @@ function theme() {
   // bóng đèn, đèn pha xe, chóp cọc tiêu sáng lên và các luồng sáng nón hiện ra khi trời tối
   M.bulb.emissiveIntensity = n ? 1.6 : .08; M.head.emissiveIntensity = n ? 1.9 : .15;
   M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15; M.win.emissiveIntensity = n ? .95 : 0;
-  for (const c of glows) c.visible = n;
-  const dim = sh => { sh.material.color.setHex(n ? 0x020617 : 0x7dd3fc); sh.material.opacity = n ? .45 : .28; };
-  for (const isl of S.islands) { if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0; dim(isl.g.userData.shadow); }
-  if (S.quiet) { dim(S.quiet.userData.shadow); S.quiet.userData.lamp.intensity = n ? 1.05 : 0; }
+  S.scene.traverse(o => { if (o.userData.glow) o.visible = n; });
+  for (const { userData: { shadow } } of S.lots) { shadow.material.color.setHex(n ? 0x020617 : 0x7dd3fc); shadow.material.opacity = n ? .45 : .28; }
+  for (const isl of S.islands) if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0;
+  if (S.quiet) S.quiet.userData.lamp.intensity = n ? 1.05 : 0;
 }
 
 // ───────────── camera: orbit tự viết, khỏi vendor thêm OrbitControls ─────────────
-function frame() {
-  const b = new THREE.Box3().setFromObject(S.world), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
-  const yaw = .78, pitch = .62, target = V(c.x, .45, c.z), { dist } = fitView(yaw, pitch, target);
+function frame(force) {
+  // góc nhìn mặc định chỉ đặt lại khi cỡ phố đổi (thêm cột, lô sâu thêm), không giật theo từng session
+  const depth = dir => Math.max(lotDepth(1), ...S.lots.filter(g => g.userData.dir === dir).map(g => g.userData.d));
+  const north = depth(-1), south = depth(1), key = `${S.road.cols}|${north}|${south}`;
+  if (!force && key === S.view) return place();
+  S.view = key;
+  const left = colX(0) - LOT_W / 2, right = colX(S.road.cols - 1) + LOT_W / 2, { x0, x1 } = roadSpan(S.road.cols);
+  // khung hình lấy cả một khúc đường tan dần ở hai đầu trục chính, để thấy xe chui ra từ hư không
+  const ends = [x0 - FADE * .55, x1 + FADE * .55].map(x => V(x, 0, 0));
+  const yaw = .5, pitch = .74, target = V((left + right) / 2, .45, (south - north) / 2), { dist } = fitView(yaw, pitch, target, left, right, north, south, ends);
   Object.assign(S.cam, { yaw, pitch, dist: Math.max(5.5, dist), target });
   S.home = { ...S.cam, target: S.cam.target.clone() };
-  const d = Math.max(sz.x, sz.z) * .75 + 2, sc = S.sun.shadow.camera;
+  S.pan.minPan.set(x0 - FADE / 2, -.1, -Math.max(north + LOT_FRONT, ARM_SOLID)); S.pan.maxPan.set(x1 + FADE / 2, 2, Math.max(south + LOT_FRONT, ARM_SOLID));
+  const d = Math.max(x1 - x0, north + south) * .6 + 3, sc = S.sun.shadow.camera;
   sc.left = sc.bottom = -d; sc.right = sc.top = d; sc.near = 1; sc.far = d * 6; sc.updateProjectionMatrix();
   place();
 }
 
-// khoảng cách nhỏ nhất để mọi điểm mốc (mép đường, góc đảo, đầu công nhân) nằm trong khung,
+// khoảng cách nhỏ nhất để mọi điểm mốc (góc lô, đầu công nhân) nằm trong khung,
 // đồng thời dịch target cho hình nằm giữa. Chỉnh target tại chỗ.
-function fitView(yaw, pitch, target) {
+function fitView(yaw, pitch, target, xMin, xMax, north, south, extra) {
   const fwd = V(-Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch), -Math.cos(pitch) * Math.cos(yaw));
   const right = new THREE.Vector3().crossVectors(fwd, UP).normalize(), up = new THREE.Vector3().crossVectors(right, fwd);
-  const tv = Math.tan(S.camera.fov * Math.PI / 360) * .93, th = tv * S.camera.aspect;
-  const pts = S.ring.userData.path.getSpacedPoints(48).map(p => V(p.x, ROAD_Y, p.y));
-  for (const g of S.quiet ? [S.quiet] : S.islands.map(i => i.g)) {
-    const { w, d } = g.userData;
-    for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) for (const y of [-.9, 2.1]) pts.push(V(g.position.x + x, y, g.position.z + z));
-  }
+  const tv = Math.tan(S.camera.fov * Math.PI / 360) * .97, th = tv * S.camera.aspect;
+  const pts = [...extra];
+  for (const x of [xMin, xMax]) for (const z of [-north - LOT_FRONT, south + LOT_FRONT]) for (const y of [-.6, 1.4]) pts.push(V(x, y, z));
   const q = new THREE.Vector3();
   const rel = () => pts.map(p => { q.subVectors(p, target); return [q.dot(right), q.dot(up), q.dot(fwd)]; });
   const need = list => Math.max(...list.map(([a, b, c]) => Math.max(Math.abs(a) / th, Math.abs(b) / tv) - c));
@@ -1311,7 +1267,7 @@ function resize() {
   if (!S) return;
   const w = S.stage.clientWidth, h = S.stage.clientHeight; if (!w || !h) return;
   S.camera.aspect = w / h; S.camera.updateProjectionMatrix(); S.renderer.setSize(w, h);
-  if (S.ring) frame();
+  if (S.road) frame(true);
 }
 
 // ───────────── hover → tooltip, click → mở session ─────────────
@@ -1345,17 +1301,16 @@ function loop(now) {
   const glow = .5 + .5 * Math.sin(t * 6);
   M.beacon.emissiveIntensity = (S.night ? .8 : .35) + glow * 1.5;
   const W = S.stage.clientWidth, H = S.stage.clientHeight;
-  if (S.quiet) { S.quiet.position.y = Math.sin(t * 1.6) * .04; quiet(S.quiet, dt, t); }
+  if (S.quiet) quiet(S.quiet, dt, t);
   for (const isl of S.islands) {
-    isl.g.position.y = Math.sin(t * 1.6 + isl.phase) * .04;   // đảo nổi bập bềnh như bản gốc
     swing(isl.g, t); fireflies(isl.g, dt, isl.w, isl.d);
     work(isl.g, dt, isl.items.some(s => s.running));
-    // biển tên treo dưới mép trước của đảo — không đè lên đầu công nhân hàng sau
+    // biển trạng thái treo dưới mép lô phía camera — không đè lên đầu công nhân
     _p.set(isl.g.position.x, -.3, isl.g.position.z + isl.d / 2).project(S.camera);
     isl.label.style.display = _p.z < 1 && !isl.empty ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
   }
-  if (S.ring) drive(S.ring, dt, t);
+  S.road?.update(dt, t, S.night);
   for (const st of S.stations) {
     animate(st, dt);
     // tên bám theo đầu (kể cả khi ngồi / gục ngủ); gần camera hơn thì nằm trên

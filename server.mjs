@@ -314,6 +314,7 @@ const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 
 
 // allowlist file tĩnh — không ghép path từ URL nên không có traversal
 const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
+  '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
 
 const handle = async (req, res) => {
