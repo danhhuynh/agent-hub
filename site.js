@@ -20,7 +20,9 @@ const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 const CELL_X = 2.7, CELL_Z = 2.4, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
   SEAT_X = -.4, SEAT_Z = .5,
   // xúc đất: đứng giữa hố (.38, .14) và đống đất (.82, -.52)
-  SHOVEL_AT = { x: .02, z: -.12 }, YAW_PIT = Math.atan2(.36, .26), YAW_PILE = Math.atan2(.8, -.4), MAX_WORKERS = 40, MAX_LAMPS = 8;
+  SHOVEL_AT = { x: .02, z: -.12 },
+  // máy khoan đứng trong tầm với của công nhân đứng ở (-.18, .14), vẫn nằm trong lòng hố
+  JACK_AT = { x: .16, z: .14 }, YAW_PIT = Math.atan2(.36, .26), YAW_PILE = Math.atan2(.8, -.4), MAX_WORKERS = 40, MAX_LAMPS = 8;
 // running → khoan · chờ duyệt → vẫy tay gọi · vừa xong (<15') → xúc đất · còn lại → nghỉ
 const modeOf = s => s.running ? 'drill' : s.waiting ? 'rest' : Date.now() - s.updated < 15 * 60e3 ? 'shovel' : 'rest';
 
@@ -57,6 +59,32 @@ const mesh = (geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
   if (shadow) m.castShadow = m.receiveShadow = true; return m;
 };
+
+// tay 2 khớp: vai → bắp tay → khuỷu → cẳng tay → găng. Chiều dài cố định nên khi
+// với tới đạo cụ tay chỉ gập khuỷu chứ không co ngắn lại ("cụt tay")
+const ARM_UP = .14, ARM_FORE = .14, ARM_REACH = ARM_UP + ARM_FORE - .004;
+const _ikD = new THREE.Vector3(), _ikU = new THREE.Vector3(), _ikV = new THREE.Vector3(),
+  _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikT = new THREE.Vector3(),
+  _DOWN = new THREE.Vector3(0, -1, 0), _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qI = new THREE.Quaternion();
+// pole vector: hướng khuỷu tay chếch ra ngoài và ra sau, không cho khuỷu đâm vào sườn
+const POLE_L = new THREE.Vector3(.95, -.3, -.25), POLE_R = new THREE.Vector3(-.95, -.3, -.25);
+// định lý cosin: góc vai + góc khuỷu để găng tay chạm đúng target (toạ độ trong hệ c.body)
+function reach(c, left, target) {
+  const a = left ? c.armL : c.armR, el = left ? c.elbowL : c.elbowR, pole = left ? POLE_L : POLE_R;
+  _ikD.subVectors(target, a.position);
+  const raw = _ikD.length(), d = Math.min(Math.max(raw, .06), ARM_REACH);
+  _ikU.copy(raw < 1e-4 ? _DOWN : _ikD).normalize();
+  const cos = Math.min(Math.max((ARM_UP * ARM_UP + d * d - ARM_FORE * ARM_FORE) / (2 * ARM_UP * d), -1), 1);
+  _ikV.copy(pole).addScaledVector(_ikU, -pole.dot(_ikU));
+  if (_ikV.lengthSq() < 1e-5) { _ikV.set(left ? 1 : -1, 0, -.5); _ikV.addScaledVector(_ikU, -_ikV.dot(_ikU)); }
+  _ikV.normalize();
+  _ikA.copy(_ikU).multiplyScalar(cos).addScaledVector(_ikV, Math.sqrt(Math.max(0, 1 - cos * cos))).normalize();
+  _ikB.copy(_ikU).multiplyScalar(d).addScaledVector(_ikA, -ARM_UP).normalize();
+  _qA.setFromUnitVectors(_DOWN, _ikA); a.quaternion.copy(_qA);
+  el.quaternion.copy(_qB.setFromUnitVectors(_DOWN, _ikB).premultiply(_qI.copy(_qA).invert()));
+}
+// điểm nắm trên đạo cụ (con của st) → toạ độ trong hệ c.body để đưa vào reach()
+const gripIn = (c, obj) => c.body.worldToLocal(obj.getWorldPosition(_ikT));
 
 // tile bo góc của Gemini: extrude rồi lật xuống, mặt trên nằm ở y = 0
 const rrect = (w, d, r, s = new THREE.Shape()) => { const hw = w / 2, hd = d / 2;
@@ -99,7 +127,7 @@ function buildIsland(w, d) {
   // đĩa bóng mờ dưới đảo — đảo nổi lơ lửng như bản Gemini
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: .28 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.88; shadow.scale.set(w * .62, d * .62, 1);
-  g.userData = { shadow };
+  g.userData = { shadow, bar };
   return g;
 }
 
@@ -121,7 +149,39 @@ function barricade() {
   for (let i = 0; i < 5; i++) b.add(mesh(new THREE.BoxGeometry(.18, .2, .075), i % 2 ? M.white : M.orange, -.36 + i * .18, .4, 0));
   b.add(mesh(new THREE.CylinderGeometry(.06, .07, .045, 12), M.dark, .34, .52, 0, false));
   b.add(mesh(new THREE.SphereGeometry(.062, 14, 12), M.beacon, .34, .58, 0, false));
+  // biển chấm than móc dưới thanh rào, treo lủng lẳng nên đung đưa được theo gió
+  const sign = new THREE.Group(); sign.position.set(-.06, .3, .05);
+  for (const hx of [-.07, .07]) sign.add(mesh(new THREE.CylinderGeometry(.008, .008, .05, 8), M.slate, hx, -.02, 0, false));
+  sign.add(mesh(new THREE.BoxGeometry(.22, .15, .02), M.yellow, 0, -.1, 0),
+    mesh(new THREE.BoxGeometry(.026, .062, .026), M.dark, 0, -.082, .012, false),
+    mesh(new THREE.BoxGeometry(.026, .024, .026), M.dark, 0, -.138, .012, false));
+  b.add(sign); b.userData.sign = sign;
   return b;
+}
+
+// đạo cụ dựng riêng: công nhân cầm, mà công trường vắng người cũng bày ra được
+function buildJack() {
+  const g = new THREE.Group();
+  // ghi-đông nằm ngang trước mặt công nhân (trục z) để hai tay nắm hai đầu, không bắt chéo
+  const handle = mesh(new THREE.CylinderGeometry(.028, .028, .42, 12), M.slate, 0, .55, 0); handle.rotation.x = Math.PI / 2; g.add(handle);
+  g.add(mesh(new THREE.CylinderGeometry(.115, .1, .28, 16), M.yellow, 0, .39, 0));
+  g.add(mesh(new THREE.CylinderGeometry(.068, .048, .15, 14), M.slate, 0, .2, 0));
+  const bit = mesh(new THREE.ConeGeometry(.04, .2, 12), M.steel, 0, .08, 0); bit.rotation.x = Math.PI; g.add(bit);
+  // công nhân xoay yaw π/2 nên tay trái nằm phía -z của máy khoan
+  const gripL = new THREE.Object3D(), gripR = new THREE.Object3D();
+  gripL.position.set(0, .55, -.19); gripR.position.set(0, .55, .19); g.add(gripL, gripR);
+  g.userData = { bit, gripL, gripR };
+  return g;
+}
+
+function buildShovel() {
+  const g = new THREE.Group();
+  const shaft = mesh(new THREE.CylinderGeometry(.024, .024, .64, 12), M.wood); shaft.rotation.x = Math.PI / 2; g.add(shaft);
+  const dh = mesh(new THREE.TorusGeometry(.055, .018, 8, 14), M.slate, 0, 0, -.34, false); dh.rotation.x = Math.PI / 2; g.add(dh);
+  const scoop = mesh(new THREE.SphereGeometry(.14, 14, 12), M.steel, 0, -.02, .38); scoop.scale.set(1, .25, 1.25); g.add(scoop);
+  const dirt = mesh(new THREE.BoxGeometry(.16, .12, .16), M.soil, 0, .045, .38); dirt.rotation.y = .4; dirt.visible = false; g.add(dirt);
+  g.userData = { dirt };
+  return g;
 }
 
 // ───────────── chỗ làm của một công nhân: rig + dụng cụ + hố + đống đất ─────────────
@@ -176,13 +236,20 @@ function buildStation(s) {
   for (const sx of [-.09, .09]) c.body.add(mesh(new THREE.BoxGeometry(.042, .28, .43), M.stripe, sx, .18, 0, false));
   c.body.add(mesh(new THREE.BoxGeometry(.075, .29, .05), shirt, 0, .17, .198, false));
 
+  // vai đặt ngoài mép áo phản quang để bắp tay không bị thân áo nuốt khi xoay
   const arm = side => { const p = new THREE.Group(); p.position.set(side * .23, .29, 0);
     p.add(mesh(new THREE.SphereGeometry(.078, 12, 12), shirt, 0, 0, 0, false));
-    p.add(mesh(new THREE.CylinderGeometry(.068, .06, .2, 12), M.skin, 0, -.11, 0));
-    p.userData.glove = mesh(new THREE.SphereGeometry(.078, 14, 12), M.glove, 0, -.22, 0); p.add(p.userData.glove);
-    c.body.add(p); return p; };
-  c.armL = arm(1); c.armR = arm(-1); c.gloveL = c.armL.userData.glove; c.gloveR = c.armR.userData.glove;
-  c.mug = mug; c.cup = mug.clone(); c.cup.position.set(0, -.28, .05); c.cup.scale.setScalar(1.5); c.cup.visible = false; c.armR.add(c.cup);
+    p.add(mesh(new THREE.CylinderGeometry(.068, .062, ARM_UP, 12), M.skin, 0, -ARM_UP / 2, 0));
+    const el = new THREE.Group(); el.position.set(0, -ARM_UP, 0); p.add(el);
+    el.add(mesh(new THREE.SphereGeometry(.058, 12, 10), M.skin, 0, 0, 0, false));
+    el.add(mesh(new THREE.CylinderGeometry(.062, .056, ARM_FORE, 12), M.skin, 0, -ARM_FORE / 2, 0));
+    el.userData.glove = mesh(new THREE.SphereGeometry(.078, 14, 12), M.glove, 0, -ARM_FORE - .02, 0); el.add(el.userData.glove);
+    p.userData.elbow = el; c.body.add(p); return p; };
+  c.armL = arm(1); c.armR = arm(-1);
+  c.elbowL = c.armL.userData.elbow; c.elbowR = c.armR.userData.elbow;
+  c.gloveL = c.elbowL.userData.glove; c.gloveR = c.elbowR.userData.glove;
+  // cốc treo dưới cẳng tay phải nên nó theo cả khuỷu tay chứ không chỉ theo vai
+  c.mug = mug; c.cup = mug.clone(); c.cup.position.set(0, -.2, .05); c.cup.scale.setScalar(1.5); c.cup.visible = false; c.elbowR.add(c.cup);
 
   c.head = new THREE.Group(); c.head.position.set(0, .36, 0); c.body.add(c.head);
   const skull = mesh(new THREE.SphereGeometry(.35, 28, 24), M.skin, 0, .28, 0); skull.scale.set(1.05, .96, 1); c.head.add(skull);
@@ -210,21 +277,10 @@ function buildStation(s) {
   c.head.add(hat);
   st.add(c.root);
 
-  // máy khoan mini
-  c.jack = new THREE.Group();
-  const handle = mesh(new THREE.CylinderGeometry(.028, .028, .42, 12), M.slate, 0, .55, 0); handle.rotation.z = Math.PI / 2; c.jack.add(handle);
-  c.jack.add(mesh(new THREE.CylinderGeometry(.115, .1, .28, 16), M.yellow, 0, .39, 0));
-  c.jack.add(mesh(new THREE.CylinderGeometry(.068, .048, .15, 14), M.slate, 0, .2, 0));
-  c.bit = mesh(new THREE.ConeGeometry(.04, .2, 12), M.steel, 0, .08, 0); c.bit.rotation.x = Math.PI; c.jack.add(c.bit);
-  c.jack.position.set(.3, .1, .14); st.add(c.jack);
-
-  // xẻng
-  c.shovel = new THREE.Group();
-  const shaft = mesh(new THREE.CylinderGeometry(.024, .024, .64, 12), M.wood); shaft.rotation.x = Math.PI / 2; c.shovel.add(shaft);
-  const dh = mesh(new THREE.TorusGeometry(.055, .018, 8, 14), M.slate, 0, 0, -.34, false); dh.rotation.x = Math.PI / 2; c.shovel.add(dh);
-  const scoop = mesh(new THREE.SphereGeometry(.14, 14, 12), M.steel, 0, -.02, .38); scoop.scale.set(1, .25, 1.25); c.shovel.add(scoop);
-  c.dirt = mesh(new THREE.BoxGeometry(.16, .12, .16), M.soil, 0, .045, .38); c.dirt.rotation.y = .4; c.dirt.visible = false; c.shovel.add(c.dirt);
-  st.add(c.shovel);
+  c.jack = buildJack(); c.bit = c.jack.userData.bit;
+  c.jackGripL = c.jack.userData.gripL; c.jackGripR = c.jack.userData.gripR;
+  c.jack.position.set(JACK_AT.x, .1, JACK_AT.z); st.add(c.jack);
+  c.shovel = buildShovel(); c.dirt = c.shovel.userData.dirt; st.add(c.shovel);
 
   const hit = new THREE.Mesh(new THREE.BoxGeometry(ZONE_W, 1.4, ZONE_D), M.hit); hit.position.set(ZONE_X, .7, ZONE_Z); st.add(hit);
   hit.userData.station = st;
@@ -240,8 +296,8 @@ function setMode(st, mode) {
   c.jack.visible = mode === 'drill'; c.shovel.visible = mode === 'shovel';
   c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
   c.root.scale.set(1, 1, 1); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
-  for (const p of [c.armL, c.armR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
-  if (mode === 'drill') { c.root.position.set(-.18, .1, .14); c.root.rotation.y = Math.PI / 2; c.mouth.scale.set(.85, .7, 1); }
+  for (const p of [c.armL, c.armR, c.elbowL, c.elbowR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
+  if (mode === 'drill') { c.root.position.set(-.1, .1, .14); c.root.rotation.y = Math.PI / 2; c.mouth.scale.set(.85, .7, 1); }
   else if (mode === 'shovel') { c.root.position.set(SHOVEL_AT.x, .1, SHOVEL_AT.z); c.root.rotation.y = YAW_PIT; c.mouth.scale.set(.95, .9, 1); }
   else { c.root.position.set(-.18, .1, .2); c.root.rotation.y = .42; c.mouth.scale.set(1.25, 1.25, 1); }
 }
@@ -250,6 +306,8 @@ function setMode(st, mode) {
 const puffGeo = new THREE.SphereGeometry(.072, 10, 10), cubeGeo = new THREE.BoxGeometry(.068, .068, .068);
 const sparkGeo = new THREE.OctahedronGeometry(.042, 0), sweatGeo = new THREE.SphereGeometry(.026, 8, 8);
 const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a }), sweatDropMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+// lá khô bay ngang công trường vắng: vật liệu dùng chung nên đừng dispose khi hạt chết
+const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b), std(0xef4444), std(0x84cc16)];
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
 let zMat = null; // chữ Z vẽ bằng canvas, tạo lần đầu cần tới
 const zSprite = () => {
@@ -265,6 +323,10 @@ function spawn(st, pos, kind) {
   if (kind === 'steam') return add(new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .6, depthWrite: false })),
     V(R() * .08, .3 + Math.random() * .1, R() * .08), 0, 'steam', 1.4);
   if (kind === 'zzz') return add(zSprite(), V(.12, .28, R() * .05), 0, 'zzz', 2.2);
+  if (kind === 'leaf') { const m = mesh(leafGeo, leafMats[Math.random() * 3 | 0], 0, 0, 0, false); m.scale.set(1, .35, .75);
+    return add(m, V(1.35 + Math.random() * .5, -.05, R() * .3), 0, 'leaf', 4); }
+  if (kind === 'fly') { const m = new THREE.Mesh(sweatGeo, new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, depthWrite: false }));
+    m.scale.setScalar(1.8); return add(m, V(R() * .26, R() * .16, R() * .26), 0, 'fly', 2.6); }
   if (kind === 'sweat') {
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(sweatGeo, sweatDropMat); m.scale.set(.8, 1.3, .8);
       add(m, V(R() * 1.1 - .3, 1.2 + Math.random() * .5, R() * 1.1), -5.5, 'solid', .5); }
@@ -282,11 +344,14 @@ function stepParticles(st, dt) {
   const list = st.userData.particles;
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i];
-    if ((p.age += dt) >= p.maxLife) { st.remove(p.m); if (p.type !== 'solid') p.m.material.dispose(); list.splice(i, 1); continue; }
+    if ((p.age += dt) >= p.maxLife) { st.remove(p.m); if (p.type !== 'solid' && p.type !== 'leaf') p.m.material.dispose(); list.splice(i, 1); continue; }
     p.vel.y += p.gravity * dt; p.m.position.addScaledVector(p.vel, dt);
     if (p.type === 'solid' && p.m.position.y < .13) { p.m.position.y = .13; p.vel.y *= -.35; }
     if (p.type === 'dust') { const k = p.age / p.maxLife, s = .65 + k * 1.45; p.m.scale.set(s, s, s); p.m.material.opacity = .85 * (1 - k); }
     else if (p.type === 'steam') { const k = p.age / p.maxLife, s = .35 + k * .9; p.m.scale.set(s, s, s); p.m.material.opacity = .6 * (1 - k); p.m.position.x += Math.sin(p.age * 6) * .002; }
+    else if (p.type === 'leaf') { p.m.rotation.x += 3.2 * dt; p.m.rotation.y += 4.4 * dt; p.m.position.y += Math.sin(p.age * 5) * .005; }
+    else if (p.type === 'fly') { const k = p.age / p.maxLife;
+      p.m.material.opacity = Math.sin(k * Math.PI) * (.5 + .5 * Math.sin(p.age * 9)); p.m.position.y += Math.sin(p.age * 3) * .004; }
     else if (p.type === 'zzz') { const k = p.age / p.maxLife, s = .12 + k * .16; p.m.scale.set(s, s, s); p.m.material.opacity = 1 - k * k; p.m.position.x += Math.sin(p.age * 4) * .003; }
     else { p.m.rotation.x += 7 * dt; p.m.rotation.z += 7 * dt; }
   }
@@ -316,33 +381,38 @@ function animate(st, dt) {
     c.body.rotation.x = .18 + vib * .04;
     c.head.rotation.x = -.06 - vib * .07; c.head.rotation.z = Math.sin(t * 6) * .05;
     c.legL.rotation.x = -.18 + bounce * .1; c.legR.rotation.x = .14 - bounce * .1;
-    c.armL.rotation.set(-1.15 + vib * .08, -.25, .15); c.armR.rotation.set(-1.15 + vib * .08, .25, -.15);
-    c.jack.position.set(.3, .1 + bounce * .055, .14); c.jack.rotation.z = -.08 + vib * .03;
+    c.jack.position.set(JACK_AT.x, .1 + bounce * .055, JACK_AT.z); c.jack.rotation.z = -.08 + vib * .03;
     c.bit.position.y = .08 - bounce * .035;
+    // găng tay bám đúng hai đầu ghi-đông đang rung, khuỷu tay tự gập theo
+    c.root.updateMatrixWorld(true); c.jack.updateMatrixWorld(true);
+    reach(c, true, gripIn(c, c.jackGripL)); reach(c, false, gripIn(c, c.jackGripR));
     const step = Math.floor(t * freq / (Math.PI * 2));
-    if (step !== u.lastDrill) { u.lastDrill = step; spawn(st, V(.32, .14, .14), 'drill'); }
+    if (step !== u.lastDrill) { u.lastDrill = step; spawn(st, V(JACK_AT.x + .02, .14, JACK_AT.z), 'drill'); }
 
   } else if (u.mode === 'shovel') {
     // xúc ở hố → xoay người hất sang đống đất → quay lại; xẻng luôn nằm trong hai tay và chĩa về điểm đang xúc
     const cycle = 2.1, p = (t % cycle) / cycle, idx = Math.floor(t / cycle);
-    let yaw, bend, arm, aim, hop = 0;
+    let yaw, bend, aim, hop = 0;
     if (p < .4) {
       const k = smoothstep(p / .4);
-      yaw = YAW_PIT; bend = lerp(.12, .5, k); arm = lerp(-.75, -.45, k); aim = DIG_TOP.clone().lerp(DIG_LOW, k);
+      yaw = YAW_PIT; bend = lerp(.12, .5, k); aim = DIG_TOP.clone().lerp(DIG_LOW, k);
+      _tgL.copy(G_TOP_L).lerp(G_LOW_L, k); _tgR.copy(G_TOP_R).lerp(G_LOW_R, k);
       c.dirt.visible = k > .7;
     } else if (p < .72) {
       const k = smoothstep((p - .4) / .32); hop = Math.sin(k * Math.PI) * .06;
-      yaw = lerp(YAW_PIT, YAW_PILE, k); bend = lerp(.5, -.08, k); arm = lerp(-.45, -1.25, k); aim = DIG_LOW.clone().lerp(THROW, k);
+      yaw = lerp(YAW_PIT, YAW_PILE, k); bend = lerp(.5, -.08, k); aim = DIG_LOW.clone().lerp(THROW, k);
+      _tgL.copy(G_LOW_L).lerp(G_UP_L, k); _tgR.copy(G_LOW_R).lerp(G_UP_R, k);
       if (k > .85 && u.lastThrow !== idx) { u.lastThrow = idx; c.dirt.visible = false; spawn(st, localOf(st, c.dirt), 'shovel'); }
     } else {
       const k = smoothstep((p - .72) / .28);
-      yaw = lerp(YAW_PILE, YAW_PIT, k); bend = lerp(-.08, .12, k); arm = lerp(-1.25, -.75, k); aim = THROW.clone().lerp(DIG_TOP, k);
+      yaw = lerp(YAW_PILE, YAW_PIT, k); bend = lerp(-.08, .12, k); aim = THROW.clone().lerp(DIG_TOP, k);
+      _tgL.copy(G_UP_L).lerp(G_TOP_L, k); _tgR.copy(G_UP_R).lerp(G_TOP_R, k);
       c.dirt.visible = false;
     }
     c.root.position.y = .1 + hop; c.root.rotation.y = yaw;
     c.body.rotation.x = bend; c.head.rotation.x = -bend * .45;
     c.legL.rotation.x = hop * 3; c.legR.rotation.x = -hop * 3;
-    c.armL.rotation.set(arm, -.25, .3); c.armR.rotation.set(arm - .15, .25, -.3);
+    reach(c, true, _tgL); reach(c, false, _tgR);
     c.root.updateMatrixWorld(true);
     // tay nắm ở giữa hai găng; gốc xẻng nằm trước điểm nắm 0.12 dọc cán
     const grip = st.worldToLocal(c.gloveL.getWorldPosition(_w).add(c.gloveR.getWorldPosition(_w2)).multiplyScalar(.5));
@@ -357,9 +427,11 @@ function animate(st, dt) {
     c.body.rotation.z = Math.sin(t * 3.8) * .06;
     c.head.rotation.z = Math.sin(t * 3.8) * .1; c.head.rotation.x = Math.sin(t * 1.9) * .05;
     c.legL.rotation.x = Math.sin(t * 3.8) * .12; c.legR.rotation.x = -Math.sin(t * 3.8) * .12;
-    c.armL.rotation.set(.1, 0, .55);
-    if (waving) { c.sweat.visible = false; c.armR.rotation.set(-.2, 0, -2.45 + Math.sin(t * 11) * .35); }
-    else { c.sweat.visible = true; c.sweat.position.y = .35; c.armR.rotation.set(-1.95, .4 + Math.sin((phase - 3.2) * 5) * .35, -.55); }
+    c.armL.rotation.set(.1, 0, .55); c.elbowL.rotation.set(-.35, 0, 0);
+    if (waving) { c.sweat.visible = false; c.armR.rotation.set(-.2, 0, -2.45 + Math.sin(t * 11) * .35);
+      c.elbowR.rotation.set(0, 0, -.3 + Math.sin(t * 11 + .5) * .22); }
+    else { c.sweat.visible = true; c.sweat.position.y = .35; c.armR.rotation.set(-1.95, .4 + Math.sin((phase - 3.2) * 5) * .35, -.55);
+      c.elbowR.rotation.set(-.5, 0, 0); }
   }
   stepParticles(st, dt);
 }
@@ -367,6 +439,12 @@ function animate(st, dt) {
 // ───────────── rảnh: ra góc nghỉ — uống trà nóng, ngồi đung đưa chân, rảnh lâu thì ngủ gật ─────────────
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();
 const DIG_TOP = new THREE.Vector3(.42, .45, .2), DIG_LOW = new THREE.Vector3(.44, .02, .2), THROW = new THREE.Vector3(.95, .75, -.62);
+// điểm nắm của hai găng tay (hệ toạ độ c.body): khép trước ngực để cán xẻng lọt đúng giữa,
+// tay phải thấp hơn một chút vì nắm đốc chữ D. Ra ngoài tầm với thì IK tự duỗi thẳng tay.
+const G_TOP_L = V(.11, .17, .16), G_TOP_R = V(-.11, .12, .13),
+  G_LOW_L = V(.1, .03, .19), G_LOW_R = V(-.11, 0, .14),
+  G_UP_L = V(.12, .3, .14), G_UP_R = V(-.12, .24, .1),
+  _tgL = new THREE.Vector3(), _tgR = new THREE.Vector3();
 const localOf = (st, obj, dy = 0) => st.worldToLocal(obj.getWorldPosition(_w)).add(V(0, dy, 0));
 function idle(st, t) {
   const u = st.userData, c = u.c;
@@ -374,12 +452,15 @@ function idle(st, t) {
   c.sweat.visible = false; c.cup.visible = act === 'tea'; c.mug.visible = act !== 'tea'; c.body.scale.set(1, 1, 1);
   c.root.position.set(SEAT_X, .06, SEAT_Z); c.root.rotation.y = .55;
   c.body.rotation.set(-.08, 0, 0); c.armL.rotation.set(-.75, 0, .12);
+  c.elbowL.rotation.set(-.4, 0, 0); c.elbowR.rotation.set(-.4, 0, 0);
 
   if (act === 'tea') {
     // nhấp một ngụm rồi hạ cốc xuống đùi, hơi trà bốc lên khi cốc ở dưới
     const p = (t % 4.5) / 4.5, k = p < .4 ? Math.sin(p / .4 * Math.PI) : 0;
     c.legL.rotation.x = c.legR.rotation.x = -1.35;
-    c.armR.rotation.set(lerp(-.85, -2.15, k), 0, lerp(.25, .6, k)); c.cup.rotation.x = -c.armR.rotation.x - .35 * k;
+    // cốc nằm dưới cẳng tay nên bù cả góc vai lẫn góc khuỷu để miệng cốc luôn ngửa lên
+    c.armR.rotation.set(lerp(-.85, -2.15, k), 0, lerp(.25, .6, k)); c.elbowR.rotation.set(lerp(-.4, -.1, k), 0, 0);
+    c.cup.rotation.x = -(c.armR.rotation.x + c.elbowR.rotation.x) - .35 * k;
     c.head.rotation.set(-.25 * k, .15 * (1 - k), 0);
     if (k > .55) c.eyeL.scale.y = c.eyeR.scale.y = .25;
     c.mouth.scale.set(1.1, 1.1, 1);
@@ -396,6 +477,7 @@ function idle(st, t) {
     c.legL.rotation.x = c.legR.rotation.x = -1.35;
     c.body.rotation.set(.12 + br * .02, 0, .06); c.body.scale.set(1 + br * .015, 1 + br * .025, 1 + br * .015);
     c.head.rotation.set(.24 + br * .04, 0, .22); c.armR.rotation.set(-.4, 0, -.05); c.armL.rotation.set(-.4, 0, .05);
+    c.elbowL.rotation.set(-.55, 0, 0); c.elbowR.rotation.set(-.55, 0, 0);
     c.eyeL.scale.y = c.eyeR.scale.y = .1; c.mouth.scale.set(.55, .55, 1);
     const tick = Math.floor(t / 1.3);
     if (tick !== u.lastPuff) { u.lastPuff = tick; spawn(st, localOf(st, c.head, .75), 'zzz'); }
@@ -463,6 +545,78 @@ function drive(ring, dt, t) {
   }
 }
 
+// ───────────── công trường vắng người: dựng khi không có session nào trong 60' ─────────────
+const EMPTY_W = 5.2, EMPTY_D = 4.4, LEAN = V(1.16, .58, .1);
+function buildEmptyIsland() {
+  const w = EMPTY_W, d = EMPTY_D, g = buildIsland(w, d), tape = [];
+
+  // dây cảnh báo vàng-đen căng giữa hai cọc tiêu, võng xuống ở giữa như dây thật
+  const a = V(-w / 2 + .62, .46, d / 2 - .88), b = V(w / 2 - .55, .46, d / 2 - .98), n = 18;
+  const yaw = -Math.atan2(b.z - a.z, b.x - a.x), seg = new THREE.BoxGeometry(a.distanceTo(b) / n * 1.1, .05, .008);
+  for (const end of [a, b]) { const r = mesh(new THREE.TorusGeometry(.072, .014, 8, 14), M.dash, end.x, end.y - .02, end.z, false); r.rotation.x = Math.PI / 2; g.add(r); }
+  for (let i = 0; i < n; i++) {
+    const u = (i + .5) / n, m = mesh(seg, i % 3 ? M.dash : M.dark);
+    m.position.lerpVectors(a, b, u).y -= Math.sin(u * Math.PI) * .09; m.rotation.y = yaw;
+    g.add(m); tape.push({ m, u, yaw, y: m.position.y, z: m.position.z });
+  }
+
+  // đồ nghề bỏ lại trên vỉa hè: mũ bảo hộ úp, hộp đồ nghề, bình giữ nhiệt còn bốc khói
+  const sz = -d / 2 + .36, hat = new THREE.Group(); hat.position.set(-.62, .185, sz); hat.rotation.set(.08, .52, -.06);
+  hat.add(mesh(new THREE.SphereGeometry(.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * .52), M.hat));
+  const brim = mesh(new THREE.CylinderGeometry(.2, .215, .025, 18), M.hat, 0, .01, .025); brim.scale.z = 1.15; hat.add(brim);
+  const badge = mesh(new THREE.CircleGeometry(.032, 12), M.vest, 0, .085, .184, false); badge.rotation.x = -.32; hat.add(badge);
+  g.add(hat);
+
+  const box = new THREE.Group(); box.position.set(.34, .185, sz); box.rotation.y = -.32;
+  box.add(mesh(new THREE.BoxGeometry(.28, .15, .17), M.flask, 0, .075, 0));
+  const lid = mesh(new THREE.CylinderGeometry(.085, .085, .28, 14), M.flask, 0, .15, 0); lid.rotation.z = Math.PI / 2; box.add(lid);
+  box.add(mesh(new THREE.BoxGeometry(.045, .045, .02), M.steel, 0, .13, .09, false));
+  const grip = mesh(new THREE.TorusGeometry(.042, .011, 8, 14, Math.PI), M.steel, 0, .225, 0, false); box.add(grip);
+  g.add(box);
+
+  const flask = new THREE.Group(); flask.position.set(-.08, .185, sz);
+  flask.add(mesh(new THREE.CylinderGeometry(.052, .048, .15, 14), M.mug, 0, .075, 0),
+    mesh(new THREE.CylinderGeometry(.055, .055, .026, 14), M.steel, 0, .155, 0, false));
+  g.add(flask);
+
+  // ụ đất giữa công trường, xẻng cắm thẳng trên đỉnh
+  const pile = new THREE.Group(); pile.position.set(.55, .11, .45); g.add(pile);
+  for (const [mx, my, mz, mr] of [[0, .11, 0, .3], [-.19, .07, .13, .21], [.2, .07, .1, .22], [.04, .08, -.17, .21]]) {
+    const l = mesh(new THREE.SphereGeometry(mr, 12, 10), M.soil, mx, my * .65, mz); l.scale.y = .68; pile.add(l); }
+  const shovel = buildShovel(); shovel.position.set(.52, .56, .42); shovel.rotation.set(LEAN.x, LEAN.y, LEAN.z); g.add(shovel);
+
+  // máy khoan dựng tựa vào thanh rào chắn, mũi khoan hổng khỏi mặt đường
+  const jack = buildJack(); jack.position.set(-w / 2 + 1.1, .12, -d / 2 + 1.02); jack.rotation.set(-.2, .42, .4); g.add(jack);
+
+  // đèn công trường bỏ quên: ban đêm vẫn soi đống đồ nghề, không thì cảnh tối thui
+  const lamp = new THREE.PointLight(0xffedd5, 0, w * 2.2); lamp.position.set(.3, 2.4 + w * .25, .6);
+  Object.assign(g.userData, { tape, shovel, lamp, flask: V(flask.position.x, .36, flask.position.z),
+    leafT: 0, steamT: 0, flyT: 0, particles: [] });
+  return g;
+}
+
+// gió thổi qua: biển báo đung đưa — dùng cho cả đảo có người lẫn công trường vắng
+const swing = (isl, t) => { isl.userData.bar.userData.sign.rotation.x = Math.sin(t * 2.4) * .14 + Math.sin(t * 5.3) * .05; };
+
+function quiet(g, dt, t) {
+  const u = g.userData;
+  swing(g, t);
+  // xẻng cắm trên ụ đất khẽ rung trong gió
+  const sway = Math.sin(t * 2.5) * .022 + Math.sin(t * 6.1) * .008;
+  u.shovel.rotation.set(LEAN.x + sway, LEAN.y, LEAN.z + sway * .6);
+  // sóng gió chạy dọc dây cảnh báo: hai đầu buộc vào cọc nên biên độ lớn nhất ở giữa
+  for (const s of u.tape) {
+    const env = Math.sin(s.u * Math.PI), w = t * 5.4 - s.u * 7.5;
+    s.m.position.set(s.m.position.x, s.y + Math.cos(t * 4.2 - s.u * 5) * .024 * env, s.z + Math.sin(w) * .055 * env);
+    s.m.rotation.set(Math.sin(t * 6.2 - s.u * 8) * .38 * env, s.yaw + Math.cos(w) * .14 * env, 0);
+  }
+  // lá khô tạt ngang, hơi nóng từ bình giữ nhiệt, đom đóm lập loè khi bật chế độ đêm
+  if ((u.leafT += dt) > .85) { u.leafT = 0; spawn(g, V(-EMPTY_W / 2 - .4, .3 + Math.random() * .6, R() * EMPTY_D * .9), 'leaf'); }
+  if ((u.steamT += dt) > .55) { u.steamT = 0; spawn(g, u.flask, 'steam'); }
+  if (S.night && (u.flyT += dt) > .45) { u.flyT = 0; spawn(g, V(R() * EMPTY_W * .85, .3 + Math.random() * .8, R() * EMPTY_D * .85), 'fly'); }
+  stepParticles(g, dt);
+}
+
 // ───────────── mount / update / unmount: index.html điều khiển vòng đời ─────────────
 let S = null; // mọi thứ của một lần mount; null khi view đang ẩn
 
@@ -482,7 +636,7 @@ export function mount(stage, { onOpen } = {}) {
   const fill = new THREE.DirectionalLight(0xbae6fd, .45);
   scene.add(hemi, sun, sun.target, fill);
 
-  S = { stage, renderer, scene, camera, world, hemi, sun, fill, onOpen, islands: [], stations: [], sig: '', raf: 0,
+  S = { stage, renderer, scene, camera, world, hemi, sun, fill, onOpen, islands: [], stations: [], sig: null, quiet: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') === '1'; } catch { return false; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -548,8 +702,11 @@ export function update(sessions) {
 function build(groups) {
   for (const isl of S.islands) { S.world.remove(isl.g); S.scene.remove(isl.g.userData.shadow); if (isl.lamp) S.scene.remove(isl.lamp); }
   if (S.ring) { S.world.remove(S.ring); S.ring = null; }
+  if (S.quiet) { S.world.remove(S.quiet); S.scene.remove(S.quiet.userData.shadow, S.quiet.userData.lamp); S.quiet = null; }
   S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
-  if (!groups.length) return;
+  // không ai làm việc: một đảo duy nhất với đạo cụ bỏ lại, thay cho màn hình trống
+  if (!groups.length) { S.quiet = buildEmptyIsland(); S.world.add(S.quiet); S.scene.add(S.quiet.userData.shadow, S.quiet.userData.lamp);
+    S.ring = buildRing(EMPTY_W, EMPTY_D); S.world.add(S.ring); theme(); frame(); return; }
 
   // mỗi project một đảo, đảo to ra theo số công nhân; xếp các đảo theo hàng kiểu shelf
   const sized = groups.map(g => { const cols = Math.ceil(Math.sqrt(g.items.length * 1.3)), rows = Math.ceil(g.items.length / cols);
@@ -594,10 +751,9 @@ function theme() {
   S.sun.color.setHex(n ? 0x93c5fd : 0xfffbeb); S.sun.intensity = n ? .32 : .95;
   S.fill.intensity = n ? .18 : .45;
   M.stripe.emissiveIntensity = n ? .85 : .2;
-  for (const isl of S.islands) {
-    if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0;
-    const m = isl.g.userData.shadow.material; m.color.setHex(n ? 0x020617 : 0x7dd3fc); m.opacity = n ? .45 : .28;
-  }
+  const dim = sh => { sh.material.color.setHex(n ? 0x020617 : 0x7dd3fc); sh.material.opacity = n ? .45 : .28; };
+  for (const isl of S.islands) { if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0; dim(isl.g.userData.shadow); }
+  if (S.quiet) { dim(S.quiet.userData.shadow); S.quiet.userData.lamp.intensity = n ? 1.05 : 0; }
 }
 
 // ───────────── camera: orbit tự viết, khỏi vendor thêm OrbitControls ─────────────
@@ -660,8 +816,10 @@ function loop(now) {
   const glow = .5 + .5 * Math.sin(t * 6);
   M.beacon.emissiveIntensity = (S.night ? .8 : .35) + glow * 1.5;
   const W = S.stage.clientWidth, H = S.stage.clientHeight;
+  if (S.quiet) { S.quiet.position.y = Math.sin(t * 1.6) * .04; quiet(S.quiet, dt, t); }
   for (const isl of S.islands) {
     isl.g.position.y = Math.sin(t * 1.6 + isl.phase) * .04;   // đảo nổi bập bềnh như bản gốc
+    swing(isl.g, t);
     // biển tên treo dưới mép trước của đảo — không đè lên đầu công nhân hàng sau
     _p.set(isl.g.position.x, -.75, isl.g.position.z + isl.d / 2).project(S.camera);
     isl.label.style.display = _p.z < 1 ? '' : 'none';
