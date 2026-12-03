@@ -23,10 +23,12 @@ const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'vừa xon
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 
 // ô của một công nhân trong lô, và giới hạn để cảnh không quá nặng
-const CELL_X = 2.7, CELL_Z = 2.4, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
+// công nhân thu nhỏ cho cân với đồ vật xung quanh; mọi chỗ đặt root.scale phải dùng hằng này
+const WORKER_K = .8;
+const CELL_X = 3.3, CELL_Z = 2.9, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
   SEAT_X = -.4, SEAT_Z = .5,
   // dải sân phía sau mỗi lô, chừa chỗ cho nhà đang xây và máy móc
-  YARD = 1.7,
+  YARD = 2.1,
   // lô: bề ngang cố định COLS công nhân một hàng, đông thêm thì nối hàng ra phía sau
   COLS = 3, APRON = .9, BACK = YARD + .55,
   // xúc đất: đứng giữa hố (.38, .14) và đống đất (.82, -.52)
@@ -531,7 +533,7 @@ function buildStation(s) {
     const l = mesh(new THREE.SphereGeometry(mr, 12, 10), M.soil, mx, my * .65, mz); l.scale.y = .68; pile.add(l); }
   st.add(pile);
 
-  const c = { root: new THREE.Group() };
+  const c = { root: new THREE.Group() }; c.root.scale.setScalar(WORKER_K);
   c.root.position.set(-.2, .1, .14);
   const leg = x => { const p = new THREE.Group(); p.position.set(x, .24, 0);
     p.add(mesh(new THREE.CylinderGeometry(.085, .078, .18, 14), M.pants, 0, -.08, 0));
@@ -665,7 +667,7 @@ function dress(st) {
 function settle(st) {
   const u = st.userData, c = u.c, A = ACTIONS[u.mode], kit = dress(st);
   c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
-  c.root.scale.set(1, 1, 1); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
+  c.root.scale.setScalar(WORKER_K); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
   for (const p of [c.armL, c.armR, c.elbowL, c.elbowR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
   const [x, z] = u.stance === 'wait' ? SPOT.wait : A?.at || SPOT.rest; c.root.position.set(x, .1, z);
   c.root.rotation.y = A ? A.yaw : .42; c.mouth.scale.set(...(A?.mouth || [1.25, 1.25]), 1);
@@ -1278,8 +1280,8 @@ function pick() {
   const m = S.mouse; if (!m.moved) return; m.moved = false;
   const st = m.inside ? hitAt(m.x, m.y) : null;
   if (st !== S.hovered) {
-    if (S.hovered) { S.hovered.userData.c.root.scale.setScalar(1); S.hovered.userData.tag.classList.remove('hot'); }
-    S.hovered = st; if (st) { st.userData.c.root.scale.setScalar(1.12); st.userData.tag.classList.add('hot'); }
+    if (S.hovered) { S.hovered.userData.c.root.scale.setScalar(WORKER_K); S.hovered.userData.tag.classList.remove('hot'); }
+    S.hovered = st; if (st) { st.userData.c.root.scale.setScalar(WORKER_K * 1.12); st.userData.tag.classList.add('hot'); }
   }
   S.renderer.domElement.style.cursor = st?.userData.s.project ? 'pointer' : '';
   const tip = S.tip; if (!st) return tip.hidden = true;
