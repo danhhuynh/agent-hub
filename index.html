@@ -895,10 +895,10 @@ function render() {
   if (view.name === 'project') renderGrid();
   if (view.name === 'dash') renderDash();
   if (view.name === 'site') renderSite();
-  if (view.name === 'home') $('#bento').innerHTML = projects.map(p => { const run = projJobs(p.path).filter(x => x.status === 'running').length, n = sessionLists[p.path]?.length;
+  if (view.name === 'home') $('#bento').innerHTML = projects.map(p => { const n = sessionLists[p.path]?.length;
     return `<button class="bcard ${p.general ? 'wide' : ''}" data-path="${esc(p.path)}" style="--h:${p.general ? 210 : hue(p.name)}"><span class="pav lg">${p.general ? I('globe') : esc(p.name[0].toUpperCase())}</span>
       <span class="bt"><b>${esc(p.name)}</b><span class="path">${esc(p.path.split('/').slice(-2).join('/'))}${brTag(p.path)}</span></span>
-      <span class="bmeta">${run ? `<span class="pill running">${run} đang chạy</span>` : ''}${n != null ? `<span>${n} session</span>` : ''}</span></button>`; }).join('')
+      <span class="bmeta">${n != null ? `<span>${n} session</span>` : ''}</span></button>`; }).join('')
     + `<button class="bcard add" data-add>${I('plus')}<span>Thêm project</span></button>`;
   const j = view.job, busy = j?.status === 'running';
   if (j) {
