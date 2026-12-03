@@ -1072,13 +1072,12 @@ export function mount(stage, { onOpen } = {}) {
   let pinch = null; // { dist, mid } khi kẹp 2 ngón tay
   const minPan = new THREE.Vector3(-2.2, -0.1, -2.2), maxPan = new THREE.Vector3(2.2, 2.0, 2.2);
 
-  // dịch target theo mặt phẳng màn hình: đạo hàm từ góc yaw/pitch để tính right & screen-up trong world
+  // kéo trượt target dọc mặt đường (XZ, không đổi độ cao): right & forward tính từ yaw
   function panCamera(dx, dy) {
     const s = S.cam.dist * 0.001, { yaw, pitch } = S.cam;
     S.cam.target.x -= dx * s * Math.cos(yaw);
     S.cam.target.z += dx * s * Math.sin(yaw);
     S.cam.target.x += dy * s * Math.sin(yaw) * Math.sin(pitch);
-    S.cam.target.y -= dy * s * Math.cos(pitch);
     S.cam.target.z += dy * s * Math.cos(yaw) * Math.sin(pitch);
     S.cam.target.clamp(minPan, maxPan);
   }
@@ -1119,7 +1118,28 @@ export function mount(stage, { onOpen } = {}) {
     drag = { x: e.clientX, y: e.clientY }; place();
   });
   el.addEventListener('pointerleave', () => { S.mouse.inside = false; S.mouse.moved = true; });
-  el.addEventListener('wheel', e => { e.preventDefault(); S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (1 + Math.sign(e.deltaY) * .1))); place(); }, { passive: false });
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    // đã sát điểm xoay mà vẫn lăn tới: đẩy cả target theo hướng con trỏ thay vì kẹt cứng ở dist tối thiểu
+    if (e.deltaY < 0 && S.cam.dist <= 1.5) {
+      const r = el.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, S.camera);
+      S.cam.target.addScaledVector(ray.ray.direction, .25).clamp(minPan, maxPan);
+    } else S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (1 + Math.sign(e.deltaY) * .1)));
+    place();
+  }, { passive: false });
+  // WASD / mũi tên đi trên mặt đường theo hướng nhìn, Q/E hạ/nâng; giữ phím = keydown lặp
+  S.ac = new AbortController();
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable="true"]') || !stage.offsetParent) return;
+    const k = { KeyW: [0, -1, 0], ArrowUp: [0, -1, 0], KeyS: [0, 1, 0], ArrowDown: [0, 1, 0], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 0, 1], KeyQ: [0, 0, -1] }[e.code];
+    if (!k) return;
+    e.preventDefault();
+    const s = Math.max(.08, S.cam.dist * .04), { yaw } = S.cam;
+    S.cam.target.x += (k[0] * Math.cos(yaw) + k[1] * Math.sin(yaw)) * s;
+    S.cam.target.z += (-k[0] * Math.sin(yaw) + k[1] * Math.cos(yaw)) * s;
+    S.cam.target.y += k[2] * s * .75;
+    S.cam.target.clamp(minPan, maxPan); place();
+  }, { signal: S.ac.signal });
   el.addEventListener('dblclick', () => { if (S.home) { Object.assign(S.cam, S.home, { target: S.home.target.clone() }); place(); } });
 
   S.ro = new ResizeObserver(resize); S.ro.observe(stage);
@@ -1128,7 +1148,7 @@ export function mount(stage, { onOpen } = {}) {
 
 export function unmount() {
   if (!S) return;
-  cancelAnimationFrame(S.raf); S.ro.disconnect();
+  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort();
   S.renderer.dispose(); S.renderer.domElement.remove();
   S.labels.replaceChildren(); S.tip.hidden = true;
   S = null;
