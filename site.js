@@ -347,6 +347,13 @@ const HOUSES = [
       for (const o of [-.025, .025]) g.add(rod([x + o, 1.2, z + o], [x + o * 2.2, 1.36, z - o], .008, M.rebar, false));
     });
     g.add(box(HW / 2 + .1, .07, .09, M.concrete, -HW / 4, 1.19, -HD / 2));
+    // cây chống sàn + lưới thép sàn + xô bê tông + bó thép
+    for (const x of [-HW / 4, HW / 4]) { g.add(rod([x, .02, 0], [x, .7, 0], .014, M.steel), box(.07, .012, .07, M.steel, x, .008, 0, false)); g.add(rod([x, .12, 0], [x + .1, .02, .12], .007, M.steel, false)); }
+    for (let i = 0; i < 6; i++) g.add(rod([-HW / 2 + .06 + i * .22, .79, -HD / 2 + .05], [-HW / 2 + .06 + i * .22, .79, HD / 2 - .05], .007, M.rebar, false));
+    for (let i = 0; i < 4; i++) g.add(rod([-HW / 2 + .05, .8, -HD / 2 + .08 + i * .26], [HW / 2 - .05, .8, -HD / 2 + .08 + i * .26], .007, M.rebar, false));
+    const bk = mesh(new THREE.CylinderGeometry(.07, .055, .1, 12), M.yellow, HW / 2 - .15, .84, HD / 2 - .15); g.add(bk, mesh(new THREE.CylinderGeometry(.062, .062, .01, 12), M.concrete, HW / 2 - .15, .885, HD / 2 - .15, false));
+    for (let i = 0; i < 5; i++) g.add(rod([HW / 2 + .1, .02 + i * .004, -.3 + i * .015], [HW / 2 + .1, .02, .25], .008, M.rebar, false));
+    g.add(box(.5, .015, .035, M.plank, -HW / 4, .8, HD / 2 + .1, false));
     const wall = [];
     for (let r = 0; r < 4; r++) for (let i = 0; i < 3 - (r > 1); i++) wall.push([-HW / 2 + .15 + i * .21 + (r % 2) * .1, .13 + r * .1, -HD / 2]);
     g.add(bricks(wall), ball(.05, M.win, .32, .64, 0, false), rod([.32, .7, 0], [.32, .66, 0], .006, M.dark, false));
@@ -362,6 +369,13 @@ const HOUSES = [
     for (const side of [-1, 1]) for (let i = 0; i < 4; i++)
       for (let r = 0, n = 7 - i - (rnd() * 2 | 0); r < n; r++) wall.push([side * HW / 2, .13 + r * .1, -HD / 2 + .15 + i * .21, Math.PI / 2]);
     g.add(bricks(wall), box(.42, .29, .03, M.win, -.01, .38, -HD / 2, false), box(.5, .035, .13, M.plank, -.01, .545, -HD / 2));
+    // khung cửa sổ + lanh tô + khung cửa ra vào + gạch rơi + khay vữa
+    for (const x of [-.23, .21]) g.add(box(.03, .3, .045, M.plank, x, .38, -HD / 2 + .01, false));
+    g.add(box(.54, .045, .12, M.concrete, -.01, .6, -HD / 2), box(.015, .29, .02, M.plank, -.01, .38, -HD / 2 + .02, false), box(.42, .015, .02, M.plank, -.01, .38, -HD / 2 + .02, false));
+    for (const x of [-.44, -.01]) g.add(box(.045, .38, .06, M.plank, x, .29, HD / 2));
+    g.add(box(.5, .045, .06, M.plank, -.225, .5, HD / 2));
+    const loose = []; for (let i = 0; i < 5; i++) loose.push([HW / 2 + .1 + rnd() * .1, .05, -.3 + rnd() * .6, rnd() * 3]); g.add(bricks(loose));
+    g.add(box(.26, .03, .2, M.plank, -HW / 2 - .16, .015, HD / 2 - .2), box(.2, .025, .15, M.sand, -HW / 2 - .16, .04, HD / 2 - .2, false), rod([-HW / 2 - .1, .06, HD / 2 - .15], [-HW / 2 - .02, .1, HD / 2 - .05], .008, M.steel, false));
   },
   // nhà đang lợp mái: tường tô xong, vì kèo đã gác, ngói mới lợp được một bên
   function roofHouse(g) {
@@ -375,6 +389,15 @@ const HOUSES = [
     const len = Math.hypot(HD / 2 + .08, top - eave), a = Math.atan2(top - eave, HD / 2 + .08);
     const slope = (k, x, w) => { const m = box(w, .04, len, M.roof, x, (top + eave) / 2 + .025, k * (HD / 2 + .08) / 2); m.rotation.x = k * a; g.add(m); };
     slope(-1, 0, HW + .12); slope(1, -HW / 4 - .03, HW / 2);
+    // hàng ngói, thanh mè phần chưa lợp, diềm mái, ống khói, khung cửa, thang
+    const onSlope = (k, t, x, w, mat) => { const m = box(w, .02, .03, mat, x, top - (top - eave) * t + .05, k * (HD / 2 + .08) * t); m.rotation.x = k * a; g.add(m); };
+    for (let j = 1; j <= 7; j++) { onSlope(-1, j / 8, 0, HW + .12, M.bar); onSlope(1, j / 8, -HW / 4 - .03, HW / 2, M.bar); onSlope(1, j / 8, HW / 4 + .03, HW / 2 - .06, M.plank); }
+    g.add(box(HW + .16, .035, .04, M.plank, 0, eave - .005, -HD / 2 - .1, false), box(HW + .16, .035, .04, M.plank, 0, eave - .005, HD / 2 + .1, false));
+    g.add(box(.14, .3, .14, M.brick, HW / 2 - .22, 1.05, -.18), box(.18, .04, .18, M.concrete, HW / 2 - .22, 1.22, -.18));
+    for (const x of [.1, .43]) g.add(box(.03, .24, .03, M.plank, x - .12, .46, HD / 2 + .02, false), box(.03, .24, .03, M.plank, x + .12, .46, HD / 2 + .02, false), box(.26, .025, .03, M.plank, x, .58, HD / 2 + .02, false));
+    g.add(box(.3, .44, .03, M.plank, -.34, .28, HD / 2 + .004, false), box(.03, .02, .02, M.beacon, -.24, .28, HD / 2 + .03, false));
+    for (const x of [-HW / 2 - .13, -HW / 2 - .03]) g.add(rod([x, 0, HD / 2 + .12], [x + .02, .95, HD / 2 - .02], .012, M.wood, false));
+    for (let i = 1; i < 7; i++) g.add(rod([-HW / 2 - .13 + .002 * i, i * .13, HD / 2 + .12 - i * .016], [-HW / 2 - .03 + .002 * i, i * .13, HD / 2 + .12 - i * .016], .008, M.wood, false));
   },
 ];
 
@@ -387,6 +410,15 @@ function scaffold(len = 1.05) {
     for (const x of xs) g.add(rod([x, y + .2, -len / 2], [x, y + .2, len / 2], .012, M.steel, false));
   }
   g.add(rod([.15, 0, -len / 2], [.15, .5, 0], .011, M.steel, false), rod([.15, .5, 0], [.15, .95, len / 2], .011, M.steel, false));
+  // chi tiết: đế cột, khớp nối, tay vịn giữa + ván chân, giằng hai đầu và mặt trong, xô vữa, ván tựa
+  for (const x of xs) for (const z of zs) { g.add(box(.06, .012, .06, M.steel, x, .006, z, false)); for (const y of [.5, .95]) g.add(ball(.026, M.dark, x, y, z, false)); }
+  for (const y of [.5, .95]) for (const x of xs) {
+    g.add(rod([x, y + .1, -len / 2], [x, y + .1, len / 2], .01, M.steel, false), box(.016, .05, len + .04, M.plank, x + Math.sign(x) * .01, y + .045, 0, false));
+  }
+  for (const z of [-len / 2, len / 2]) for (const [y0, y1] of [[0, .5], [.5, .95]]) g.add(rod([-.15, y0, z], [.15, y1, z], .009, M.steel, false), rod([.15, y0, z], [-.15, y1, z], .009, M.steel, false));
+  g.add(rod([-.15, 0, -len / 2], [-.15, .5, 0], .011, M.steel, false), rod([-.15, .5, 0], [-.15, .95, len / 2], .011, M.steel, false));
+  for (const x of xs) for (const z of zs) g.add(rod([x, 1.2, z], [x, 1.26, z], .02, M.yellow, false));
+  g.add(mesh(new THREE.CylinderGeometry(.045, .038, .06, 10), M.yellow, -.06, .98, len / 4, false), box(.16, .02, .05, M.plank, .06, .978, -len / 4, false));
   for (const x of [.19, .31]) g.add(rod([x + .03, 0, len / 2 + .02], [x - .08, .62, len / 2 + .02], .012, M.plank, false));
   for (let i = 1; i < 5; i++) g.add(rod([.22 - i * .022, i * .12, len / 2 + .02], [.34 - i * .022, i * .12, len / 2 + .02], .009, M.plank, false));
   return g;
