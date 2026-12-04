@@ -1030,7 +1030,7 @@ export function mount(stage, { onOpen, onWeather } = {}) {
 
   S = { stage, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
-    cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, home: null,
+    cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, eye: null, keys: new Set(), home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
     labels: stage.querySelector('.site-labels'), tip: stage.querySelector('.site-tip') };
 
@@ -1075,36 +1075,32 @@ export function mount(stage, { onOpen, onWeather } = {}) {
     if (pointers.size >= 2) {
       const [a, b] = [...pointers.values()], dist = Math.hypot(b.x - a.x, b.y - a.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       if (pinch) { S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (pinch.dist / dist))); panCamera(mx - pinch.mid.x, my - pinch.mid.y); }
-      pinch = { dist, mid: { x: mx, y: my } }; place(); return;
+      pinch = { dist, mid: { x: mx, y: my } }; return;
     }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     moved += Math.abs(dx) + Math.abs(dy);
     if (isPan) { panCamera(dx, dy); } else { S.cam.yaw -= dx * .006; S.cam.pitch = Math.min(1.35, Math.max(.15, S.cam.pitch + dy * .005)); }
-    drag = { x: e.clientX, y: e.clientY }; place();
+    drag = { x: e.clientX, y: e.clientY };
   });
   el.addEventListener('pointerleave', () => { S.mouse.inside = false; S.mouse.moved = true; });
   el.addEventListener('wheel', e => {
     e.preventDefault();
-    if (e.deltaY < 0 && S.cam.dist <= 1.5) {
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    if (dy < 0 && S.cam.dist <= 1.5) {
       const r = el.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, S.camera);
-      S.cam.target.addScaledVector(ray.ray.direction, .25).clamp(minPan, maxPan);
-    } else S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (1 + Math.sign(e.deltaY) * .1)));
-    place();
+      S.cam.target.addScaledVector(ray.ray.direction, Math.min(.25, -dy * .0025)).clamp(minPan, maxPan);
+    } else S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * Math.exp(Math.max(-.3, Math.min(.3, dy * .0015)))));
   }, { passive: false });
   S.ac = new AbortController();
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable="true"]') || !stage.offsetParent) return;
-    const k = { KeyW: [0, -1, 0], ArrowUp: [0, -1, 0], KeyS: [0, 1, 0], ArrowDown: [0, 1, 0], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 0, 1], KeyQ: [0, 0, -1] }[e.code];
-    if (!k) return;
-    e.preventDefault();
-    const s = Math.max(.08, S.cam.dist * .04), { yaw } = S.cam;
-    S.cam.target.x += (k[0] * Math.cos(yaw) + k[1] * Math.sin(yaw)) * s;
-    S.cam.target.z += (-k[0] * Math.sin(yaw) + k[1] * Math.cos(yaw)) * s;
-    S.cam.target.y += k[2] * s * .75;
-    S.cam.target.clamp(minPan, maxPan); place();
+    if (!KEYS[e.code]) return;
+    e.preventDefault(); S.keys.add(e.code);
   }, { signal: S.ac.signal });
-  el.addEventListener('dblclick', () => { if (S.home) { Object.assign(S.cam, S.home, { target: S.home.target.clone() }); place(); } });
+  addEventListener('keyup', e => S.keys.delete(e.code), { signal: S.ac.signal });
+  addEventListener('blur', () => S.keys.clear(), { signal: S.ac.signal });
+  el.addEventListener('dblclick', () => { if (S.home) Object.assign(S.cam, S.home, { target: S.home.target.clone() }); });
 
   S.ro = new ResizeObserver(resize); S.ro.observe(stage);
   resize(); theme(); S.raf = requestAnimationFrame(loop);
@@ -1293,6 +1289,7 @@ function frame(force) {
   const yaw = .5, pitch = .74, target = V((left + right) / 2, .45, (south - north) / 2), { dist } = fitView(yaw, pitch, target, left, right, north, south, ends);
   Object.assign(S.cam, { yaw, pitch, dist: Math.max(5.5, dist), target });
   S.home = { ...S.cam, target: S.cam.target.clone() };
+  S.eye = { ...S.cam, target: S.cam.target.clone() };
   S.pan.minPan.set(x0 - FADE / 2, -.1, -Math.max(north + LOT_FRONT, ARM_SOLID)); S.pan.maxPan.set(x1 + FADE / 2, 2, Math.max(south + LOT_FRONT, ARM_SOLID));
   const d = Math.max(x1 - x0, north + south) * .6 + 3, sc = S.sun.shadow.camera;
   sc.left = sc.bottom = -d; sc.right = sc.top = d; sc.near = 1; sc.far = d * 6; sc.updateProjectionMatrix();
@@ -1316,8 +1313,32 @@ function fitView(yaw, pitch, target, xMin, xMax, north, south, extra) {
   return { dist: need(rel()) };
 }
 
+const KEYS = { KeyW: [0, -1, 0], ArrowUp: [0, -1, 0], KeyS: [0, 1, 0], ArrowDown: [0, 1, 0], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 0, 1], KeyQ: [0, 0, -1] };
+const camBusy = () => {
+  const e = S.eye, c = S.cam; if (!e) return false;
+  return S.keys.size > 0 || Math.abs(e.yaw - c.yaw) > 1e-4 || Math.abs(e.pitch - c.pitch) > 1e-4 || Math.abs(e.dist / c.dist - 1) > 1e-4 || e.target.distanceToSquared(c.target) > 1e-8;
+};
+function glide(dt) {
+  if (!S.eye) return;
+  const c = S.cam, e = S.eye;
+  if (S.keys.size) {
+    let x = 0, z = 0, y = 0;
+    for (const code of S.keys) { const k = KEYS[code]; x += k[0]; z += k[1]; y += k[2]; }
+    const s = Math.max(2.4, c.dist * 1.2) * dt;
+    c.target.x += (x * Math.cos(c.yaw) + z * Math.sin(c.yaw)) * s;
+    c.target.z += (-x * Math.sin(c.yaw) + z * Math.cos(c.yaw)) * s;
+    c.target.y += y * s * .75;
+    c.target.clamp(S.pan.minPan, S.pan.maxPan);
+  }
+  if (!camBusy()) return;
+  const k = 1 - Math.exp(-dt * 14);
+  e.yaw = lerp(e.yaw, c.yaw, k); e.pitch = lerp(e.pitch, c.pitch, k); e.dist *= (c.dist / e.dist) ** k; e.target.lerp(c.target, k);
+  if (!camBusy()) Object.assign(e, c, { target: e.target.copy(c.target) });
+  place();
+}
+
 function place() {
-  const { yaw, pitch, dist, target } = S.cam;
+  const { yaw, pitch, dist, target } = S.eye;
   S.camera.position.set(target.x + dist * Math.cos(pitch) * Math.sin(yaw), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(pitch) * Math.cos(yaw));
   S.camera.lookAt(target);
   S.camera.updateMatrixWorld();
@@ -1368,8 +1389,9 @@ const _p = new THREE.Vector3();
 const FPS = 30, FPS_BLUR = 10, TAG_Y = .95, SEATED_TAG_Y = .55;
 function loop(now) {
   if (!S) return;
-  if (now - S.last < 1000 / (document.hasFocus() ? FPS : FPS_BLUR) - 4) { S.raf = requestAnimationFrame(loop); return; }
+  if (!camBusy() && now - S.last < 1000 / (document.hasFocus() ? FPS : FPS_BLUR) - 4) { S.raf = requestAnimationFrame(loop); return; }
   const dt = Math.min((now - S.last) / 1000, .1), t = now / 1000; S.last = now;
+  glide(dt);
   const glow = .5 + .5 * Math.sin(t * 6);
   weather(dt, t);
   M.beacon.emissiveIntensity = (S.lit ? .8 : .35) + glow * 1.5;
