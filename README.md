@@ -43,11 +43,13 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 
 - **Shoveling and sweeping**: it finished in the last 15 minutes. Workers alternate between the two.
 - **Waving**: it is waiting for your approval, pacing along the front of the zone.
-- **On a break**: idle workers sit in their zone's break corner, sipping hot tea, swinging their legs, or getting up for a stroll and a stretch. After 35 minutes idle they doze off, with a few `Z`s floating up.
+- **On a break**: after 15 minutes idle a worker walks to the thatched hut in the lot's back yard and sits on the bench, sipping hot tea or swinging their legs, until the session runs again, needs approval, or drops out of the 60-minute window. After 35 minutes idle they doze off, with a few `Z`s floating up. The hut seats four, longest idle first; anyone else takes their break in the corner of their own zone, getting up now and then for a stroll and a stretch.
 
-To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
+To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=hut` shows the rest hut, with one worker who walks in a few seconds after loading. `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
-When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Workers never leave their own zone.
+When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Apart from trips to the rest hut, workers stay in their own zone.
+
+![Idle workers resting in the hut at the back of their lot](docs/site-hut/close.jpg)
 
 #### The street
 
@@ -60,7 +62,7 @@ When a session changes state, its worker walks over to the new spot, and a new s
 
 ![A mixer truck turning into a lot](docs/site-road/truck-enter.jpg)
 
-Each lot has its own half-built house (each project gets a random style and keeps it), with scaffolding, a mini crane, a cement mixer, a wheelbarrow, bricks and a crowbar. The crane and mixer only move while a session in that project is running.
+Each lot has a rest hut and its own half-built house (each project gets a random style and keeps it), with scaffolding, a mini crane, a cement mixer, a wheelbarrow, bricks and a crowbar. The crane and mixer only move while a session in that project is running.
 
 Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
 
