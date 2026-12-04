@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readdirSync, existsSync, readFileSync, writeFileSync, statSync, openSync, readSync, closeSync, realpathSync } from 'node:fs';
 import { join, resolve, basename, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -157,6 +157,22 @@ const activeSessions = mins => {
   }
   return out.sort((a, b) => b.updated - a.updated);
 };
+const gitOut = (p, args) => new Promise(r => execFile('git', ['-C', p, ...args], { timeout: 4000 }, (e, out) => r(e ? '' : out.trim())));
+const commitsSince = async (paths, since) => {
+  const repos = new Map();
+  await Promise.all(paths.map(async p => { const dir = await gitOut(p, ['rev-parse', '--path-format=absolute', '--git-common-dir']); if (dir) repos.set(dir, p); }));
+  const counts = await Promise.all([...repos.values()].map(async p => { const me = await gitOut(p, ['config', 'user.email']);
+    return me ? Number(await gitOut(p, ['rev-list', '--count', `--since=${new Date(since).toISOString()}`, '--fixed-strings', `--author=<${me}>`, '--branches', 'HEAD'])) : 0; }));
+  return counts.reduce((a, b) => a + b, 0);
+};
+const dayStats = async () => {
+  const since = new Date().setHours(0, 0, 0, 0), list = activeSessions((Date.now() - since) / 60e3);
+  const paths = new Set([...load().filter(p => !p.general).map(p => p.path), ...list.map(s => s.cwd).filter(Boolean)]);
+  return { cost: list.reduce((sum, s) => sum + (s.cost || 0), 0), commits: await commitsSince([...paths], since) };
+};
+const TODAY_TTL = 30e3;
+let todayMemo = { at: 0 };
+const todayStats = () => { if (Date.now() - todayMemo.at > TODAY_TTL) todayMemo = { at: Date.now(), data: dayStats() }; return todayMemo.data; };
 const readSession = (p, id) => jl(readFileSync(join(sessDir(p), `${id}.jsonl`), 'utf8'))
   .filter(m => (m.type === 'user' || m.type === 'assistant') && !m.isMeta && !m.isSidechain)
   .map(m => ({ type: m.type, uuid: m.uuid, message: slim(m.message), prompt: promptOf(m),
@@ -273,7 +289,7 @@ const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent
 const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
-const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
+const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': ['site-board.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
   '/site-critters.js': ['site-critters.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
@@ -318,6 +334,7 @@ const handle = async (req, res) => {
     return json(res, saveTpl([...loadTpl().filter(t => t.name !== n), { name: n, text: text.trim().slice(0, 20000) }].sort((a, b) => a.name.localeCompare(b.name))));
   }
   if (route === 'DELETE /templates') { const { name } = await body(req); return json(res, saveTpl(loadTpl().filter(t => t.name !== name))); }
+  if (route === 'GET /today') try { return json(res, await todayStats()); } catch (e) { todayMemo = { at: 0 }; return json(res, { error: e.message }, 500); }
   if (route === 'GET /active') return json(res, activeSessions(Math.min(Number(q.minutes) || 60, 1440)));
   if (route === 'POST /tasks/step') {
     const b = await body(req), ts = loadTasks(), s = ts[b.root]?.steps[b.step - 1];

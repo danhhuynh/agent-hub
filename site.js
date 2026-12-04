@@ -6,6 +6,7 @@ import { KINDS, kindOf, weatherAt, easeWeather, stepWet, wetAt } from '/site-wea
 import createRig from '/site-rig.js';
 import createGarden from '/site-garden.js';
 import createCritters from '/site-critters.js';
+import createBoard from '/site-board.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
   assignCells, assignSeats, columnsFor, MAIN_W } from '/site-street.js';
 
@@ -939,6 +940,7 @@ const ACTIONS = createActions({ THREE, M, std, mesh, box, ball, rod, bricks, whe
 const CRITTERS = createCritters({ THREE, M, std, mesh, box, ball, spawn });
 const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing, GARDEN, seeded });
 
+const BOARD_GAP = 3.4, DEMO_TODAY = { cost: 12.4, commits: 7 };
 const EMPTY_W = 5.2, LEAN = V(1.16, .58, .1);
 function buildEmptyLot(slot) {
   const w = EMPTY_W, d = lotDepth(1), g = buildLot(d, slotDir(slot)), tape = [];
@@ -1031,11 +1033,12 @@ export function mount(stage, { onOpen, onWeather } = {}) {
   scene.add(hemi, sun, sun.target, fill);
   const rain = createRain({ THREE }); scene.add(rain.g);
   const birds = CRITTERS.flocks(); scene.add(birds.g);
+  const board = createBoard({ THREE, M, mesh, box }); scene.add(board.g);
   const pick = kindOf(QUERY.get('weather')) ? QUERY.get('weather') : savedWeather(), now = Date.now(), kind = kindOf(pick) || weatherAt(now);
   const wx = { ...kind }, wet = pick ? Math.min(1, kind.rain * 2) : wetAt(now);
   Object.assign(sky, { rain: wx.rain, wind: wx.wind, wet });
 
-  S = { stage, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
+  S = { stage, board, today: {}, running: 0, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, eye: null, keys: new Set(), home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -1116,7 +1119,7 @@ export function mount(stage, { onOpen, onWeather } = {}) {
 
 export function unmount() {
   if (!S) return;
-  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort(); S.road?.dispose(); S.rain.dispose();
+  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort(); S.road?.dispose(); S.rain.dispose(); S.board.dispose();
   S.renderer.dispose(); S.renderer.domElement.remove();
   S.labels.replaceChildren(); S.tip.hidden = true;
   S = null;
@@ -1130,6 +1133,11 @@ export function toggleNight() {
 export const isNight = () => !!S?.night;
 
 export { KINDS };
+export function setToday(stats) {
+  if (!S) return;
+  S.today = DEMO !== null ? DEMO_TODAY : stats || {};
+  S.board.set({ ...S.today, running: S.running });
+}
 const savedWeather = () => { try { const id = localStorage.getItem('siteWeather'); return kindOf(id) ? id : ''; } catch { return ''; } };
 export const weatherState = () => ({ pick: S?.pick || '', kind: S?.kind || KINDS[0] });
 export function setWeather(id) {
@@ -1178,6 +1186,8 @@ function shelter() {
 export function update(sessions) {
   if (!S) return;
   if (DEMO !== null) sessions = demoSessions();
+  S.running = sessions.filter(s => s.running).length;
+  setToday(S.today);
   const list = [...sessions].sort((a, b) => (b.running || b.waiting) - (a.running || a.waiting) || b.updated - a.updated).slice(0, MAX_WORKERS);
   const by = new Map();
   for (const s of list) { const k = s.project || s.cwd || s.name; if (!by.has(k)) by.set(k, { key: k, name: s.name, items: [] }); by.get(k).items.push(s); }
@@ -1293,11 +1303,14 @@ function frame(force) {
   S.view = key;
   const left = colX(0) - LOT_W / 2, right = colX(S.road.cols - 1) + LOT_W / 2, { x0, x1 } = roadSpan(S.road.cols);
   const ends = [x0 - FADE * .55, x1 + FADE * .55].map(x => V(x, 0, 0));
+  const { g: sign, width, top } = S.board, signZ = -(LOT_FRONT + north + BOARD_GAP);
+  sign.position.set(colX(1), 0, signZ);
+  for (const k of [-.5, .5]) ends.push(V(colX(1) + k * width, top, signZ), V(colX(1) + k * width, 0, signZ));
   const yaw = .5, pitch = .74, target = V((left + right) / 2, .45, (south - north) / 2), { dist } = fitView(yaw, pitch, target, left, right, north, south, ends);
   Object.assign(S.cam, { yaw, pitch, dist: Math.max(5.5, dist), target });
   S.home = { ...S.cam, target: S.cam.target.clone() };
   S.eye = { ...S.cam, target: S.cam.target.clone() };
-  S.pan.minPan.set(x0 - FADE / 2, -.1, -Math.max(north + LOT_FRONT, ARM_SOLID)); S.pan.maxPan.set(x1 + FADE / 2, 2, Math.max(south + LOT_FRONT, ARM_SOLID));
+  S.pan.minPan.set(x0 - FADE / 2, -.1, -Math.max(north + LOT_FRONT + BOARD_GAP, ARM_SOLID)); S.pan.maxPan.set(x1 + FADE / 2, 2, Math.max(south + LOT_FRONT, ARM_SOLID));
   const d = Math.max(x1 - x0, north + south) * .6 + 3, sc = S.sun.shadow.camera;
   sc.left = sc.bottom = -d; sc.right = sc.top = d; sc.near = 1; sc.far = d * 6; sc.updateProjectionMatrix();
   place();
@@ -1415,6 +1428,7 @@ function loop(now) {
   for (const g of S.lots) { GARDEN.sway(g, t, sky.wind); CRITTERS.update(g, dt, t, air); }
   for (const g of S.lots) if (!g.userData.works && g.userData.particles.length) stepParticles(g, dt);
   S.birds.update(dt, t, air);
+  S.board.update(t);
   S.road?.update(dt, t, S.lit, sky);
   for (const st of S.stations) {
     animate(st, dt);
