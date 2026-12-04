@@ -1,11 +1,7 @@
-// Minimal stdio MCP server used as `--permission-prompt-tool mcp__hub__approve`.
-// Claude calls `approve` before any tool that needs permission; we forward it to the
-// Agent Hub (HUB_URL, job HUB_JOB) and block until the user clicks Allow / Deny in the UI.
 import { createInterface } from 'node:readline';
 import http from 'node:http';
 
 const send = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');
-// node:http instead of fetch: fetch gives up after 5 min, a human may take longer
 const ask = body => new Promise((ok, fail) => {
   const req = http.request(`${process.env.HUB_URL}/perm`, { method: 'POST' }, res => {
     let s = ''; res.on('data', c => s += c).on('end', () => { try { ok(JSON.parse(s)); } catch (e) { fail(e); } });
@@ -15,7 +11,7 @@ const ask = body => new Promise((ok, fail) => {
 
 createInterface({ input: process.stdin }).on('line', async line => {
   let m; try { m = JSON.parse(line); } catch { return; }
-  if (m.id === undefined) return; // notifications need no reply
+  if (m.id === undefined) return;
   if (m.method === 'initialize') return send({ id: m.id, result: {
     protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'agent-hub', version: '1.0.0' } } });
   if (m.method === 'tools/list') return send({ id: m.id, result: { tools: [{

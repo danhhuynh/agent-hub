@@ -1,49 +1,29 @@
-// Công trường: view con của Dashboard. Mỗi project là một lô đất mặt tiền trên phố công trường,
-// mỗi session là một công nhân chibi. Rig, đạo cụ, hạt và hoạt ảnh port từ bản Gemini dựng
-// (1 công nhân, biến global) sang factory: mỗi session một rig riêng, cùng một scene.
-// Một scene duy nhất, không phải canvas mỗi tile: browser chỉ cho ~16 WebGL context.
-// Việc thợ hồ (trộn vữa, trát tường, xây gạch…) nằm ở site-actions.js.
-// Đường, đèn giao thông và xe nằm ở site-road.js; bố cục lô và luật chạy xe ở site-street.js.
 import * as THREE from '/vendor/three.module.js';
 import createActions from '/site-actions.js';
 import createRoads from '/site-road.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
   assignCells, assignSeats, columnsFor } from '/site-street.js';
 
-// bản Gemini viết cho r128: màu hex coi là linear và đèn kiểu legacy — giữ y như vậy
-// để ra đúng tông pastel của bản gốc thay vì màu đậm hơn của color management r152+
 THREE.ColorManagement.enabled = false;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const smoothstep = x => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-// cùng công thức với hub → áo trong của công nhân trùng màu avatar session ở dashboard
 const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'vừa xong' : s < 3600 ? `${s / 60 | 0} phút trước` : `${s / 3600 | 0} giờ trước`; };
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 
-// ô của một công nhân trong lô, và giới hạn để cảnh không quá nặng
-// công nhân thu nhỏ cho cân với đồ vật xung quanh; mọi chỗ đặt root.scale phải dùng hằng này
 const WORKER_K = .8;
-// ô rộng hơn vùng làm việc (ZONE) để các session trong lô có khoảng thở
 const CELL_X = 4.1, CELL_Z = 3.5, ZONE_W = 3, ZONE_D = 2.6, ZONE_X = .1, ZONE_Z = -.1,
   SEAT_X = -.4, SEAT_Z = .5,
-  // dải sân phía sau mỗi lô, chừa chỗ cho nhà đang xây và máy móc
   YARD = 2.1,
-  // lô: bề ngang cố định COLS công nhân một hàng, đông thêm thì nối hàng ra phía sau
   COLS = 3, APRON = .9, BACK = YARD + .55,
-  // xúc đất: đứng giữa hố (.38, .14) và đống đất (.82, -.52)
   SHOVEL_AT = { x: .02, z: -.12 },
-  // máy khoan đứng trong tầm với của công nhân đứng ở (-.18, .14), vẫn nằm trong lòng hố
   JACK_AT = { x: .16, z: .14 }, MAX_WORKERS = 40, MAX_LAMPS = 8;
-// đang chạy → việc theo tool vừa dùng (server phân loại thành s.act), không rõ thì khoan
 const RUN_ACT = { edit: 'plaster', write: 'brick', shell: 'mortar', ship: 'barrow', read: 'plan' };
-// giữ mỗi việc tối thiểu từng này để công nhân không đổi liên tục theo từng tool
-const HOLD = 20e3, held = new Map(); // id → { mode, at, running }
-// ngừng làm quá REST_AFTER là rảnh: bỏ xẻng, vào chòi ngồi; quá SLEEP_AFTER thì ngủ gật
+const HOLD = 20e3, held = new Map();
 const REST_AFTER = 15 * 60e3, SLEEP_AFTER = 35 * 60e3;
 const wantsHut = s => !s.demo && !s.running && !s.waiting && Date.now() - s.updated >= REST_AFTER;
-// chờ duyệt → vẫy tay gọi · vừa xong (<15') → xúc đất và quét dọn luân phiên · còn lại → nghỉ
 function modeOf(s) {
   if (s.demo) return s.demo;
   const now = Date.now(), idle = now - s.updated, running = !!s.running, h = held.get(s.id);
@@ -52,9 +32,6 @@ function modeOf(s) {
   if (h?.mode !== want || h.running !== running) held.set(s.id, { mode: want, at: now, running });
   return want;
 }
-// ?demo trên URL: bỏ qua session thật, mỗi hành động một công nhân (?demo=mortar,plaster để chọn).
-// ?demo=lots dựng 6 project giả; ?demo=lots:1,6,2 chọn số session của từng project
-// ?demo=hut: session ngừng làm lâu mau khác nhau để xem chòi nghỉ, một người sắp tròn 15' sẽ tự đi vào
 const DEMO = new URLSearchParams(location.search).get('demo');
 const DEMO_NAMES = ['demo-shop', 'demo-api', 'demo-web', 'demo-app', 'demo-docs', 'demo-data', 'demo-ops', 'demo-lab'];
 function demoLots(counts) {
@@ -65,14 +42,12 @@ function demoLots(counts) {
   }));
 }
 const T0 = Date.now();
-// số phút đã ngừng làm của từng session; 0 = đang chạy
 const demoHut = () => [[0, 5, 14.75, 18, 40], [16, 22, 28, 37, 50, 52], [0, 25]].flatMap((list, p) => list.map((min, i) => ({
   id: `${DEMO_NAMES[p]}-${i}`, title: min ? `nghỉ ${Math.round(min)}'` : 'đang chạy', cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: T0 - min * 60e3, running: !min })));
 const demoSessions = () => DEMO === 'hut' ? demoHut() : DEMO.startsWith('lots') ? demoLots((DEMO.split(':')[1] || '3,2,4,1,2,3').split(',').slice(0, DEMO_NAMES.length).map(Number))
   : (DEMO || Object.keys(ACTIONS).join(',')).split(',').filter(k => ACTIONS[k])
   .map(k => ({ id: 'demo-' + k, title: ACTIONS[k].title, cwd: 'demo', name: 'demo', updated: Date.now(), running: true, demo: k }));
 
-// ───────────── vật liệu dùng chung (giữ nguyên bảng màu Gemini) ─────────────
 const M = {
   skin: std(0xffdbbe, { roughness: .55 }), vest: std(0xff7b29, { roughness: .4 }),
   stripe: std(0xffffff, { emissive: 0xfef08a, emissiveIntensity: .2, roughness: .25 }),
@@ -93,27 +68,20 @@ const M = {
   glass: std(0xbae6fd, { roughness: .15, metalness: .2 }), tail: std(0xef4444, { emissive: 0xdc2626, emissiveIntensity: .8 }),
   beacon: std(0xfbbf24, { emissive: 0xff9f1c, emissiveIntensity: 1, roughness: .2 }),
   hit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-  // công trình và máy móc phía sau: tông nhạt hơn đồ của công nhân để không giành mắt với session
   concrete: std(0x8d9bb0, { roughness: .9 }), brick: std(0xb4705c, { roughness: .9 }), plaster: std(0xcdbd9e, { roughness: .85 }),
   roof: std(0x9a5348, { roughness: .8 }), plank: std(0xa97f52, { roughness: .85 }), rebar: std(0x9a6b58, { roughness: .6, metalness: .3 }),
   rig: std(0xd49a2a, { roughness: .55 }), sand: std(0xc29a62, { roughness: .95 }), bar: std(0xa8433a, { roughness: .4, metalness: .4 }),
   win: std(0xa9cfe0, { emissive: 0xfbbf24, emissiveIntensity: 0, roughness: .25 }),
-  // nền lô màu đất để tách khỏi nhựa đường; lô trống thì cỏ mọc
   ground: std(0x8a6f55, { roughness: .95 }), meadow: std(0x4d8456, { roughness: .95 }), apron: std(0x293548, { roughness: .85 }), drive: std(0x6b7789, { roughness: .9 }),
-  // ba vật liệu phát sáng ban đêm: bóng đèn đường/đèn pha, đèn pha xe, chóp cọc tiêu
   bulb: std(0xfef3c7, { emissive: 0xfbbf24, emissiveIntensity: .08, roughness: .15 }),
   head: std(0xfef9c3, { emissive: 0xfef08a, emissiveIntensity: .15, roughness: .1 }),
   cap: std(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: .15, roughness: .25 }),
 };
-// luồng sáng hình nón: cộng màu nên chồng nhau càng sáng, không ghi depth để không che vật phía sau.
-// ponytail: chỉ bật/tắt visible theo ngày-đêm, không thêm PointLight nào — số đèn thật giữ nguyên cho nhẹ shader.
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 const beamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-// mọi nón sáng đều đánh dấu để theme() bật tắt một lượt
 const glowing = m => (m.userData.glow = true, m);
 const glowCone = (r, h, mat) => glowing(new THREE.Mesh(new THREE.ConeGeometry(r, h, 16, 1, true).translate(0, -h / 2, 0), mat));
 const shirtCache = new Map();
-// ô làm việc tô nhạt theo màu áo → nhìn sàn là biết ô của ai
 const zoneCache = new Map();
 const zoneOf = h => zoneCache.get(h) || zoneCache.set(h, {
   fill: std(new THREE.Color().setHSL(h / 360, .65, .74), { roughness: .9, transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
@@ -125,15 +93,11 @@ const mesh = (geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
   if (shadow) m.castShadow = m.receiveShadow = true; return m;
 };
 
-// tay 2 khớp: vai → bắp tay → khuỷu → cẳng tay → găng. Chiều dài cố định nên khi
-// với tới đạo cụ tay chỉ gập khuỷu chứ không co ngắn lại ("cụt tay")
 const ARM_UP = .14, ARM_FORE = .14, ARM_REACH = ARM_UP + ARM_FORE - .004;
 const _ikD = new THREE.Vector3(), _ikU = new THREE.Vector3(), _ikV = new THREE.Vector3(),
   _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikT = new THREE.Vector3(),
   _DOWN = new THREE.Vector3(0, -1, 0), _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qI = new THREE.Quaternion();
-// pole vector: hướng khuỷu tay chếch ra ngoài và ra sau, không cho khuỷu đâm vào sườn
 const POLE_L = new THREE.Vector3(.95, -.3, -.25), POLE_R = new THREE.Vector3(-.95, -.3, -.25);
-// định lý cosin: góc vai + góc khuỷu để găng tay chạm đúng target (toạ độ trong hệ c.body)
 function reach(c, left, target) {
   const a = left ? c.armL : c.armR, el = left ? c.elbowL : c.elbowR, pole = left ? POLE_L : POLE_R;
   _ikD.subVectors(target, a.position);
@@ -148,10 +112,8 @@ function reach(c, left, target) {
   _qA.setFromUnitVectors(_DOWN, _ikA); a.quaternion.copy(_qA);
   el.quaternion.copy(_qB.setFromUnitVectors(_DOWN, _ikB).premultiply(_qI.copy(_qA).invert()));
 }
-// điểm nắm trên đạo cụ (con của st) → toạ độ trong hệ c.body để đưa vào reach()
 const gripIn = (c, obj) => c.body.worldToLocal(obj.getWorldPosition(_ikT));
 
-// tile bo góc của Gemini: extrude rồi lật xuống, mặt trên nằm ở y = 0
 const rrect = (w, d, r, s = new THREE.Shape()) => { const hw = w / 2, hd = d / 2;
   s.moveTo(-hw + r, -hd); s.lineTo(hw - r, -hd); s.quadraticCurveTo(hw, -hd, hw, -hd + r);
   s.lineTo(hw, hd - r); s.quadraticCurveTo(hw, hd, hw - r, hd); s.lineTo(-hw + r, hd);
@@ -161,15 +123,11 @@ function roundedTile(w, d, thick, r) {
   g.rotateX(Math.PI / 2); return g;
 }
 
-// ───────────── lô đất mặt tiền của một project ─────────────
-// toạ độ trong lô: gốc ở giữa lô; dir = chiều từ đường ra sau lô theo z (-1 lô phía bắc, +1 phía nam).
-// Chỉ bố cục lật theo dir, công nhân và nhà vẫn quay mặt về +z phía camera
 const lotDepth = rows => APRON + rows * CELL_Z + BACK;
 function buildLot(d, dir, vacant) {
   const w = LOT_W, g = new THREE.Group(), front = -dir * d / 2, back = dir * d / 2;
-  const gate = dir * (w / 2 - GATE_IN);   // phía bắc cổng bên trái, phía nam bên phải
+  const gate = dir * (w / 2 - GATE_IN);
   g.add(mesh(roundedTile(w - .1, d - .1, .46, .2), M.earth, 0, -.18, 0));
-  // đá lấm tấm trên mặt cắt đất, rải theo chu vi
   const stoneGeo = new THREE.DodecahedronGeometry(.1, 0);
   for (let i = 0, n = Math.round((w + d) * 1.1); i < n; i++) {
     const side = i % 4, k = ((i * .618) % 1) * .8 - .4, st = mesh(stoneGeo, M.stone, 0, -.36 - (i % 3) * .05, 0, false);
@@ -180,12 +138,10 @@ function buildLot(d, dir, vacant) {
   g.add(mesh(roundedTile(w - .04, d - .04, .12, .22), M.base, 0, -.05, 0));
   g.add(mesh(roundedTile(w, d, .12, .22), vacant ? M.meadow : M.ground, 0, .05, 0));
 
-  // dải mặt tiền sơn tên project, và lối bê tông cho xe vào cổng
   g.add(box(w - .16, .012, APRON - .1, M.apron, 0, .104, front + dir * APRON / 2));
   g.add(box(DRIVE_W - .2, .014, 2.7, M.drive, gate, .106, front + dir * 1.37));
   for (const k of [-.24, .24]) g.add(box(.09, .016, 2.5, M.apron, gate + k, .107, front + dir * 1.3, false));
 
-  // rào thấp dọc mặt tiền, chừa cổng
   const rail = (a, b) => {
     for (let i = 0, n = Math.ceil((b - a) / .9); i <= n; i++) g.add(mesh(new THREE.CylinderGeometry(.028, .032, .26, 8), M.white, a + (b - a) * i / n, .23, front + dir * .08));
     for (const y of [.22, .32]) g.add(box(b - a, .028, .022, M.orange, (a + b) / 2, y, front + dir * .08, false));
@@ -196,7 +152,6 @@ function buildLot(d, dir, vacant) {
     g.add(mesh(new THREE.CylinderGeometry(.055, .065, .56, 10), M.orange, x, .38, front + dir * .1), ball(.066, M.beacon, x, .71, front + dir * .1, false));
   }
 
-  // phía sau lô: bó vỉa + dải cỏ, kèm cụm cỏ và bông hoa vàng
   const bz = back - dir * .36;
   g.add(mesh(new THREE.BoxGeometry(w - .55, .11, .46), M.curb, 0, .13, bz));
   g.add(mesh(new THREE.BoxGeometry(w - .75, .05, .32), M.grass, 0, .19, bz + dir * .02));
@@ -206,19 +161,15 @@ function buildLot(d, dir, vacant) {
   const bar = barricade(); bar.position.set(-w / 2 + .78, .1, back - dir * .94); g.add(bar);
   g.add(cone(gate - dir * (DRIVE_W / 2 + .35), front + dir * 1.2, .2));
 
-  // đĩa bóng mờ dưới lô — cả con phố nổi lơ lửng
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: .28 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.88; shadow.scale.set(w * .6, d * .62, 1);
-  // đom đóm bay trên lô dùng chung hệ hạt của trạm, nên lô cũng cần danh sách hạt riêng
   g.userData = { w, d, dir, front, shadow, bar, particles: [], flyT: 0 };
   return g;
 }
-// chữ trên dải mặt tiền, né phần lối xe vào
 function paintName(g, text) {
   const { w, d, dir, front } = g.userData, n = groundName(text, w - DRIVE_W - .4);
   n.position.set(-dir * (DRIVE_W / 2), .125, front + dir * APRON / 2); g.add(n);
 }
-// lô chưa có project: cỏ mọc, vài tảng đá và đống đất chờ khởi công
 function buildVacant(slot) {
   const d = lotDepth(1), g = buildLot(d, slotDir(slot), true), rnd = seeded('trống' + slot), w = LOT_W - 1.6;
   for (let i = 0; i < 26; i++) g.add(mesh(new THREE.ConeGeometry(.07 + rnd() * .06, .15 + rnd() * .14, 6), M.tuft, (rnd() - .5) * w, .17, (rnd() - .5) * (d - 2.2), false));
@@ -236,18 +187,15 @@ function cone(x, z, rotY) {
   c.add(mesh(new THREE.CylinderGeometry(.062, .155, .36, 16), M.orange, 0, .22, 0));
   c.add(mesh(new THREE.CylinderGeometry(.092, .122, .1, 16), M.white, 0, .23, 0, false));
   c.add(mesh(new THREE.SphereGeometry(.062, 12, 10), M.orange, 0, .4, 0, false));
-  // chóp phản quang trên đỉnh, ban đêm tự phát sáng để thấy mép công trường
   c.add(mesh(new THREE.SphereGeometry(.046, 12, 10), M.cap, 0, .455, 0, false));
   return c;
 }
 
-// cột đèn đường cổ ngỗng trên vỉa hè: bóng phát sáng + luồng sáng nón rọi xuống lòng đường
 function streetLamp() {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(.09, .12, .09, 14), M.rim, 0, .045, 0));
   g.add(mesh(new THREE.TorusGeometry(.082, .02, 8, 14), M.rim, 0, .1, 0, false).rotateX(Math.PI / 2));
   g.add(mesh(new THREE.CylinderGeometry(.04, .052, 1.3, 12), M.rim, 0, .7, 0));
-  // nửa vòng xuyến làm cổ ngỗng: xoay sang mặt phẳng zy nên vắt từ đỉnh cột ra trước đúng .44
   const neck = mesh(new THREE.TorusGeometry(.22, .032, 8, 16, Math.PI), M.rim, 0, 1.35, .22);
   neck.rotation.y = -Math.PI / 2; g.add(neck);
   g.add(mesh(new THREE.ConeGeometry(.17, .13, 16), M.rim, 0, 1.33, .44));
@@ -256,7 +204,6 @@ function streetLamp() {
   return g;
 }
 
-// đèn pha ba chân bỏ quên ở công trường, hai pha chụm xuống chỗ đang đào
 function floodlight() {
   const g = new THREE.Group();
   for (let i = 0; i < 3; i++) {
@@ -285,7 +232,6 @@ function barricade() {
   for (let i = 0; i < 5; i++) b.add(mesh(new THREE.BoxGeometry(.18, .2, .075), i % 2 ? M.white : M.orange, -.36 + i * .18, .4, 0));
   b.add(mesh(new THREE.CylinderGeometry(.06, .07, .045, 12), M.dark, .34, .52, 0, false));
   b.add(mesh(new THREE.SphereGeometry(.062, 14, 12), M.beacon, .34, .58, 0, false));
-  // biển chấm than móc dưới thanh rào, treo lủng lẳng nên đung đưa được theo gió
   const sign = new THREE.Group(); sign.position.set(-.06, .3, .05);
   for (const hx of [-.07, .07]) sign.add(mesh(new THREE.CylinderGeometry(.008, .008, .05, 8), M.slate, hx, -.02, 0, false));
   sign.add(mesh(new THREE.BoxGeometry(.22, .15, .02), M.yellow, 0, -.1, 0),
@@ -295,15 +241,12 @@ function barricade() {
   return b;
 }
 
-// đạo cụ dựng riêng: công nhân cầm, mà công trường vắng người cũng bày ra được
 function buildJack() {
   const g = new THREE.Group();
-  // ghi-đông nằm ngang trước mặt công nhân (trục z) để hai tay nắm hai đầu, không bắt chéo
   const handle = mesh(new THREE.CylinderGeometry(.028, .028, .42, 12), M.slate, 0, .55, 0); handle.rotation.x = Math.PI / 2; g.add(handle);
   g.add(mesh(new THREE.CylinderGeometry(.115, .1, .28, 16), M.yellow, 0, .39, 0));
   g.add(mesh(new THREE.CylinderGeometry(.068, .048, .15, 14), M.slate, 0, .2, 0));
   const bit = mesh(new THREE.ConeGeometry(.04, .2, 12), M.steel, 0, .08, 0); bit.rotation.x = Math.PI; g.add(bit);
-  // công nhân xoay yaw π/2 nên tay trái nằm phía -z của máy khoan
   const gripL = new THREE.Object3D(), gripR = new THREE.Object3D();
   gripL.position.set(0, .55, -.19); gripR.position.set(0, .55, .19); g.add(gripL, gripR);
   g.userData = { bit, gripL, gripR };
@@ -320,8 +263,6 @@ function buildShovel() {
   return g;
 }
 
-// ───────────── sân sau: nhà đang xây dở, giàn giáo, cẩu, máy trộn hồ, xe rùa, xà beng ─────────────
-// ngẫu nhiên nhưng gieo theo tên project: dựng lại cảnh thì mọi thứ vẫn y chỗ cũ
 function seeded(key) {
   let h = 2166136261;
   for (const ch of String(key)) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
@@ -329,24 +270,21 @@ function seeded(key) {
 }
 const box = (w, h, d, mat, x, y, z, shadow) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, shadow);
 const ball = (r, mat, x, y, z, shadow) => mesh(new THREE.SphereGeometry(r, 12, 10), mat, x, y, z, shadow);
-// thanh tròn nối hai điểm: cột, giằng chéo, tay cầm, xà beng
 const UP = new THREE.Vector3(0, 1, 0);
 function rod(a, b, r, mat, shadow) {
   const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), m = mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), mat, 0, 0, 0, shadow);
   m.position.set(...a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(UP, d.normalize());
   return m;
 }
-// gạch xây dùng InstancedMesh: cả bức tường chỉ tốn một draw call
 function bricks(list) {
   const m = new THREE.InstancedMesh(new THREE.BoxGeometry(.2, .095, .1), M.brick, list.length), o = new THREE.Object3D();
   list.forEach(([x, y, z, ry = 0], i) => { o.position.set(x, y, z); o.rotation.y = ry; o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
   m.castShadow = m.receiveShadow = true; return m;
 }
 
-const HOUSE_K = 1.4; // phóng nhà + giàn giáo cho cân với công nhân
-const HW = 1.35, HD = .95; // mặt bằng nhà
+const HOUSE_K = 1.4;
+const HW = 1.35, HD = .95;
 const HOUSES = [
-  // khung bê tông: một sàn đã đổ, tầng trên mới dựng vài cột còn thò thép chờ
   function frameHouse(g, rnd) {
     for (const x of [-HW / 2, 0, HW / 2]) for (const z of [-HD / 2, HD / 2]) g.add(box(.09, .62, .09, M.concrete, x, .39, z));
     g.add(box(HW + .12, .08, HD + .12, M.concrete, 0, .74, 0));
@@ -357,7 +295,6 @@ const HOUSES = [
       for (const o of [-.025, .025]) g.add(rod([x + o, 1.2, z + o], [x + o * 2.2, 1.36, z - o], .008, M.rebar, false));
     });
     g.add(box(HW / 2 + .1, .07, .09, M.concrete, -HW / 4, 1.19, -HD / 2));
-    // cây chống sàn + lưới thép sàn + xô bê tông + bó thép
     for (const x of [-HW / 4, HW / 4]) { g.add(rod([x, .02, 0], [x, .7, 0], .014, M.steel), box(.07, .012, .07, M.steel, x, .008, 0, false)); g.add(rod([x, .12, 0], [x + .1, .02, .12], .007, M.steel, false)); }
     for (let i = 0; i < 6; i++) g.add(rod([-HW / 2 + .06 + i * .22, .79, -HD / 2 + .05], [-HW / 2 + .06 + i * .22, .79, HD / 2 - .05], .007, M.rebar, false));
     for (let i = 0; i < 4; i++) g.add(rod([-HW / 2 + .05, .8, -HD / 2 + .08 + i * .26], [HW / 2 - .05, .8, -HD / 2 + .08 + i * .26], .007, M.rebar, false));
@@ -368,7 +305,6 @@ const HOUSES = [
     for (let r = 0; r < 4; r++) for (let i = 0; i < 3 - (r > 1); i++) wall.push([-HW / 2 + .15 + i * .21 + (r % 2) * .1, .13 + r * .1, -HD / 2]);
     g.add(bricks(wall), ball(.05, M.win, .32, .64, 0, false), rod([.32, .7, 0], [.32, .66, 0], .006, M.dark, false));
   },
-  // tường gạch xây dở: đỉnh tường lởm chởm, chừa ô cửa sổ phía sau và cửa ra vào phía trước
   function brickHouse(g, rnd) {
     const wall = [], N = 6;
     for (let i = 0; i < N; i++) {
@@ -379,7 +315,6 @@ const HOUSES = [
     for (const side of [-1, 1]) for (let i = 0; i < 4; i++)
       for (let r = 0, n = 7 - i - (rnd() * 2 | 0); r < n; r++) wall.push([side * HW / 2, .13 + r * .1, -HD / 2 + .15 + i * .21, Math.PI / 2]);
     g.add(bricks(wall), box(.42, .29, .03, M.win, -.01, .38, -HD / 2, false), box(.5, .035, .13, M.plank, -.01, .545, -HD / 2));
-    // khung cửa sổ + lanh tô + khung cửa ra vào + gạch rơi + khay vữa
     for (const x of [-.23, .21]) g.add(box(.03, .3, .045, M.plank, x, .38, -HD / 2 + .01, false));
     g.add(box(.54, .045, .12, M.concrete, -.01, .6, -HD / 2), box(.015, .29, .02, M.plank, -.01, .38, -HD / 2 + .02, false), box(.42, .015, .02, M.plank, -.01, .38, -HD / 2 + .02, false));
     for (const x of [-.44, -.01]) g.add(box(.045, .38, .06, M.plank, x, .29, HD / 2));
@@ -387,7 +322,6 @@ const HOUSES = [
     const loose = []; for (let i = 0; i < 5; i++) loose.push([HW / 2 + .1 + rnd() * .1, .05, -.3 + rnd() * .6, rnd() * 3]); g.add(bricks(loose));
     g.add(box(.26, .03, .2, M.plank, -HW / 2 - .16, .015, HD / 2 - .2), box(.2, .025, .15, M.sand, -HW / 2 - .16, .04, HD / 2 - .2, false), rod([-HW / 2 - .1, .06, HD / 2 - .15], [-HW / 2 - .02, .1, HD / 2 - .05], .008, M.steel, false));
   },
-  // nhà đang lợp mái: tường tô xong, vì kèo đã gác, ngói mới lợp được một bên
   function roofHouse(g) {
     g.add(box(HW, .68, HD, M.plaster, 0, .42, 0));
     g.add(box(.24, .4, .02, M.dark, -.34, .28, HD / 2 + .005, false));
@@ -399,7 +333,6 @@ const HOUSES = [
     const len = Math.hypot(HD / 2 + .08, top - eave), a = Math.atan2(top - eave, HD / 2 + .08);
     const slope = (k, x, w) => { const m = box(w, .04, len, M.roof, x, (top + eave) / 2 + .025, k * (HD / 2 + .08) / 2); m.rotation.x = k * a; g.add(m); };
     slope(-1, 0, HW + .12); slope(1, -HW / 4 - .03, HW / 2);
-    // hàng ngói, thanh mè phần chưa lợp, diềm mái, ống khói, khung cửa, thang
     const onSlope = (k, t, x, w, mat) => { const m = box(w, .02, .03, mat, x, top - (top - eave) * t + .05, k * (HD / 2 + .08) * t); m.rotation.x = k * a; g.add(m); };
     for (let j = 1; j <= 7; j++) { onSlope(-1, j / 8, 0, HW + .12, M.bar); onSlope(1, j / 8, -HW / 4 - .03, HW / 2, M.bar); onSlope(1, j / 8, HW / 4 + .03, HW / 2 - .06, M.plank); }
     g.add(box(HW + .16, .035, .04, M.plank, 0, eave - .005, -HD / 2 - .1, false), box(HW + .16, .035, .04, M.plank, 0, eave - .005, HD / 2 + .1, false));
@@ -411,7 +344,6 @@ const HOUSES = [
   },
 ];
 
-// giàn giáo ôm hông nhà: chân ống thép, sàn ván hai tầng, giằng chéo mặt ngoài
 function scaffold(len = 1.05) {
   const g = new THREE.Group(), xs = [-.15, .15], zs = [-len / 2, 0, len / 2];
   for (const x of xs) for (const z of zs) g.add(rod([x, 0, z], [x, 1.2, z], .018, M.steel));
@@ -420,7 +352,6 @@ function scaffold(len = 1.05) {
     for (const x of xs) g.add(rod([x, y + .2, -len / 2], [x, y + .2, len / 2], .012, M.steel, false));
   }
   g.add(rod([.15, 0, -len / 2], [.15, .5, 0], .011, M.steel, false), rod([.15, .5, 0], [.15, .95, len / 2], .011, M.steel, false));
-  // chi tiết: đế cột, khớp nối, tay vịn giữa + ván chân, giằng hai đầu và mặt trong, xô vữa, ván tựa
   for (const x of xs) for (const z of zs) { g.add(box(.06, .012, .06, M.steel, x, .006, z, false)); for (const y of [.5, .95]) g.add(ball(.026, M.dark, x, y, z, false)); }
   for (const y of [.5, .95]) for (const x of xs) {
     g.add(rod([x, y + .1, -len / 2], [x, y + .1, len / 2], .01, M.steel, false), box(.016, .05, len + .04, M.plank, x + Math.sign(x) * .01, y + .045, 0, false));
@@ -434,7 +365,6 @@ function scaffold(len = 1.05) {
   return g;
 }
 
-// cẩu tháp mini: cần quay và tời lên xuống, chỉ chạy khi lô có session đang chạy
 function crane() {
   const g = new THREE.Group(), H = 1.95;
   g.add(box(.3, .09, .3, M.concrete, 0, .045, 0));
@@ -454,7 +384,6 @@ function crane() {
   return g;
 }
 
-// máy trộn hồ: thùng nghiêng trên khung hai bánh, thùng quay khi lô có việc
 function mixer() {
   const g = new THREE.Group();
   for (const z of [-.15, .15]) {
@@ -474,7 +403,6 @@ function mixer() {
   return g;
 }
 
-// xe rùa chở cát
 function wheelbarrow() {
   const g = new THREE.Group();
   const tray = mesh(new THREE.CylinderGeometry(.2, .13, .15, 4).rotateY(Math.PI / 4), M.mug, .02, .23, 0); tray.scale.set(1.35, 1, 1); g.add(tray);
@@ -484,13 +412,11 @@ function wheelbarrow() {
   g.add(wheel);
   for (const z of [-.11, .11]) g.add(rod([.25, .09, z * .4], [-.14, .19, z], .014, M.slate), rod([-.14, .19, z], [-.38, .26, z * 1.25], .014, M.slate),
     rod([-.38, .26, z * 1.25], [-.46, .275, z * 1.3], .022, M.dark, false), rod([-.12, .19, z], [-.15, 0, z * 1.15], .014, M.slate));
-  // trái trước, phải sau: mũi xe +x thì tay trái công nhân ở phía -z
   const grips = [-1, 1].map(k => { const o = new THREE.Object3D(); o.position.set(-.42, .268, k * .14); g.add(o); return o; });
   g.userData = { wheel, heap, grips };
   return g;
 }
 
-// chồng gạch trên pallet, xà beng dựng tựa bên cạnh
 function brickStack() {
   const g = new THREE.Group(), list = [];
   for (let r = 0; r < 3; r++) for (let i = 0; i < 2 - (r === 2); i++) for (let k = 0; k < 2; k++) list.push([-.11 + i * .215, .11 + r * .1, -.056 + k * .112]);
@@ -500,7 +426,6 @@ function brickStack() {
   return g;
 }
 
-// mỗi project bốc một kiểu nhà rồi nhớ luôn trong trình duyệt; ưu tiên kiểu đang ít dùng để các lô không giống hệt nhau
 function houseOf(key, roll) {
   let seen = {}; try { seen = JSON.parse(localStorage.getItem('siteHouses')) || {}; } catch {}
   if (!HOUSES[seen[key]]) {
@@ -510,26 +435,21 @@ function houseOf(key, roll) {
   return HOUSES[seen[key]];
 }
 
-// chòi nghỉ: sàn ván, cột tre, vách lửng sau lưng, mái lá hai dốc, ghế dài, bàn trà, đèn lồng.
-// Mái chỉ đua ra trước tới ngang mặt người ngồi nên nhìn chếch từ trên vẫn thấy mặt
-const HUT_SEATS = 4, SEAT_GAP = .75, HUT_W = HUT_SEATS * SEAT_GAP + .75, TABLE = .4; // TABLE: bề ngang chừa cho bàn trà
+const HUT_SEATS = 4, SEAT_GAP = .75, HUT_W = HUT_SEATS * SEAT_GAP + .75, TABLE = .4;
 const seatX = i => (i - (HUT_SEATS - 1) / 2) * SEAT_GAP - TABLE / 2;
 const HUT_BACK = -.62, HUT_FRONT = .2, RIDGE = { y: 2.08, z: -.35 }, EAVE = { y: 1.65, half: .6 };
 function restHut() {
   const g = new THREE.Group(), w = HUT_W / 2, mid = (HUT_BACK + HUT_FRONT) / 2;
   g.add(box(HUT_W + .16, .02, 1.12, M.plank, 0, .008, mid, false));
   for (let i = 1; i < 6; i++) g.add(box(HUT_W + .16, .004, .012, M.crate, 0, .019, HUT_BACK - .15 + i * .187, false));
-  // cột tre có đốt, kê trên đá tảng
   for (const x of [-w, w]) for (const z of [HUT_BACK, HUT_FRONT]) {
     g.add(rod([x, 0, z], [x, 1.75, z], .038, M.bamboo), box(.13, .05, .13, M.stone, x, .025, z, false));
     for (const y of [.45, .95, 1.4]) g.add(mesh(new THREE.CylinderGeometry(.045, .045, .025, 8), M.wood, x, y, z, false));
   }
-  // vách lửng phía sau + tay vịn hai đầu
   for (let x = -w + .14; x < w - .1; x += .15) g.add(rod([x, .02, HUT_BACK], [x, .55, HUT_BACK], .017, M.bamboo, false));
   for (const y of [.2, .56]) g.add(rod([-w, y, HUT_BACK], [w, y, HUT_BACK], .022, M.wood, false));
   for (const x of [-w, w]) g.add(rod([x, .42, HUT_BACK], [x, .42, HUT_FRONT], .022, M.wood, false), rod([x, .02, HUT_BACK], [x, .42, HUT_FRONT], .012, M.bamboo, false));
   for (const z of [HUT_BACK, HUT_FRONT]) g.add(rod([-w - .05, 1.63, z], [w + .05, 1.63, z], .028, M.bamboo));
-  // mái lá: mỗi dốc một tấm lót, ba lớp lá chồng nhau và hàng tua rủ ở diềm
   const rise = RIDGE.y - EAVE.y, len = Math.hypot(EAVE.half, rise) + .04, a = Math.atan2(rise, EAVE.half), span = HUT_W + .36;
   for (const k of [-1, 1]) {
     const slope = new THREE.Group(); slope.position.set(0, (RIDGE.y + EAVE.y) / 2, RIDGE.z + k * EAVE.half / 2); slope.rotation.x = k * a; g.add(slope);
@@ -543,19 +463,15 @@ function restHut() {
   }
   fringe.castShadow = true; g.add(fringe);
   g.add(rod([-span / 2 - .06, RIDGE.y + .07, RIDGE.z], [span / 2 + .06, RIDGE.y + .07, RIDGE.z], .045, M.bamboo));
-  // đầu hồi: hai thanh kèo bắt chéo nhô khỏi nóc
   for (const x of [-w - .12, w + .12]) for (const k of [-1, 1])
     g.add(rod([x, EAVE.y, RIDGE.z + k * EAVE.half * .95], [x, RIDGE.y + .2, RIDGE.z - k * .15], .018, M.wood, false));
-  // ghế dài trải chiếu
   const bench = HUT_W - TABLE - .22, bx = -TABLE / 2;
   g.add(box(bench, .05, .3, M.crate, bx, .115, -.04), box(bench - .08, .008, .26, M.straw, bx, .144, -.04, false));
   for (const x of [-bench / 2 + .1, 0, bench / 2 - .1]) g.add(box(.07, .1, .26, M.wood, bx + x, .05, -.04));
-  // bàn trà ở đầu ghế: ấm, hai cái cốc
   const tx = w - .27;
   g.add(box(.34, .035, .34, M.wood, tx, .22, 0), box(.07, .2, .07, M.crate, tx, .11, 0));
   g.add(mesh(new THREE.CylinderGeometry(.052, .052, .17, 12), M.flask, tx - .04, .325, -.05), mesh(new THREE.CylinderGeometry(.042, .052, .04, 12), M.white, tx - .04, .43, -.05, false));
   for (const [x, z] of [[.09, .02], [.02, .1]]) g.add(mesh(new THREE.CylinderGeometry(.034, .029, .06, 10), M.mug, tx + x, .27, z, false));
-  // nón lá treo trên vách, đèn lồng treo ở diềm trước sáng lên khi trời tối
   const hat = mesh(new THREE.ConeGeometry(.2, .11, 18), M.straw, w - .3, .78, HUT_BACK + .05); hat.rotation.x = Math.PI / 2; g.add(hat);
   g.add(rod([w - .3, .8, HUT_BACK], [w - .3, 1.63, HUT_BACK], .005, M.dark, false));
   const lx = -w + .2;
@@ -564,13 +480,10 @@ function restHut() {
   return g;
 }
 
-// bày sân sau của một lô; side = phía đặt nhà (+1 phải, -1 trái)
 function addYard(g, w, d, key, side) {
   const { dir } = g.userData, rnd = seeded(key), s = side || (rnd() < .5 ? -1 : 1);
-  // lô phía nam có sân sau nằm gần camera: đẩy sát mép sau hơn cho đỡ che công nhân
   const z = dir * (d / 2 - (dir > 0 ? 1.15 : 1.55));
   if (!side) g.userData.bar.position.x = -s * (w / 2 - .7);
-  // dz dương = nhích về phía đường
   const put = (o, x, dz, ry = 0) => { o.position.set(x, .1, z - dir * dz); o.rotation.y = ry; g.add(o); return o; };
   const house = put(new THREE.Group(), s * (w / 2 - 1.9), 0);
   house.add(box(HW + .16, .07, HD + .16, M.base, 0, .035, 0));
@@ -580,13 +493,11 @@ function addYard(g, w, d, key, side) {
   const cr = put(crane(), s * (w / 2 - 3.1), -.5);
   const base = Math.atan2(-.55, s * .8); cr.userData.set(base, .45);
   const mx = put(mixer(), -s * (w / 2 - 1.5), .15, s > 0 ? Math.PI + .35 : -.35);
-  // lô có người thì giữa sân là chòi nghỉ; công trường vắng (cho sẵn side, hẹp hơn) bày gạch và xe rùa
   if (side) { put(brickStack(), -s * .62, -.38, rnd() - .5); put(wheelbarrow(), -s * .12, .46, rnd() * 5); }
   else { const hut = g.userData.hut = put(restHut(), -s * .75, 0); hut.position.z = dir * (d / 2 - 1.45); }
   g.userData.works = { crane: cr, drum: mx.userData.drum, base, t: rnd() * 9 };
 }
 
-// session trong lô đang chạy thì cẩu quay, máy trộn quay; không ai chạy thì đứng im
 function work(g, dt, busy) {
   const u = g.userData.works; if (!u || !busy) return;
   const t = (u.t += dt);
@@ -594,13 +505,9 @@ function work(g, dt, busy) {
   u.drum.rotation.y += 3.4 * dt;
 }
 
-// ───────────── chỗ làm của một công nhân: rig + dụng cụ + hố + đống đất ─────────────
-// toạ độ giữ nguyên hệ của Gemini (gốc = tâm tile cũ, mặt đường y = .10), nên các
-// con số trong hoạt ảnh bên dưới dùng lại được nguyên văn
 function buildStation(s) {
   const h = hue(s.id || s.title), st = new THREE.Group(), shirt = shirtOf(h), zm = zoneOf(h);
 
-  // ô riêng: nền nhạt + viền đậm + 4 cọc góc
   const zone = new THREE.Group(); zone.position.set(ZONE_X, .101, ZONE_Z);
   const fill = mesh(new THREE.ShapeGeometry(rrect(ZONE_W, ZONE_D, .28), 6).rotateX(-Math.PI / 2), zm.fill); fill.castShadow = false; zone.add(fill);
   const ring = rrect(ZONE_W, ZONE_D, .28); ring.holes.push(rrect(ZONE_W - .1, ZONE_D - .1, .23, new THREE.Path()));
@@ -610,7 +517,6 @@ function buildStation(s) {
     zone.add(mesh(new THREE.CylinderGeometry(.025, .03, .26, 8), M.white, x, .13, z), mesh(new THREE.SphereGeometry(.05, 10, 8), shirt, x, .28, z)); }
   st.add(zone);
 
-  // góc nghỉ: thùng gỗ làm ghế + thùng nhỏ đặt bình trà và cốc
   st.add(mesh(new THREE.BoxGeometry(.38, .14, .32), M.crate, SEAT_X, .17, SEAT_Z - .04));
   const tea = new THREE.Group(); tea.position.set(SEAT_X - .44, .1, SEAT_Z - .12);
   tea.add(mesh(new THREE.BoxGeometry(.24, .16, .24), M.crate, 0, .08, 0));
@@ -619,7 +525,6 @@ function buildStation(s) {
   mug.add(mesh(new THREE.CylinderGeometry(.045, .038, .075, 14), M.mug), mesh(new THREE.CircleGeometry(.04, 14).rotateX(-Math.PI / 2), M.tea, 0, .033, 0, false));
   tea.add(mug); st.add(tea);
 
-  // hố nhựa đường bị khoan + viền sỏi
   const pit = new THREE.Group(); pit.position.set(.38, .105, .14);
   const hole = mesh(new THREE.CylinderGeometry(.42, .39, .03, 8), M.soil); hole.scale.set(1.12, 1, .9); hole.castShadow = false; pit.add(hole);
   const pebGeo = new THREE.DodecahedronGeometry(.08, 0);
@@ -646,7 +551,6 @@ function buildStation(s) {
   for (const sx of [-.09, .09]) c.body.add(mesh(new THREE.BoxGeometry(.042, .28, .43), M.stripe, sx, .18, 0, false));
   c.body.add(mesh(new THREE.BoxGeometry(.075, .29, .05), shirt, 0, .17, .198, false));
 
-  // vai đặt ngoài mép áo phản quang để bắp tay không bị thân áo nuốt khi xoay
   const arm = side => { const p = new THREE.Group(); p.position.set(side * .23, .29, 0);
     p.add(mesh(new THREE.SphereGeometry(.078, 12, 12), shirt, 0, 0, 0, false));
     p.add(mesh(new THREE.CylinderGeometry(.068, .062, ARM_UP, 12), M.skin, 0, -ARM_UP / 2, 0));
@@ -658,7 +562,6 @@ function buildStation(s) {
   c.armL = arm(1); c.armR = arm(-1);
   c.elbowL = c.armL.userData.elbow; c.elbowR = c.armR.userData.elbow;
   c.gloveL = c.elbowL.userData.glove; c.gloveR = c.elbowR.userData.glove;
-  // cốc treo dưới cẳng tay phải nên nó theo cả khuỷu tay chứ không chỉ theo vai
   c.mug = mug; c.cup = mug.clone(); c.cup.position.set(0, -.2, .05); c.cup.scale.setScalar(1.5); c.cup.visible = false; c.elbowR.add(c.cup);
 
   c.head = new THREE.Group(); c.head.position.set(0, .36, 0); c.body.add(c.head);
@@ -700,17 +603,14 @@ function buildStation(s) {
   return st;
 }
 
-// ───────────── đi lại: mọi đường đi nằm gọn trong ô của công nhân, toạ độ [x, z] ─────────────
 const SEAT = [SEAT_X, SEAT_Z], FRONT = [-.35, .78], LEFT = [-.82, 0], BACK_L = [-.75, -.7], BACK_M = [.18, -.76], FRONT_R = [.8, .74],
   PACE_A = [-.2, .76], PACE_B = [.6, .76], ENTRY = new THREE.Vector3(-.95, .1, .86),
   SPOT = { wait: PACE_A, rest: SEAT },
-  // rảnh thì đi một vòng: ra sau ngó nghiêng, vòng lên trước vươn vai rồi về ghế
   STROLL = [{ path: [SEAT, FRONT, LEFT, BACK_L, BACK_M] }, { pause: 2.2, act: 'look' }, { path: [BACK_M, BACK_L, LEFT, FRONT, FRONT_R] },
     { pause: 2.4, act: 'stretch' }, { path: [FRONT_R, FRONT, SEAT] }];
 const STROLL_SPEED = .55, TRAVEL_SPEED = .8;
 const segLen = (p, i) => Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
 const pathLen = p => p.reduce((sum, _, i) => i ? sum + segLen(p, i) : 0, 0);
-// vị trí và hướng mặt sau khi đi được quãng s; hết đường thì trả null
 function pathAt(p, s) {
   for (let i = 1; i < p.length; i++) {
     const len = segLen(p, i);
@@ -719,7 +619,6 @@ function pathAt(p, s) {
   }
   return null;
 }
-// bước chân theo quãng đường đi được nên không bị trượt chân; quay người từ từ ở khúc cua
 function walkPose(c, at, s, dt) {
   const ph = s * 11, sw = Math.sin(ph), turn = Math.atan2(Math.sin(at.yaw - c.root.rotation.y), Math.cos(at.yaw - c.root.rotation.y));
   c.root.position.set(at.x, .1 + Math.abs(Math.cos(ph)) * .035, at.z); c.root.rotation.y += turn * Math.min(1, dt * 12);
@@ -730,7 +629,6 @@ function walkPose(c, at, s, dt) {
 }
 function route(fromStance, pos, stance) {
   const a = [pos.x, pos.z], p = [a];
-  // đứng dậy khỏi ghế hay về ghế đều vòng qua phía trước, khỏi đi xuyên thùng gỗ
   if (fromStance === 'rest' && Math.hypot(a[0] - SEAT_X, a[1] - SEAT_Z) < .1) p.push(FRONT);
   if (stance === 'rest' && a[0] < -.4 && a[1] < -.3) p.push(LEFT);
   if (stance === 'rest' || fromStance === 'new') p.push(FRONT);
@@ -738,37 +636,30 @@ function route(fromStance, pos, stance) {
   return p;
 }
 
-// chỗ ngồi trong chòi, toạ độ trong hệ của ô
 function seatSpot(st) {
   const h = st.parent.userData.hut.position;
   return [h.x + seatX(st.userData.seat) - st.position.x, h.z - st.position.z + .04];
 }
-// đường từ góc nghỉ của ô vào ghế trong chòi: ra khe giữa hai ô, đi dọc khe tới sân sau, rồi vào từ phía trước ghế
 function hutPath(st) {
   const { hut, dir, d } = st.parent.userData, [x, z] = seatSpot(st), hx = hut.position.x - st.position.x;
   const gap = ZONE_X + (hx > ZONE_X ? 1 : -1) * CELL_X / 2, aisle = dir * (d / 2 - 2.4) - st.position.z, front = z + .46;
   const p = [FRONT, [gap, FRONT[1]], [gap, aisle]];
-  // lô phía nam: mặt chòi quay ra sau lô, phải vòng qua đầu chòi
   if (dir > 0) { const end = hx + (gap > hx ? 1 : -1) * (HUT_W / 2 + .25); p.push([end, aisle], [end, front]); }
   p.push([x, front], [x, z]);
   return p;
 }
-// đoạn đường còn lại để vào chòi (hoặc đã đi để ra), tính từ chỗ đang đứng
 const nearest = (p, a) => p.reduce((best, q, i) => Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(p[best][0] - a[0], p[best][1] - a[1]) ? i : best, 0);
 function pathTo(st, from, stance) {
   const a = [from.pos.x, from.pos.z], p = hutPath(st);
-  // đang ở ngoài ô của mình (trong chòi hoặc giữa đường) thì đi tiếp / quay lại theo đúng lối đó
   const out = from.hut, i = out ? nearest(p, a) : 0;
   if (stance === 'hut') return [a, ...p.slice(i)];
   return [a, ...p.slice(0, i + 1).reverse(), ...route('hut', { x: FRONT[0], z: FRONT[1] }, stance).slice(1)];
 }
 
-// bộ đạo cụ của một việc, dựng lần đầu công nhân làm tới rồi giữ lại
 function kitOf(st, mode) {
   const u = st.userData; if (u.kits[mode]) return u.kits[mode];
   const kit = u.kits[mode] = ACTIONS[mode].build(st);
   if (kit.props) st.add(kit.props);
-  // đồ cầm tay đặt trong hệ của ô, trừ món đã gắn sẵn lên thân / tay
   for (const o of kit.held) if (!o.parent) st.add(o);
   return kit;
 }
@@ -776,7 +667,6 @@ function hideTools(st) {
   const u = st.userData; u.c.jack.visible = u.c.shovel.visible = false;
   for (const kit of Object.values(u.kits)) for (const o of kit.held) o.visible = false;
 }
-// bày đạo cụ của việc đang làm, cất đạo cụ của việc khác
 function dress(st) {
   const u = st.userData, A = ACTIONS[u.mode], kit = A && kitOf(st, u.mode);
   for (const k of Object.values(u.kits)) if (k.props) k.props.visible = k === kit;
@@ -786,7 +676,6 @@ function dress(st) {
   return kit;
 }
 
-// tư thế gốc khi đã tới chỗ làm
 function settle(st) {
   const u = st.userData, c = u.c, A = ACTIONS[u.mode], kit = dress(st);
   c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
@@ -797,17 +686,14 @@ function settle(st) {
   for (const o of kit?.held || []) o.visible = true;
 }
 
-// chỗ và tư thế hiện tại; hut = đang ngồi trong chòi hoặc đang trên đường ra vào chòi
 const whereIs = st => { const u = st.userData; return { stance: u.stance, pos: u.c.root.position.clone(), yaw: u.c.root.rotation.y, hut: u.stance === 'hut' || !!u.go?.hut }; };
 
-// đổi việc thì đi bộ tới chỗ mới thay vì nhảy cóc. u.from là chỗ cũ khi cảnh vừa được dựng lại
 function setMode(st, mode) {
   const u = st.userData, c = u.c, stance = u.s.waiting ? 'wait' : mode; if (u.stance === stance) return;
   const from = u.from || (u.stance && whereIs(st));
   u.from = null; u.mode = mode; u.stance = stance; u.act = '';
   settle(st);
   if (!from) return;
-  // đang đi dính tới chòi mà cảnh dựng lại thì tính lại đường: sân sau có thể đã lùi ra xa
   if (from.stance !== stance || (u.go && (u.go.hut || stance === 'hut'))) {
     const hut = from.hut || stance === 'hut';
     u.go = { path: hut ? pathTo(st, from, stance) : route(from.stance, from.pos, stance), s: 0, hut };
@@ -816,7 +702,6 @@ function setMode(st, mode) {
   hideTools(st); c.root.position.copy(from.pos); c.root.rotation.y = from.yaw;
 }
 
-// đang trên đường tới chỗ làm; tới nơi thì bắt đầu chu kỳ từ đầu
 function travel(st, dt) {
   const u = st.userData, c = u.c, at = pathAt(u.go.path, u.go.s += dt * TRAVEL_SPEED);
   if (!at) { u.go = null; u.t = 0; u.beat = -1; settle(st); return; }
@@ -824,16 +709,13 @@ function travel(st, dt) {
   walkPose(c, at, u.go.s, dt);
 }
 
-// ───────────── hạt hoạt hình: bụi, sao, cục đất, giọt mồ hôi ─────────────
 const puffGeo = new THREE.SphereGeometry(.072, 10, 10), cubeGeo = new THREE.BoxGeometry(.068, .068, .068);
 const sparkGeo = new THREE.OctahedronGeometry(.042, 0), sweatGeo = new THREE.SphereGeometry(.026, 8, 8);
 const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a }), sweatDropMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-// lá khô bay ngang công trường vắng: vật liệu dùng chung nên đừng dispose khi hạt chết
 const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b), std(0xef4444), std(0x84cc16)];
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
 const DROPS = { water: [sweatGeo, sweatDropMat, 2, -.3, 1], grit: [cubeGeo, M.stone, 3, .5, .55],
   plaster: [cubeGeo, M.plaster, 2, .15, .45], sand: [cubeGeo, M.sand, 4, .35, .75] };
-// tên project sơn lên dải mặt tiền của lô, như chữ kẻ trên mặt đường
 const groundName = (name, w) => {
   const H = .4, PX = 160, up = name.toUpperCase(), cv = document.createElement('canvas'), x = cv.getContext('2d'), f = px => `800 ${px}px system-ui, sans-serif`;
   let px = 112; x.font = f(px); x.letterSpacing = '6px';
@@ -844,7 +726,7 @@ const groundName = (name, w) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(tw / PX * H, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.userData.gname = true; return m;
 };
-let zMat = null; // chữ Z vẽ bằng canvas, tạo lần đầu cần tới
+let zMat = null;
 const zSprite = () => {
   if (!zMat) { const cv = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = cv.getContext('2d');
     x.font = '900 52px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 8; x.strokeStyle = '#fff';
@@ -864,7 +746,6 @@ function spawn(st, pos, kind) {
   if (kind === 'leaf') { const m = mesh(leafGeo, leafMats[Math.random() * 3 | 0], 0, 0, 0, false); m.scale.set(1, .35, .75);
     return add(m, V(1.35 + Math.random() * .5, -.05, R() * .3), 0, 'leaf', 4); }
   if (kind === 'fly') {
-    // đom đóm hai lớp: lõi trắng vàng đặc + hào quang cộng màu to hơn, cả hai cùng nhấp nháy
     const core = new THREE.Mesh(sweatGeo, new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, depthWrite: false })),
       halo = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xbef264, transparent: true, opacity: .4, depthWrite: false, blending: THREE.AdditiveBlending })),
       grp = new THREE.Group();
@@ -877,7 +758,6 @@ function spawn(st, pos, kind) {
       add(m, V(R() * 1.1 - .3, 1.2 + Math.random() * .5, R() * 1.1), -5.5, 'solid', .5); }
     return;
   }
-  // giọt nước, vụn vữa, cát: rơi rồi nảy trên mặt đường
   if (DROPS[kind]) {
     const [geo, mat, n, lift, size] = DROPS[kind];
     for (let i = 0; i < n; i++) { const m = new THREE.Mesh(geo, mat); m.scale.setScalar(size);
@@ -915,7 +795,6 @@ function stepParticles(st, dt) {
   }
 }
 
-// ───────────── hoạt ảnh — nguyên văn bản Gemini, đổi state global sang state từng rig ─────────────
 function animate(st, dt) {
   const u = st.userData, c = u.c, t = (u.t += dt);
 
@@ -924,7 +803,6 @@ function animate(st, dt) {
   if (u.blinking) {
     if (u.blinkTimer < .13) c.eyeL.scale.y = c.eyeR.scale.y = .1;
     else { c.eyeL.scale.y = c.eyeR.scale.y = 1; u.blinking = false; u.blinkTimer = 0; }
-  // ngủ / nhấp trà tự nhắm mắt ở dưới, nên mỗi frame mở mắt lại trước
   } else c.eyeL.scale.y = c.eyeR.scale.y = 1;
 
   if (u.go) { travel(st, dt); stepParticles(st, dt); return; }
@@ -940,7 +818,6 @@ function animate(st, dt) {
     A.tick(st, u.kits[u.mode], t, dt);
   } else if (!u.s.waiting) idle(st, t, dt);
   else {
-    // chờ duyệt: ra mép ô vẫy tay gọi, lau mồ hôi "phù!", rồi sốt ruột đi sang đầu kia vẫy tiếp
     const phase = t % 6.5, bob = Math.abs(Math.sin(t * 3.8)), waving = phase < 3.2;
     const lane = Math.floor(t / 6.5) % 2 ? [PACE_B, PACE_A] : [PACE_A, PACE_B], s = (phase - 5) * STROLL_SPEED;
     u.act = ''; c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.body.rotation.x = 0; c.head.rotation.y = 0;
@@ -958,10 +835,8 @@ function animate(st, dt) {
   stepParticles(st, dt);
 }
 
-// ───────────── rảnh: ra góc nghỉ — uống trà nóng, ngồi đung đưa chân, rảnh lâu thì ngủ gật ─────────────
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();
 const localOf = (st, obj, dy = 0) => st.worldToLocal(obj.getWorldPosition(_w)).add(V(0, dy, 0));
-// đi dạo: trả về false khi đã hết vòng
 function stroll(st, time, dt) {
   const u = st.userData, c = u.c; let walked = 0;
   for (const leg of STROLL) {
@@ -993,10 +868,8 @@ function idle(st, t, dt) {
   c.elbowL.rotation.set(-.4, 0, 0); c.elbowR.rotation.set(-.4, 0, 0);
 
   if (act === 'tea') {
-    // nhấp một ngụm rồi hạ cốc xuống đùi, hơi trà bốc lên khi cốc ở dưới
     const p = (t % 4.5) / 4.5, k = p < .4 ? Math.sin(p / .4 * Math.PI) : 0;
     c.legL.rotation.x = c.legR.rotation.x = -1.35;
-    // cốc nằm dưới cẳng tay nên bù cả góc vai lẫn góc khuỷu để miệng cốc luôn ngửa lên
     c.armR.rotation.set(lerp(-.85, -2.15, k), 0, lerp(.25, .6, k)); c.elbowR.rotation.set(lerp(-.4, -.1, k), 0, 0);
     c.cup.rotation.x = -(c.armR.rotation.x + c.elbowR.rotation.x) - .35 * k;
     c.head.rotation.set(-.25 * k, .15 * (1 - k), 0);
@@ -1022,24 +895,19 @@ function idle(st, t, dt) {
   }
 }
 
-// ───────────── việc thợ hồ: định nghĩa ở site-actions.js, dùng chung đồ nghề của file này ─────────────
 const ACTIONS = createActions({ THREE, M, std, mesh, box, ball, rod, bricks, wheelbarrow, V, lerp, smoothstep,
   reach, gripIn, walkPose, pathAt, pathLen, spawn, ARM_FORE, WALK_SPEED: STROLL_SPEED, LEFT, BACK_L, BACK_M, SHOVEL_AT, JACK_AT });
 
-// ───────────── phố công trường: định nghĩa ở site-road.js, dùng chung đồ nghề của file này ─────────────
 const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing });
 
-// ───────────── công trường vắng người: dựng khi không có session nào trong 60' ─────────────
 const EMPTY_W = 5.2, LEAN = V(1.16, .58, .1);
 function buildEmptyLot(slot) {
-  // đạo cụ bày gọn trong khoảng EMPTY_W giữa lô; toạ độ z tính cho lô phía bắc
   const w = EMPTY_W, d = lotDepth(1), g = buildLot(d, slotDir(slot)), tape = [];
   addYard(g, w, d, 'vắng', 1);
   g.userData.bar.position.x = -w / 2 + .78;
   paintName(g, 'tạm nghỉ');
   g.add(cone(-w / 2 + .62, d / 2 - .88, .2), cone(w / 2 - .55, d / 2 - .98, -.3));
 
-  // dây cảnh báo vàng-đen căng giữa hai cọc tiêu, võng xuống ở giữa như dây thật
   const a = V(-w / 2 + .62, .46, d / 2 - .88), b = V(w / 2 - .55, .46, d / 2 - .98), n = 18;
   const yaw = -Math.atan2(b.z - a.z, b.x - a.x), seg = new THREE.BoxGeometry(a.distanceTo(b) / n * 1.1, .05, .008);
   for (const end of [a, b]) { const r = mesh(new THREE.TorusGeometry(.072, .014, 8, 14), M.dash, end.x, end.y - .02, end.z, false); r.rotation.x = Math.PI / 2; g.add(r); }
@@ -1049,7 +917,6 @@ function buildEmptyLot(slot) {
     g.add(m); tape.push({ m, u, yaw, y: m.position.y, z: m.position.z });
   }
 
-  // đồ nghề bỏ lại trên vỉa hè: mũ bảo hộ úp, hộp đồ nghề, bình giữ nhiệt còn bốc khói
   const sz = -d / 2 + .36, hat = new THREE.Group(); hat.position.set(-.62, .185, sz); hat.rotation.set(.08, .52, -.06);
   hat.add(mesh(new THREE.SphereGeometry(.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * .52), M.hat));
   const brim = mesh(new THREE.CylinderGeometry(.2, .215, .025, 18), M.hat, 0, .01, .025); brim.scale.z = 1.15; hat.add(brim);
@@ -1068,28 +935,22 @@ function buildEmptyLot(slot) {
     mesh(new THREE.CylinderGeometry(.055, .055, .026, 14), M.steel, 0, .155, 0, false));
   g.add(flask);
 
-  // ụ đất giữa công trường, xẻng cắm thẳng trên đỉnh
   const pile = new THREE.Group(); pile.position.set(.55, .11, .45); g.add(pile);
   for (const [mx, my, mz, mr] of [[0, .11, 0, .3], [-.19, .07, .13, .21], [.2, .07, .1, .22], [.04, .08, -.17, .21]]) {
     const l = mesh(new THREE.SphereGeometry(mr, 12, 10), M.soil, mx, my * .65, mz); l.scale.y = .68; pile.add(l); }
   const shovel = buildShovel(); shovel.position.set(.52, .56, .42); shovel.rotation.set(LEAN.x, LEAN.y, LEAN.z); g.add(shovel);
 
-  // máy khoan dựng tựa vào thanh rào chắn, mũi khoan hổng khỏi mặt đường
   const jack = buildJack(); jack.position.set(-w / 2 + 1.1, .12, -d / 2 + 1.02); jack.rotation.set(-.2, .42, .4); g.add(jack);
 
-  // đèn pha ba chân quay về phía ụ đất, để qua đêm vẫn rọi chỗ đang đào dở
   const flood = floodlight(); flood.position.set(-.45, .1, 1.05); flood.rotation.y = Math.atan2(1, -.6); g.add(flood);
 
-  // đèn công trường bỏ quên: ban đêm vẫn soi đống đồ nghề, không thì cảnh tối thui
-  const lamp = new THREE.PointLight(0xffedd5, 0, w * 2.2); lamp.position.set(.3, 2.4 + w * .25, .6);   // build() cộng thêm vị trí lô
+  const lamp = new THREE.PointLight(0xffedd5, 0, w * 2.2); lamp.position.set(.3, 2.4 + w * .25, .6);
   Object.assign(g.userData, { tape, shovel, lamp, flask: V(flask.position.x, .36, flask.position.z), leafT: 0, steamT: 0 });
   return g;
 }
 
-// gió thổi qua: biển báo đung đưa — dùng cho cả lô có người lẫn công trường vắng
 const swing = (isl, t) => { isl.userData.bar.userData.sign.rotation.x = Math.sin(t * 2.4) * .14 + Math.sin(t * 5.3) * .05; };
 
-// đom đóm lập loè quanh lô khi bật chế độ đêm; ban ngày vẫn phải bước hạt cho đàn cũ tan hết
 function fireflies(g, dt, w, d) {
   const u = g.userData;
   if (S.night && (u.flyT += dt) > .8) { u.flyT = 0; spawn(g, V(R() * w * .9, .35 + Math.random() * .9, R() * d * .9), 'fly'); }
@@ -1099,28 +960,24 @@ function fireflies(g, dt, w, d) {
 function quiet(g, dt, t) {
   const u = g.userData;
   swing(g, t);
-  // xẻng cắm trên ụ đất khẽ rung trong gió
   const sway = Math.sin(t * 2.5) * .022 + Math.sin(t * 6.1) * .008;
   u.shovel.rotation.set(LEAN.x + sway, LEAN.y, LEAN.z + sway * .6);
-  // sóng gió chạy dọc dây cảnh báo: hai đầu buộc vào cọc nên biên độ lớn nhất ở giữa
   for (const s of u.tape) {
     const env = Math.sin(s.u * Math.PI), w = t * 5.4 - s.u * 7.5;
     s.m.position.set(s.m.position.x, s.y + Math.cos(t * 4.2 - s.u * 5) * .024 * env, s.z + Math.sin(w) * .055 * env);
     s.m.rotation.set(Math.sin(t * 6.2 - s.u * 8) * .38 * env, s.yaw + Math.cos(w) * .14 * env, 0);
   }
-  // lá khô tạt ngang và hơi nóng từ bình giữ nhiệt; đom đóm do fireflies() lo
   if ((u.leafT += dt) > .85) { u.leafT = 0; spawn(g, V(-EMPTY_W / 2 - .4, .3 + Math.random() * .6, R() * u.d * .9), 'leaf'); }
   if ((u.steamT += dt) > .55) { u.steamT = 0; spawn(g, u.flask, 'steam'); }
   fireflies(g, dt, EMPTY_W, u.d);
 }
 
-// ───────────── mount / update / unmount: index.html điều khiển vòng đời ─────────────
-let S = null; // mọi thứ của một lần mount; null khi view đang ẩn
+let S = null;
 
 export function mount(stage, { onOpen } = {}) {
   if (S) return;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.useLegacyLights = true;          // xem ghi chú ColorManagement ở đầu file
+  renderer.useLegacyLights = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1142,10 +999,9 @@ export function mount(stage, { onOpen } = {}) {
   const el = renderer.domElement;
   let drag = null, moved = 0, isPan = false;
   const pointers = new Map();
-  let pinch = null; // { dist, mid } khi kẹp 2 ngón tay
-  const { minPan, maxPan } = S.pan = { minPan: new THREE.Vector3(-2.2, -0.1, -2.2), maxPan: new THREE.Vector3(2.2, 2.0, 2.2) };   // frame() nới theo cỡ phố
+  let pinch = null;
+  const { minPan, maxPan } = S.pan = { minPan: new THREE.Vector3(-2.2, -0.1, -2.2), maxPan: new THREE.Vector3(2.2, 2.0, 2.2) };
 
-  // kéo trượt target dọc mặt đường (XZ, không đổi độ cao): right & forward tính từ yaw
   function panCamera(dx, dy) {
     const s = S.cam.dist * 0.001, { yaw, pitch } = S.cam;
     S.cam.target.x -= dx * s * Math.cos(yaw);
@@ -1166,7 +1022,6 @@ export function mount(stage, { onOpen } = {}) {
       pinch = { dist: Math.hypot(b.x - a.x, b.y - a.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
     }
   });
-  // raycast ngay tại điểm thả: không trông vào hover, vì click nhanh có thể chưa kịp qua một frame
   el.addEventListener('pointerup', e => {
     el.releasePointerCapture(e.pointerId);
     const wasClick = pointers.size === 1 && !isPan && moved < 4;
@@ -1193,14 +1048,12 @@ export function mount(stage, { onOpen } = {}) {
   el.addEventListener('pointerleave', () => { S.mouse.inside = false; S.mouse.moved = true; });
   el.addEventListener('wheel', e => {
     e.preventDefault();
-    // đã sát điểm xoay mà vẫn lăn tới: đẩy cả target theo hướng con trỏ thay vì kẹt cứng ở dist tối thiểu
     if (e.deltaY < 0 && S.cam.dist <= 1.5) {
       const r = el.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, S.camera);
       S.cam.target.addScaledVector(ray.ray.direction, .25).clamp(minPan, maxPan);
     } else S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * (1 + Math.sign(e.deltaY) * .1)));
     place();
   }, { passive: false });
-  // WASD / mũi tên đi trên mặt đường theo hướng nhìn, Q/E hạ/nâng; giữ phím = keydown lặp
   S.ac = new AbortController();
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable="true"]') || !stage.offsetParent) return;
@@ -1234,7 +1087,6 @@ export function toggleNight() {
 }
 export const isNight = () => !!S?.night;
 
-// sessions: [{ id, title, project, name, updated, running, waiting, last, model, cost }]
 export function update(sessions) {
   if (!S) return;
   if (DEMO !== null) sessions = demoSessions();
@@ -1251,29 +1103,23 @@ export function update(sessions) {
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
     const w = isl.items.filter(s => s.waiting).length;
-    // chỉ báo việc cần người duyệt; đang chạy đã thấy qua công nhân nên không có pill, không có gì để báo thì ẩn
     isl.label.innerHTML = w ? `<i>${w} cần duyệt</i>` : '';
     isl.empty = !w;
   }
-  // xe bồn chỉ ghé những lô đang có session chạy
   S.road.traffic.setBusy(S.islands.filter(isl => isl.items.some(s => s.running)).map(isl => isl.slot));
   S.empty = !list.length; S.seen = true;
 }
 
-// chia ghế chòi của từng lô, ai ngừng lâu hơn được vào trước; hết ghế thì nghỉ tại ô
 function seatHuts() {
   for (const isl of S.islands) {
     const mine = S.stations.filter(st => st.parent === isl.g), by = new Map(mine.map(st => [st.userData.s.id, st.userData]));
     const ids = mine.map(st => st.userData.s).filter(wantsHut).sort((a, b) => a.updated - b.updated).map(s => s.id);
-    // chỉ người đang ngồi mới giữ ghế: ai quay lại sau khi ghế cũ đã có chủ thì lấy ghế trống, không đẩy chủ mới đi
     const seats = assignSeats(ids, Object.fromEntries(ids.filter(id => by.get(id).inHut).map(id => [id, by.get(id).seat])), HUT_SEATS);
     for (const [id, u] of by) { u.inHut = id in seats; u.seat = seats[id] ?? u.seat; }
   }
 }
-// ghế cũ (u.seat) còn giữ sau khi rời chòi để tính đường đi ra
 const stanceMode = st => st.userData.inHut ? 'hut' : modeOf(st.userData.s);
 
-// project nào ở lô nào, session nào ở ô nào: nhớ trong trình duyệt để tải lại trang vẫn y chỗ cũ
 let plan = null; const here = new Set();
 function planFor(groups) {
   if (!plan) { try { plan = JSON.parse(localStorage.getItem('siteLots')); } catch {} plan = { slots: {}, cells: {}, ...plan }; }
@@ -1284,7 +1130,6 @@ function planFor(groups) {
   return slots;
 }
 
-// đặt lô vào đúng slot: mép trước cố định cạnh đường, lô sâu thêm thì chỉ lùi ra sau
 function placeLot(g, slot) {
   const { d, dir, shadow } = g.userData;
   g.position.set(colX(slotCol(slot)), 0, dir * (LOT_FRONT + d / 2)); S.world.add(g); S.lots.push(g);
@@ -1292,9 +1137,7 @@ function placeLot(g, slot) {
 }
 
 function build(groups) {
-  // dựng lại cảnh vẫn nhớ ai đang đứng đâu, để người đổi việc đi bộ sang thay vì hiện ra tại chỗ mới
   const before = new Map(S.stations.map(st => [st.userData.s.id, st.userData]));
-  // trả bộ nhớ GPU của cảnh cũ; geometry dùng chung sẽ tự nạp lại ở lần vẽ sau
   S.world.traverse(o => { o.geometry?.dispose(); if (o.userData.gname) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
   for (const g of S.lots) { S.world.remove(g); S.scene.remove(g.userData.shadow); }
   for (const isl of S.islands) if (isl.lamp) S.scene.remove(isl.lamp);
@@ -1302,12 +1145,10 @@ function build(groups) {
   S.quiet = null; S.lots = []; S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
 
   const slots = planFor(groups), taken = new Set(slots.values()), cols = columnsFor(taken);
-  // con phố đứng ngoài S.world: session ra vào không làm đường dựng lại, xe vẫn chạy tiếp
   if (S.road?.cols !== cols) {
     if (S.road) { S.scene.remove(S.road.g); S.road.dispose(); }
     S.road = ROADS.build(cols); S.scene.add(S.road.g);
   }
-  // không ai làm việc: một lô với đạo cụ bỏ lại, các lô khác để trống
   if (!groups.length) {
     const slot = slotAt(0); taken.add(slot);
     S.quiet = buildEmptyLot(slot); placeLot(S.quiet, slot);
@@ -1324,24 +1165,20 @@ function build(groups) {
     placeLot(g, slot);
     t.items.forEach(s => {
       const st = buildStation(s), cell = cells[s.id], cx = cell % COLS, row = (cell / COLS) | 0;
-      // hàng 0 sát mặt đường, hàng sau nối dần ra phía sau; chừa dải bên cổng cho xe
       st.position.set((cx - (COLS - 1) / 2) * CELL_X - dir * (DRIVE_W - .2) / 2 - ZONE_X, 0, g.userData.front + dir * (APRON + CELL_Z * (row + .5)) - ZONE_Z);
       const u = st.userData, old = before.get(s.id);
       if (old) { u.t = old.t; u.go = old.go; u.seat = old.seat; u.inHut = old.inHut; u.from = whereIs({ userData: old }); }
-      else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };   // session mới: đi vào ô
+      else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };
       g.add(st); S.stations.push(st);
-      // biển tên trên đầu, viền trái cùng màu áo
       const tag = st.userData.tag = Object.assign(document.createElement('div'), { className: 'site-name', textContent: s.title || 'Session' });
       tag.style.setProperty('--c', `hsl(${hue(s.id || s.title)} 72% 58%)`); S.labels.append(tag);
     });
-    // đèn công trường về đêm: một đèn mỗi lô, có trần để shader không quá nặng
     if (i < MAX_LAMPS) { t.lamp = new THREE.PointLight(0xffedd5, 0, Math.max(t.w, t.d) * 1.6);
       t.lamp.position.set(g.position.x + .3, 3.8, g.position.z + .6); S.scene.add(t.lamp); }
     t.g = g;
     t.label = Object.assign(document.createElement('div'), { className: 'site-lab' }); S.labels.append(t.label);
     S.islands.push(t);
   });
-  // xếp chỗ khi cả lô đã dựng xong: ghế chòi chia theo lô
   seatHuts(); for (const st of S.stations) setMode(st, stanceMode(st));
   theme(); frame();
 }
@@ -1354,7 +1191,6 @@ function theme() {
   S.sun.color.setHex(n ? 0x93c5fd : 0xfffbeb); S.sun.intensity = n ? .32 : .95;
   S.fill.intensity = n ? .18 : .45;
   M.stripe.emissiveIntensity = n ? .85 : .2;
-  // bóng đèn, đèn pha xe, chóp cọc tiêu sáng lên và các luồng sáng nón hiện ra khi trời tối
   M.bulb.emissiveIntensity = n ? 1.6 : .08; M.head.emissiveIntensity = n ? 1.9 : .15;
   M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15; M.win.emissiveIntensity = n ? .95 : 0;
   S.scene.traverse(o => { if (o.userData.glow) o.visible = n; });
@@ -1363,15 +1199,12 @@ function theme() {
   if (S.quiet) S.quiet.userData.lamp.intensity = n ? 1.05 : 0;
 }
 
-// ───────────── camera: orbit tự viết, khỏi vendor thêm OrbitControls ─────────────
 function frame(force) {
-  // góc nhìn mặc định chỉ đặt lại khi cỡ phố đổi (thêm cột, lô sâu thêm), không giật theo từng session
   const depth = dir => Math.max(lotDepth(1), ...S.lots.filter(g => g.userData.dir === dir).map(g => g.userData.d));
   const north = depth(-1), south = depth(1), key = `${S.road.cols}|${north}|${south}`;
   if (!force && key === S.view) return place();
   S.view = key;
   const left = colX(0) - LOT_W / 2, right = colX(S.road.cols - 1) + LOT_W / 2, { x0, x1 } = roadSpan(S.road.cols);
-  // khung hình lấy cả một khúc đường tan dần ở hai đầu trục chính, để thấy xe chui ra từ hư không
   const ends = [x0 - FADE * .55, x1 + FADE * .55].map(x => V(x, 0, 0));
   const yaw = .5, pitch = .74, target = V((left + right) / 2, .45, (south - north) / 2), { dist } = fitView(yaw, pitch, target, left, right, north, south, ends);
   Object.assign(S.cam, { yaw, pitch, dist: Math.max(5.5, dist), target });
@@ -1382,8 +1215,6 @@ function frame(force) {
   place();
 }
 
-// khoảng cách nhỏ nhất để mọi điểm mốc (góc lô, đầu công nhân) nằm trong khung,
-// đồng thời dịch target cho hình nằm giữa. Chỉnh target tại chỗ.
 function fitView(yaw, pitch, target, xMin, xMax, north, south, extra) {
   const fwd = V(-Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch), -Math.cos(pitch) * Math.cos(yaw));
   const right = new THREE.Vector3().crossVectors(fwd, UP).normalize(), up = new THREE.Vector3().crossVectors(right, fwd);
@@ -1404,9 +1235,7 @@ function place() {
   const { yaw, pitch, dist, target } = S.cam;
   S.camera.position.set(target.x + dist * Math.cos(pitch) * Math.sin(yaw), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(pitch) * Math.cos(yaw));
   S.camera.lookAt(target);
-  // label HTML được chiếu trước khi render: không cập nhật ma trận ngay thì chúng dùng camera của frame trước, xoay là giật
   S.camera.updateMatrixWorld();
-  // nắng và đèn phụ đi theo tâm cảnh, giữ đúng hướng chiếu của bản Gemini (5, 9, 6)
   const k = Math.max(1, S.home ? S.home.dist / 7 : 1);
   S.sun.position.set(target.x + 5 * k, 9 * k, target.z + 6 * k); S.sun.target.position.copy(target); S.sun.target.updateMatrixWorld();
   S.fill.position.set(target.x - 5 * k, 3 * k, target.z - 4 * k);
@@ -1416,12 +1245,10 @@ function resize() {
   if (!S) return;
   const w = S.stage.clientWidth, h = S.stage.clientHeight; if (!w || !h) return;
   S.camera.aspect = w / h; S.camera.updateProjectionMatrix(); S.renderer.setSize(w, h);
-  S.last = 0; // setSize xoá canvas: vẽ lại ngay frame kế, không chờ trần FPS
+  S.last = 0;
   if (S.road) frame(true);
 }
 
-// ───────────── hover → tooltip, click → mở session ─────────────
-// vùng bấm là cả ô; công nhân rời ô vào chòi thì vùng bấm thu lại đi theo người
 function follow(st) {
   const { hit, c, stance, go } = st.userData, away = stance === 'hut' || !!go?.hut;
   hit.position.set(away ? c.root.position.x : ZONE_X, .7, away ? c.root.position.z : ZONE_Z);
@@ -1453,11 +1280,9 @@ function pick() {
 }
 
 const _p = new THREE.Vector3();
-// trần FPS cho đỡ nóng máy: 30 khi cửa sổ đang focus, 10 khi không
 const FPS = 30, FPS_BLUR = 10;
 function loop(now) {
   if (!S) return;
-  // trừ hao 4ms: rAF lệch nhịp một chút thì không bị rớt sang frame sau
   if (now - S.last < 1000 / (document.hasFocus() ? FPS : FPS_BLUR) - 4) { S.raf = requestAnimationFrame(loop); return; }
   const dt = Math.min((now - S.last) / 1000, .1), t = now / 1000; S.last = now;
   const glow = .5 + .5 * Math.sin(t * 6);
@@ -1467,7 +1292,6 @@ function loop(now) {
   for (const isl of S.islands) {
     swing(isl.g, t); fireflies(isl.g, dt, isl.w, isl.d);
     work(isl.g, dt, isl.items.some(s => s.running));
-    // biển trạng thái treo dưới mép lô phía camera — không đè lên đầu công nhân
     _p.set(isl.g.position.x, -.3, isl.g.position.z + isl.d / 2).project(S.camera);
     isl.label.style.display = _p.z < 1 && !isl.empty ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
@@ -1476,12 +1300,9 @@ function loop(now) {
   for (const st of S.stations) {
     animate(st, dt);
     follow(st);
-    // tên bám theo đầu (kể cả khi ngồi / gục ngủ); gần camera hơn thì nằm trên
-    // neo được làm mượt trong toạ độ thế giới để tên không rung theo nhịp khoan; xoay camera vẫn bám tức thì
     const u = st.userData, tag = u.tag; u.c.head.getWorldPosition(_p);
     if (u.anchor) u.anchor.lerp(_p, 1 - Math.exp(-dt * 5)); else u.anchor = _p.clone();
     _p.copy(u.anchor); _p.y += .95; _p.project(S.camera);
-    // ghế trong chòi sát nhau: biển tên xếp bậc theo pixel nên zoom xa tới đâu cũng không đè lên nhau
     const lift = u.stance === 'hut' && !u.go ? u.seat * 26 : 0;
     tag.style.display = _p.z < 1 ? '' : 'none'; tag.style.zIndex = st === S.hovered ? 3000 : Math.round((1 - _p.z) * 1000) + (st.userData.s.waiting ? 1000 : 0);
     tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H - lift}px) translate(-50%, -100%)`;
