@@ -275,6 +275,7 @@ const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 
 
 const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
+  '/site-critters.js': ['site-critters.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
   '/site-weather.js': ['site-weather.js', 'text/javascript'], '/site-rain.js': ['site-rain.js', 'text/javascript'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };

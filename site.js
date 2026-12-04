@@ -5,6 +5,7 @@ import createRain from '/site-rain.js';
 import { KINDS, kindOf, weatherAt, easeWeather, stepWet, wetAt } from '/site-weather.js';
 import createRig from '/site-rig.js';
 import createGarden from '/site-garden.js';
+import createCritters from '/site-critters.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
   assignCells, assignSeats, columnsFor, MAIN_W } from '/site-street.js';
 
@@ -187,6 +188,7 @@ function buildVacant(slot) {
   const pile = ball(.5, M.soil, 1.6, .1, 0); pile.scale.set(1.2, .5, 1); g.add(pile);
   const pallet = brickStack(); pallet.position.set(-1.4, .1, .1); pallet.rotation.y = .4; g.add(pallet);
   park(g, d, slotDir(slot), seeded('vườn' + slot));
+  parkLife(g, slot);
   paintName(g, 'đất trống');
   return g;
 }
@@ -202,6 +204,27 @@ function hedge(g, d, dir, rnd, clear = []) {
   const z = dir * (d / 2 - .36);
   for (let x = -LOT_W / 2 + .62; x < LOT_W / 2 - .5; x += .5 + rnd() * .45)
     if (!clear.some(([a, b]) => x > a && x < b)) GARDEN.bush(g, x, .21, z, rnd, .9 + rnd() * .3);
+}
+
+const PARK_SPOTS = [[-3.9, .9], [-2.4, -.9], [-.1, .75], [.2, -1.15], [2.9, .8], [3.1, -.2], [-3.3, -.1]];
+const PARK_BUTTERFLIES = [[-3.8, 1.2], [-1.8, .4], [.4, 1.4], [2.7, .3], [4.2, 1.1]];
+function parkLife(g, slot) {
+  const { dir } = g.userData, rnd = seeded('thú' + slot), flip = ([x, z]) => [x, dir * z], spots = PARK_SPOTS.map(flip);
+  for (const [kind, at, roof] of [['dog', [-4.3, -1.5], M.bar], ['cat', [2.3, -1.75], M.mug]])
+    CRITTERS.addPet(g, { id: `${slot}:${kind}`, kind, tone: rnd() * 3 | 0, spots, shelter: CRITTERS.kennel(g, flip(at), roof) });
+  CRITTERS.butterflies(g, PARK_BUTTERFLIES.map(flip));
+}
+function lotLife(g, key, slot, rows) {
+  const { d, dir, front, w, hut } = g.userData, rnd = seeded('thú' + key);
+  const aisle = front + dir * (APRON + rows * CELL_Z), spots = [-.4, -.22, -.05, .12, .28, .42].map((k, i) => [k * w, aisle + (i % 2 ? .22 : -.12)]);
+  const kind = rnd() < .5 ? 'dog' : 'cat', end = hut.position.x + (rnd() < .5 ? -1 : 1) * (HUT_W / 2 + .3), z = hut.position.z - .42;
+  const shelter = { path: [[end, aisle], [end, z], [hut.position.x + (rnd() - .5) * (HUT_W - 1.2), z]], y: .12 };
+  CRITTERS.addPet(g, { id: `${slot}:${kind}`, kind, tone: rnd() * 3 | 0, spots, shelter });
+  CRITTERS.butterflies(g, [-.3, .24].map(k => [k * w, dir * (d / 2 - .4)]));
+}
+function restingLife(g, slot) {
+  const { dir } = g.userData, spots = [[-1.6, -.45], [-.5, -.75], [1.5, -.6], [-1.5, .9]].map(([x, z]) => [x, dir * z]);
+  CRITTERS.addPet(g, { id: `${slot}:cat`, kind: 'cat', tone: 0, spots, shelter: CRITTERS.kennel(g, [-1.15, dir * .1], M.mug) });
 }
 
 function cone(x, z, rotY) {
@@ -906,6 +929,7 @@ function idle(st, t, dt) {
 const ACTIONS = createActions({ THREE, M, std, mesh, box, ball, rod, bricks, wheelbarrow, V, lerp, smoothstep,
   reach, gripIn, walkPose, pathAt, pathLen, spawn, ARM_FORE, WALK_SPEED: STROLL_SPEED, LEFT, BACK_L, BACK_M, SHOVEL_AT, JACK_AT });
 
+const CRITTERS = createCritters({ THREE, M, std, mesh, box, ball, spawn });
 const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing, GARDEN, seeded });
 
 const EMPTY_W = 5.2, LEAN = V(1.16, .58, .1);
@@ -953,6 +977,7 @@ function buildEmptyLot(slot) {
   const flood = floodlight(); flood.position.set(-.45, .1, 1.05); flood.rotation.y = Math.atan2(1, -.6); g.add(flood);
 
   const lamp = new THREE.PointLight(0xffedd5, 0, w * 2.2); lamp.position.set(.3, 2.4 + w * .25, .6);
+  restingLife(g, slot);
   Object.assign(g.userData, { tape, shovel, lamp, flask: V(flask.position.x, .36, flask.position.z), leafT: 0, steamT: 0 });
   return g;
 }
@@ -998,11 +1023,12 @@ export function mount(stage, { onOpen, onWeather } = {}) {
   const fill = new THREE.DirectionalLight(0xbae6fd, .45);
   scene.add(hemi, sun, sun.target, fill);
   const rain = createRain({ THREE }); scene.add(rain.g);
+  const birds = CRITTERS.flocks(); scene.add(birds.g);
   const pick = kindOf(QUERY.get('weather')) ? QUERY.get('weather') : savedWeather(), now = Date.now(), kind = kindOf(pick) || weatherAt(now);
   const wx = { ...kind }, wet = pick ? Math.min(1, kind.rain * 2) : wetAt(now);
   Object.assign(sky, { rain: wx.rain, wind: wx.wind, wet });
 
-  S = { stage, rain, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
+  S = { stage, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -1142,6 +1168,7 @@ function shelter() {
     return { x: g.position.x + h.x, z: g.position.z + h.z + RIDGE.z, halfX: HUT_W / 2 + .2, halfZ: EAVE.half + .04, ridge: h.y + RIDGE.y + .1, eave: h.y + EAVE.y + .06 }; });
   const surfaces = [{ x: (x0 + x1) / 2, z: 0, w: x1 - x0, d: MAIN_W, y: .08 },
     ...S.lots.map(g => ({ x: g.position.x, z: g.position.z, w: g.userData.w - .4, d: g.userData.d - .4, y: .128 }))];
+  S.birds.layout({ x0: x0 - FADE, x1: x1 + FADE, reach: LOT_FRONT + lotDepth(1) });
   S.rain.layout({ area: { x0: x0 - FADE, x1: x1 + FADE, z0: -reachZ, z1: reachZ }, roofs, surfaces });
 }
 
@@ -1219,6 +1246,7 @@ function build(groups) {
     const rows = Math.floor(Math.max(...group.items.map(s => cells[s.id])) / COLS) + 1, d = lotDepth(rows);
     const t = { ...group, slot, w: LOT_W, d }, g = buildLot(d, dir);
     addYard(g, LOT_W, d, t.key);
+    lotLife(g, t.key, slot, rows);
     paintName(g, t.name);
     placeLot(g, slot);
     t.items.forEach(s => {
@@ -1354,7 +1382,10 @@ function loop(now) {
     isl.label.style.display = _p.z < 1 && !isl.empty ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
   }
-  for (const g of S.lots) GARDEN.sway(g, t, sky.wind);
+  const air = { night: S.night, rain: sky.rain };
+  for (const g of S.lots) { GARDEN.sway(g, t, sky.wind); CRITTERS.update(g, dt, t, air); }
+  for (const g of S.lots) if (!g.userData.works && g.userData.particles.length) stepParticles(g, dt);
+  S.birds.update(dt, t, air);
   S.road?.update(dt, t, S.lit, sky);
   for (const st of S.stations) {
     animate(st, dt);
