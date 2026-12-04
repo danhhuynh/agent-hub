@@ -58,6 +58,11 @@ A billboard behind the northern lots shows the day at a glance, with chasing lam
 
 ![LED board on the construction site](docs/site-board/overview.jpg)
 
+#### The town
+A compact strip of land holds the building lots, the roads and the LED board, with a soft edge just past them, and nothing on it is left bare. The leftover ground is quiet countryside, kept muted so the building lots stay the focus: mostly groves, shrubs, vegetable farms, ponds and flower beds, with the odd house, shop, café, playground, water tower or low apartment block on the north side only, so nothing stands between you and the workers. Only a few of their windows light up at night. Zones nobody occupies inside a building lot hold stored material: concrete pipes, sand and gravel heaps, timber, bricks, barrels and crates, or a site cabin. Each plot keeps the same content across reloads, and when a lot grows deeper the side roads and the land on that side grow with it.
+
+![The town around the building lots](docs/site-town/night.jpg)
+
 #### Greenery
 Round-crowned trees, pines, flame trees and coconut palms grow around the site: small ones along both pavements of the main road, two in the back corners of each building lot beside a hedge of flowering shrubs, and a little park with a bench on every vacant lot. Each spot keeps the same plant across reloads. The crowns sway gently, bend harder as the wind picks up and darken in the rain.
 
@@ -93,7 +98,7 @@ When a session changes state, its worker walks over to the new spot, and a new s
 
 #### The street
 
-- **Six lots, three on each side** of the main road, with two four-way junctions. Every road fades out into the void at its ends. Unused lots are vacant land, and a seventh project adds another column at the far end.
+- **Six lots, three on each side** of the main road, with two four-way junctions. Every road, and the land around it, fades out into the void at its ends. Unused lots are vacant land, and a seventh project adds another column at the far end.
 - **Lots grow backwards.** A lot is always three workers wide. More sessions add rows behind, so the road and the neighbouring lots never move. A project keeps its lot and a session keeps its zone, remembered in the browser.
 - **Traffic.** Cars drive in from the void on the right-hand side, go straight or turn at the junctions, obey the traffic lights, keep their distance and drive back out.
 - **Deliveries.** While a lot has a running session, a concrete mixer truck now and then turns in through its gate, spins its drum, then backs out when the lane is clear.
@@ -162,6 +167,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | `site-board.js` | The LED billboard with today's numbers |
 | `site-rig.js` | The tower crane and scaffolding in that view |
 | `site-garden.js` | Trees, shrubs, benches and how they sway in the wind |
+| `site-town.js` | Houses, shops, farms and the other scenery filling the empty land and the free zones |
 | `site-critters.js` | Dogs, cats, kennels, butterflies and birds |
 | `site-road.js` | The street in that view: road, junctions, traffic lights and vehicles |
 | `site-street.js` | Street logic with no rendering: lot layout, light timing and traffic simulation |
