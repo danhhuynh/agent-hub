@@ -1280,7 +1280,7 @@ function pick() {
 }
 
 const _p = new THREE.Vector3();
-const FPS = 30, FPS_BLUR = 10;
+const FPS = 30, FPS_BLUR = 10, TAG_Y = .95, SEATED_TAG_Y = .55;
 function loop(now) {
   if (!S) return;
   if (now - S.last < 1000 / (document.hasFocus() ? FPS : FPS_BLUR) - 4) { S.raf = requestAnimationFrame(loop); return; }
@@ -1302,10 +1302,10 @@ function loop(now) {
     follow(st);
     const u = st.userData, tag = u.tag; u.c.head.getWorldPosition(_p);
     if (u.anchor) u.anchor.lerp(_p, 1 - Math.exp(-dt * 5)); else u.anchor = _p.clone();
-    _p.copy(u.anchor); _p.y += .95; _p.project(S.camera);
-    const lift = u.stance === 'hut' && !u.go ? u.seat * 26 : 0;
+    const seated = u.stance === 'hut' && !u.go; tag.classList.toggle('seated', seated);
+    _p.copy(u.anchor); _p.y += seated ? SEATED_TAG_Y : TAG_Y; _p.project(S.camera);
     tag.style.display = _p.z < 1 ? '' : 'none'; tag.style.zIndex = st === S.hovered ? 3000 : Math.round((1 - _p.z) * 1000) + (st.userData.s.waiting ? 1000 : 0);
-    tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H - lift}px) translate(-50%, -100%)`;
+    tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, -100%)`;
   }
   pick();
   S.renderer.render(S.scene, S.camera);

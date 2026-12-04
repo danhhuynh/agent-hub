@@ -43,7 +43,7 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 
 - **Shoveling and sweeping**: it finished in the last 15 minutes. Workers alternate between the two.
 - **Waving**: it is waiting for your approval, pacing along the front of the zone.
-- **On a break**: after 15 minutes idle a worker walks to the thatched hut in the lot's back yard and sits on the bench, sipping hot tea or swinging their legs, until the session runs again, needs approval, or drops out of the 60-minute window. After 35 minutes idle they doze off, with a few `Z`s floating up. The hut seats four, longest idle first; anyone else takes their break in the corner of their own zone, getting up now and then for a stroll and a stretch.
+- **On a break**: after 15 minutes idle a worker walks to the thatched hut in the lot's back yard and sits on the bench, sipping hot tea or swinging their legs, until the session runs again, needs approval, or drops out of the 60-minute window. After 35 minutes idle they doze off, with a few `Z`s floating up. The hut seats four, longest idle first; anyone else takes their break in the corner of their own zone, getting up now and then for a stroll and a stretch. In the hut each name tag shrinks to a status dot over the worker's head; hover the worker to see the name.
 
 To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=hut` shows the rest hut, with one worker who walks in a few seconds after loading. `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
