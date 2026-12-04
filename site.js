@@ -776,7 +776,7 @@ function spawn(st, pos, kind) {
     V(R() * .08, .3 + Math.random() * .1, R() * .08), 0, 'steam', 1.4);
   if (kind === 'puff') return add(new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false })),
     V(R() * .05, .1 + Math.random() * .06, R() * .05), 0, 'puff', .9);
-  if (kind === 'zzz') return add(zSprite(), V(.12, .28, R() * .05), 0, 'zzz', 2.2);
+  if (kind === 'zzz') { const m = zSprite(); m.scale.setScalar(.12); return add(m, V(.12, .28, R() * .05), 0, 'zzz', 2.2); }
   if (kind === 'leaf') { const m = mesh(leafGeo, leafMats[Math.random() * 3 | 0], 0, 0, 0, false); m.scale.set(1, .35, .75);
     return add(m, V(1.35 + Math.random() * .5, -.05, R() * .3), 0, 'leaf', 4); }
   if (kind === 'fly') {
