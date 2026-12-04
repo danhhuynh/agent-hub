@@ -60,7 +60,9 @@ Chrome headless có thể không tự thoát sau khi ghi ảnh; kill đúng PID 
 
 ### View Công trường
 
-`index.html` lazy-import `site.js` và điều khiển vòng đời qua `mount` / `update` / `unmount`. `site.js` (cảnh, công nhân, camera) dùng `site-actions.js` (hoạt ảnh từng việc), `site-road.js` (dựng đường, xe), `site-rain.js` (mưa, vũng nước, sét), `site-street.js` và `site-weather.js` (logic thuần). Việc của công nhân đi theo chuỗi: `actOf` trong `server.mjs` phân loại tool cuối thành `act` → `RUN_ACT` trong `site.js` → hành động trong `site-actions.js`.
+`index.html` lazy-import `site.js` và điều khiển vòng đời qua `mount` / `update` / `unmount`. `site.js` (cảnh, công nhân, camera) dùng `site-actions.js` (hoạt ảnh từng việc), `site-road.js` (dựng đường, xe), `site-rain.js` (mưa, vũng nước, sét), `site-street.js` và `site-weather.js` (logic thuần).
+
+**Phong cách bắt buộc: chibi.** Mọi đồ hoạ, vật thể, chữ và hoạt ảnh mới trong công trường phải theo phong cách chibi như công nhân và bảng giao việc: khối tròn trịa mập mạp (bo góc lớn, extrude có bevel), tỉ lệ đầu to thân ngắn, màu pastel tươi, viền nâu đậm dày (`#4a2c17`), chữ to đậm màu trắng viền đậm, điểm xuyết đồ dễ thương (mũ bảo hộ, mặt cười, má hồng, bu-lông tròn). Hoạt ảnh nảy, lắc nhẹ, không cứng. Tránh khối vuông vức, chữ mảnh, màu xỉn. Làm xong phải chụp ảnh và tự soi lại xem đã đúng chibi chưa trước khi commit. Việc của công nhân đi theo chuỗi: `actOf` trong `server.mjs` phân loại tool cuối thành `act` → `RUN_ACT` trong `site.js` → hành động trong `site-actions.js`.
 
 ## Ràng buộc
 
