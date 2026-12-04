@@ -255,21 +255,21 @@ export function townBlocks(cols) {
 
 export function townCells(cols, reach, lots, board) {
   const out = [];
-  const fill = (dir, a, b, near, far, low = false) => {
+  const fill = (dir, a, b, near, far, low = false, beside = false) => {
     const w = b - a, d = far - near;
     if (w < .6 || d < .6) return;
     const nx = Math.max(1, Math.round(w / TOWN_CELL)), nz = Math.max(1, Math.round(d / TOWN_CELL));
     for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++)
-      out.push({ x: a + (i + .5) * w / nx, z: dir * (near + (k + .5) * d / nz), w: w / nx, d: d / nz, dir, low });
+      out.push({ x: a + (i + .5) * w / nx, z: dir * (near + (k + .5) * d / nz), w: w / nx, d: d / nz, dir, low, beside: beside && (beside === 'all' || (beside === 'left' ? i === nx - 1 : beside === 'right' ? i === 0 : k === 0)) });
   };
   for (const { col, a, b } of townBlocks(cols)) for (const dir of ARMS) {
     const mid = colX(col), left = mid - LOT_W / 2, right = mid + LOT_W / 2, lot = lots.find(l => slotCol(l.slot) === col && slotDir(l.slot) === dir);
     const back = LOT_FRONT + lot.depth + VERGE;
-    if (col === 0) fill(dir, a, left - VERGE, LOT_FRONT, reach);
-    if (col === cols - 1) fill(dir, right + VERGE, b, LOT_FRONT, reach);
-    if (lot.w < LOT_W) { fill(dir, left, mid - lot.w / 2 - VERGE, LOT_FRONT, back); fill(dir, mid + lot.w / 2 + VERGE, right, LOT_FRONT, back); }
+    if (col === 0) fill(dir, a, left - VERGE, LOT_FRONT, reach, false, 'left');
+    if (col === cols - 1) fill(dir, right + VERGE, b, LOT_FRONT, reach, false, 'right');
+    if (lot.w < LOT_W) { fill(dir, left, mid - lot.w / 2 - VERGE, LOT_FRONT, back, false, 'all'); fill(dir, mid + lot.w / 2 + VERGE, right, LOT_FRONT, back, false, 'all'); }
     const sign = dir < 0 && Math.abs(board.x - mid) < LOT_W / 2;
-    if (!sign) { fill(dir, left, right, back, reach); continue; }
+    if (!sign) { fill(dir, left, right, back, reach, false, 'behind'); continue; }
     const front = board.z - BOARD_DEPTH / 2, rear = board.z + BOARD_DEPTH / 2;
     fill(dir, left, right, back, front, true);
     fill(dir, left, board.x - board.w / 2, front, rear, true);

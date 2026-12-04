@@ -1300,7 +1300,7 @@ function theme() {
   const n = S.lit = S.night || S.wx.dim > LIT_DIM;
   M.stripe.emissiveIntensity = n ? .85 : .2;
   M.bulb.emissiveIntensity = n ? 1.6 : .08; M.head.emissiveIntensity = n ? 1.9 : .15;
-  M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15; M.win.emissiveIntensity = n ? .95 : 0;
+  M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15; M.win.emissiveIntensity = n ? .95 : 0; TOWN.light(n);
   S.scene.traverse(o => { if (o.userData.glow) o.visible = n; });
   for (const isl of S.islands) if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0;
   if (S.quiet) S.quiet.userData.lamp.intensity = n ? 1.05 : 0;

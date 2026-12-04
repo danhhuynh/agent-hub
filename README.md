@@ -59,7 +59,7 @@ A billboard behind the northern lots shows the day at a glance, with chasing lam
 ![LED board on the construction site](docs/site-board/overview.jpg)
 
 #### The town
-Land stretches as far as the roads do and fades out with them, and nothing on it is left bare. Around the building lots grows a small town: houses, shops, vegetable farms, ponds, café tables, playgrounds, water towers, flower beds and groves, with apartment blocks on the north side only, so they never stand between you and the workers. Zones nobody occupies inside a building lot hold stored material: concrete pipes, sand and gravel heaps, timber, bricks, barrels and crates, or a site cabin. Each plot keeps the same content across reloads, and when a lot grows deeper the roads and the land grow with it.
+Land stretches as far as the roads do and fades out with them, and nothing on it is left bare. Around the building lots is quiet countryside, kept muted so the building lots stay the focus: mostly groves, meadows, vegetable farms, ponds and flower beds, with the odd house, shop, café, playground or water tower set back from the lots, and a few low apartment blocks on the north side. Only a few of their windows light up at night. Zones nobody occupies inside a building lot hold stored material: concrete pipes, sand and gravel heaps, timber, bricks, barrels and crates, or a site cabin. Each plot keeps the same content across reloads, and when a lot grows deeper the roads and the land grow with it.
 
 ![The town around the building lots](docs/site-town/night.jpg)
 

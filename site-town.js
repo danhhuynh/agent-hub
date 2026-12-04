@@ -2,23 +2,25 @@ const SPAN = 2.8, TIGHT = 1.9, GROUND = .08;
 
 export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN, seeded }) {
   const paint = color => std(color, { roughness: .85 });
-  const WALLS = [0xf1e3c6, 0xe9b9a0, 0xbcd3e0, 0xd8e0b4, 0xe6d3ea].map(paint);
-  const ROOFS = [0xb4533c, 0x3f6f8f, 0x7a5a48, 0x5e7d4f].map(paint);
-  const PAVE = paint(0xa8a29a), WATER = std(0x4a9cc7, { roughness: .12, metalness: .3 }), HAY = paint(0xd9b45a), VEG = paint(0x74b64a);
+  const WALLS = [0xa8a393, 0xa39289, 0x8d9ba0, 0x98a08c].map(paint);
+  const ROOFS = [0x7d5a50, 0x4e6673, 0x66594f, 0x556650].map(paint);
+  const AWNINGS = [0x8f6560, 0x5f7f8c, 0x9a8560].map(paint), TRIM = paint(0xb4b2a8);
+  const PAVE = paint(0x85857c), WATER = std(0x4a86a8, { roughness: .12, metalness: .3 }), HAY = paint(0xae9858), VEG = paint(0x649a48), SOIL = paint(0x6e5844);
+  const WIN = std(0x7f9aa8, { emissive: 0xfbbf24, emissiveIntensity: 0, roughness: .25 });
   const pick = (list, rnd) => list[rnd() * list.length | 0];
 
   const gableGeo = (w, d, h) => {
     const s = new THREE.Shape(); s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(0, h); s.closePath();
     return new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).rotateY(Math.PI / 2);
   };
-  const pane = (g, x, y, z, rnd, w = .26, h = .26) => g.add(box(w + .06, h + .06, .03, M.white, x, y, z, false), box(w, h, .05, rnd() < .65 ? M.win : M.glass, x, y, z, false));
+  const pane = (g, x, y, z, rnd, w = .24, h = .24) => g.add(box(w + .05, h + .05, .03, TRIM, x, y, z, false), box(w, h, .05, rnd() < .22 ? WIN : M.slate, x, y, z, false));
   const windows = (g, w, d, xs, y, rnd) => {
     for (const x of xs) { pane(g, x, y, -d / 2, rnd); pane(g, x, y, d / 2, rnd); }
     for (const s of [-1, 1]) { const side = new THREE.Group(); side.position.set(s * w / 2, 0, 0); side.rotation.y = Math.PI / 2; pane(side, 0, y, 0, rnd); g.add(side); }
   };
   const fence = (g, w, z) => {
-    for (let x = -w / 2; x <= w / 2 + .01; x += w / 8) if (Math.abs(x) > .22) g.add(box(.045, .2, .045, M.white, x, .1, z, false));
-    for (const s of [-1, 1]) g.add(box(w / 2 - .22, .035, .025, M.white, s * (w / 4 + .11), .14, z, false));
+    for (let x = -w / 2; x <= w / 2 + .01; x += w / 8) if (Math.abs(x) > .22) g.add(box(.045, .2, .045, TRIM, x, .1, z, false));
+    for (const s of [-1, 1]) g.add(box(w / 2 - .22, .035, .025, TRIM, s * (w / 4 + .11), .14, z, false));
   };
   const trees = (g, spots, rnd, size) => { for (const [x, z] of spots) GARDEN.plant(g, x + (rnd() - .5) * .25, 0, z + (rnd() - .5) * .25, rnd, { size: size * (.85 + rnd() * .3) }); };
   const tufts = (g, rnd, w, d, n) => {
@@ -43,7 +45,7 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
     if (rnd() < .45) trees(g, [[pick([-1.15, 1.15], rnd), -1]], rnd, .8);
   }
   function flats(g, rnd) {
-    const w = 1.9, d = 1.4, storeys = 3 + (rnd() * 2 | 0), h = .6 * storeys, wall = pick(WALLS, rnd);
+    const w = 1.9, d = 1.4, storeys = 2 + (rnd() < .4), h = .6 * storeys, wall = pick(WALLS, rnd);
     g.add(box(w + .3, .06, d + .3, PAVE, 0, .03, 0), box(w, h, d, wall, 0, .06 + h / 2, 0), box(w + .12, .09, d + .12, M.concrete, 0, h + .1, 0));
     for (let s = 0; s < storeys; s++) {
       windows(g, w, d, s ? [-.58, 0, .58] : [-.58, .58], .38 + s * .6, rnd);
@@ -54,10 +56,10 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
     trees(g, [[1.3, .9]], rnd, .65);
   }
   function shop(g, rnd) {
-    const w = 2, d = 1.1, wall = pick(WALLS, rnd), stripe = pick([M.flask, M.mug, M.orange], rnd);
+    const w = 2, d = 1.1, wall = pick(WALLS, rnd), stripe = pick(AWNINGS, rnd);
     g.add(box(2.5, .03, 2.3, PAVE, 0, .015, .25, false), box(w, .86, d, wall, 0, .46, -.2), box(w + .12, .1, d + .12, pick(ROOFS, rnd), 0, .94, -.2));
-    g.add(box(1.15, .4, .05, M.win, -.3, .36, .36, false), box(.34, .54, .05, M.crate, .65, .3, .36, false), box(1.5, .2, .08, M.dark, 0, 1.1, .25), box(1.2, .08, .1, M.cap, 0, 1.1, .26, false));
-    for (let i = 0; i < 8; i++) { const s = box(w / 8, .035, .48, i % 2 ? M.white : stripe, -w / 2 + (i + .5) * w / 8, .7, .55); s.rotation.x = .32; g.add(s); }
+    g.add(box(1.15, .4, .05, WIN, -.3, .36, .36, false), box(.34, .54, .05, M.crate, .65, .3, .36, false), box(1.5, .2, .08, M.dark, 0, 1.1, .25), box(1.2, .08, .1, TRIM, 0, 1.1, .26, false));
+    for (let i = 0; i < 8; i++) { const s = box(w / 8, .035, .48, i % 2 ? TRIM : stripe, -w / 2 + (i + .5) * w / 8, .7, .55); s.rotation.x = .32; g.add(s); }
     for (const x of [-.7, -.35]) g.add(box(.26, .2, .22, M.wood, x, .13, .75), ball(.07, M.orange, x - .05, .26, .75, false), ball(.07, VEG, x + .07, .26, .77, false));
     trees(g, [[-1.15, -.9]], rnd, .75);
   }
@@ -69,7 +71,7 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
   function farm(g, rnd) {
     for (let r = 0; r < 4; r++) {
       const z = -.8 + r * .48;
-      g.add(box(1.7, .07, .3, M.soil, -.25, .035, z, false));
+      g.add(box(1.7, .07, .3, SOIL, -.25, .035, z, false));
       for (let i = 0; i < 7; i++) g.add(ball(.065 + rnd() * .025, r % 3 === 2 ? M.orange : VEG, -.97 + i * .24, .09, z, false));
     }
     const bale = mesh(new THREE.CylinderGeometry(.27, .27, .42, 14).rotateZ(Math.PI / 2), HAY, .95, .27, .6);
@@ -91,8 +93,8 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
   function cafe(g, rnd) {
     g.add(box(2.4, .03, 2.1, PAVE, 0, .015, 0, false));
     for (const [x, z] of [[-.6, -.35], [.55, .4]]) {
-      g.add(rod([x, 0, z], [x, .78, z], .022, M.steel), mesh(new THREE.ConeGeometry(.55, .24, 8), pick([M.flask, M.mug, M.yellow, M.orange], rnd), x, .84, z));
-      g.add(mesh(new THREE.CylinderGeometry(.24, .24, .035, 14), M.white, x, .3, z));
+      g.add(rod([x, 0, z], [x, .78, z], .022, M.steel), mesh(new THREE.ConeGeometry(.55, .24, 8), pick(AWNINGS, rnd), x, .84, z));
+      g.add(mesh(new THREE.CylinderGeometry(.24, .24, .035, 14), TRIM, x, .3, z));
       for (const s of [-1, 1]) g.add(box(.17, .17, .17, M.wood, x + s * .4, .1, z));
     }
     trees(g, [[.95, -.85], [-1, .9]], rnd, .7);
@@ -122,8 +124,15 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
     tufts(g, rnd, 2.6, 2.6, 7);
   }
 
-  const MIX = [[house, 40], [grove, 17], [shop, 9], [farm, 9], [pond, 6], [cafe, 6], [playground, 5], [flowers, 5], [tower, 3]];
-  const NORTH = [...MIX, [flats, 14]];
+  function meadow(g, rnd) {
+    trees(g, [[(rnd() - .5) * 1.6, (rnd() - .5) * 1.6]], rnd, .9);
+    for (let i = 0; i < 4; i++) GARDEN.bush(g, (rnd() - .5) * 2.4, .02, (rnd() - .5) * 2.4, rnd, .7 + rnd() * .5);
+    tufts(g, rnd, 2.7, 2.7, 12);
+  }
+
+  const GREEN = [[grove, 34], [meadow, 28], [farm, 12], [pond, 8], [flowers, 8]];
+  const MIX = [...GREEN, [house, 13], [shop, 3], [cafe, 3], [playground, 3], [tower, 2]];
+  const NORTH = [...MIX, [flats, 3]];
   const LOW = [[flowers, 4], [farm, 2], [pond, 2], [cafe, 1], [playground, 1]];
   const draw = (list, rnd) => { let roll = rnd() * list.reduce((sum, [, w]) => sum + w, 0); return list.find(([, w]) => (roll -= w) < 0)[0]; };
 
@@ -216,10 +225,10 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
       if (Math.min(c.w, c.d) < TIGHT) strip(plot, rnd, c.w, c.d);
       else {
         const lot = new THREE.Group(), room = Math.min(c.w, c.d) / SPAN;
-        lot.scale.setScalar(Math.min(1.1, room));
+        lot.scale.setScalar(Math.min(1, room) * .9);
         lot.rotation.y = (c.dir > 0 ? Math.PI : 0) + (rnd() - .5) * .16;
         lot.position.set((rnd() - .5) * .2, 0, (rnd() - .5) * .2);
-        draw(c.low ? LOW : c.dir < 0 ? NORTH : MIX, rnd)(lot, rnd);
+        draw(c.low ? LOW : c.beside ? GREEN : c.dir < 0 ? NORTH : MIX, rnd)(lot, rnd);
         plot.add(lot);
         tufts(plot, rnd, c.w * .95, c.d * .95, 4);
       }
@@ -236,5 +245,5 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
     return { g, dispose() { g.traverse(o => o.geometry?.dispose()); } };
   }
 
-  return { build, yard, flowers, soaked: [PAVE, HAY, VEG, ...ROOFS, ...WALLS] };
+  return { build, yard, flowers, light: on => { WIN.emissiveIntensity = on ? .55 : 0; }, soaked: [PAVE, HAY, VEG, SOIL, TRIM, ...AWNINGS, ...ROOFS, ...WALLS] };
 }
