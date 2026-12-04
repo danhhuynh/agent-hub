@@ -739,6 +739,7 @@
         </span>
         <button type="button" class="icon-btn" id="attBtn" title="Đính kèm ảnh / file (hoặc dán ⌘V / kéo thả vào đây)" data-icon="image"></button>
         <input type="file" id="attFile" multiple hidden>
+        <button type="button" class="icon-btn" id="dirBtn" title="Đính kèm thư mục (Claude đọc trực tiếp, không copy)" data-icon="folder"></button>
         <button type="button" class="cfg" id="cfgBtn" title="Model · effort · quyền"></button>
         <div class="cfgpop" id="cfgPop" hidden></div>
         <button type="button" class="icon-btn" id="saveTpl" title="Lưu prompt thành mẫu /lệnh" data-icon="bookmark"></button>
@@ -758,6 +759,18 @@
       <p class="hint" id="tplHint">Chữ, số và dấu gạch. Trùng tên sẽ ghi đè.</p>
     </div>
     <div class="dlg-f"><button class="btn" type="button" onclick="tplDlg.close()">Huỷ</button><button class="btn primary">Lưu mẫu</button></div>
+  </form>
+</dialog>
+
+<dialog id="dirDlg">
+  <form method="dialog" id="dirForm">
+    <div class="dlg-h">Đính kèm thư mục</div>
+    <div class="dlg-b">
+      <input class="text" id="dirPath" list="dirList" placeholder="~/Desktop/folder" autocomplete="off" required autofocus>
+      <datalist id="dirList"></datalist>
+      <p class="hint" id="dirHint">Claude được quyền đọc thư mục này trong lần chạy, không copy file.</p>
+    </div>
+    <div class="dlg-f"><button class="btn" type="button" onclick="dirDlg.close()">Huỷ</button><button class="btn primary">Đính kèm</button></div>
   </form>
 </dialog>
 
@@ -1332,7 +1345,9 @@ const readFile = f => f.size > MAX_FILE ? Promise.reject(new Error(`${f.name} qu
   const r = new FileReader(); r.onload = () => ok({ file: true, name: f.name, size: f.size, data: r.result.split(',')[1] }); r.onerror = fail; r.readAsDataURL(f); });
 const fsize = n => n < 1e3 ? `${n} B` : n < 1e6 ? `${(n / 1e3).toFixed(0)} KB` : `${(n / 1e6).toFixed(1)} MB`;
 const renderAtts = () => { $('#atts').hidden = !atts.length;
-  $('#atts').innerHTML = atts.map((a, i) => a.file
+  $('#atts').innerHTML = atts.map((a, i) => a.dir
+    ? `<div class="att afile" title="${esc(a.name)}">${I('folder')}<b>${esc(a.name.split('/').pop())}</b><small>thư mục</small><button type="button" data-rm="${i}" title="Bỏ thư mục">${I('x')}</button></div>`
+    : a.file
     ? `<div class="att afile" title="${esc(a.name)}">${I('file')}<b>${esc(a.name)}</b><small>${fsize(a.size)}</small><button type="button" data-rm="${i}" title="Bỏ file">${I('x')}</button></div>`
     : `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" title="Bỏ ảnh">${I('x')}</button></div>`).join(''); render(); };
 const addFiles = async files => { for (const f of [...files].slice(0, 10 - atts.length)) {
@@ -1341,6 +1356,16 @@ $('#qBar').onclick = e => { const b = e.target.closest('[data-rq]'); if (b) { vi
 $('#atts').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { atts.splice(+b.dataset.rm, 1); renderAtts(); } };
 $('#attBtn').onclick = () => $('#attFile').click();
 $('#attFile').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+const dirHint = (t, err) => { $('#dirHint').className = err ? 'hint err' : 'hint'; $('#dirHint').textContent = t; };
+const dirSubs = async () => { const q = $('#dirPath').value; try { const { subs } = await api(`/dirs?${qs({ q })}`); if ($('#dirPath').value === q) $('#dirList').innerHTML = subs.map(p => `<option value="${esc(p)}/">`).join(''); } catch {} };
+$('#dirBtn').onclick = () => { if (atts.length >= 10) { note = 'Tối đa 10 đính kèm.'; return render(); }
+  $('#dirPath').value = view.path || view.job?.path ? `${(view.path || view.job.path).replace(/\/[^/]*$/, '')}/` : '~/';
+  dirHint('Claude được quyền đọc thư mục này trong lần chạy, không copy file.'); dirSubs(); $('#dirDlg').showModal(); };
+$('#dirPath').oninput = dirSubs;
+$('#dirForm').onsubmit = async e => { e.preventDefault();
+  try { const { dir } = await api(`/dirs?${qs({ q: $('#dirPath').value })}`); if (!dir) return dirHint('Thư mục không tồn tại', true);
+    if (!atts.some(a => a.dir && a.name === dir)) atts.push({ dir: true, name: dir }); $('#dirDlg').close(); renderAtts(); $('#prompt').focus(); }
+  catch (err) { dirHint(err.message, true); } };
 $('#prompt').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
 for (const t of ['dragenter', 'dragover']) $('#composer').addEventListener(t, e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('#composer').classList.add('drop'); } });
 $('#composer').addEventListener('dragleave', e => { if (!$('#composer').contains(e.relatedTarget)) $('#composer').classList.remove('drop'); });
@@ -1506,10 +1531,10 @@ async function run(j, prompt, imgs = []) {
   Object.assign(j, { status: 'running', preview: 'Đang chạy…', title: j.title || prompt || '🖼 Ảnh' });
   const ctx = (j.shells || []).filter(s => !s.sent).map(s => (s.sent = true, `<bash-input>${s.cmd}</bash-input>\n<bash-stdout>${s.out.slice(-20000)}</bash-stdout>${s.code === null ? ' (vẫn đang chạy)' : ` (exit ${s.code})`}`));
   if (ctx.length) prompt = `${ctx.join('\n')}\n\n${prompt}`;
-  const files = imgs.filter(a => a.file), pics = imgs.filter(a => !a.file);
-  userMsg(j, files.length ? `${prompt}\n\n<attached-files>\n${files.map(f => f.name).join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
+  const files = imgs.filter(a => a.file), dirs = imgs.filter(a => a.dir).map(a => a.name), pics = imgs.filter(a => !a.file && !a.dir), names = [...dirs, ...files.map(f => f.name)];
+  userMsg(j, names.length ? `${prompt}\n\n<attached-files>\n${names.join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
   try {
-    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
+    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), dirs, model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
     j.jobId = r.id; await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }
