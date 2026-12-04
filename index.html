@@ -425,6 +425,18 @@
   .dlg-f { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px 16px; border-top:1px solid var(--line); background:var(--side); border-radius:0 0 16px 16px; }
   .text { width:100%; font:13px var(--mono); padding:10px 12px; border:1px solid var(--line2); border-radius:10px; background:var(--bg); color:inherit; outline:0; }
   .text:focus { border-color:var(--acc); box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 15%, transparent); }
+  #peekDlg { width:min(760px, calc(100vw - 32px)); }
+  #peekDlg[open] { display:flex; flex-direction:column; max-height:min(80vh, 820px); }
+  .peek-h { display:flex; align-items:center; gap:10px; padding:14px 16px 12px 20px; border-bottom:1px solid var(--line); }
+  .peek-h .pt { flex:1; min-width:0; }
+  .peek-h b { display:block; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .peek-h small { display:block; margin-top:2px; color:var(--dim); font:11px var(--mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #peekBody { flex:1; min-height:160px; overflow:auto; }
+  #peekBody .tin { padding:18px 20px; }
+  #peekBody .user .fk { display:none; }
+  .peek-f { display:flex; align-items:flex-end; gap:8px; padding:10px 12px 12px 16px; border-top:1px solid var(--line); background:var(--side); border-radius:0 0 16px 16px; }
+  .peek-f textarea { flex:1; border:0; background:none; resize:none; font:inherit; font-size:14px; color:inherit; outline:0; max-height:160px; padding:7px 0; }
+  .peek-f textarea::placeholder { color:var(--dim); }
   .dirls { margin-top:10px; height:280px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px; }
   .dirls button { display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px; border:0; border-radius:7px; background:none; color:var(--fg); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
   .dirls button:hover, .dirls button:focus-visible { background:var(--line); outline:none; } .dirls .ic { width:16px; height:16px; color:var(--acc); flex:none; } .dirls .up .ic { color:var(--dim); transform:rotate(180deg); }
@@ -572,7 +584,7 @@
     .seg { @apply rounded-xl bg-black/20; } .seg button { @apply rounded-lg; } .seg button.on { @apply bg-white/10; }
     dialog { @apply rounded-3xl border-white/10 backdrop-blur-2xl; background:var(--pop); }
     dialog::backdrop { @apply backdrop-blur-md; background:rgb(0 0 0/.45); }
-    .dlg-f { @apply bg-white/[.03] border-white/5 rounded-b-3xl; }
+    .dlg-f, .peek-f { @apply bg-white/[.03] border-white/5 rounded-b-3xl; }
     .text { @apply rounded-xl bg-black/30 border-white/10; }
 
     .btn { @apply rounded-xl border-white/10 bg-white/[.06] transition; }
@@ -793,6 +805,21 @@
   </form>
 </dialog>
 
+<dialog id="peekDlg">
+  <div class="peek-h">
+    <div class="pt"><b id="peekTitle"></b><small id="peekMeta"></small></div>
+    <span class="pill" id="peekSt"></span>
+    <button class="btn" type="button" id="peekGo" data-icon="link">Mở chi tiết</button>
+    <button class="icon-btn" type="button" data-icon="x" title="Đóng (Esc)" onclick="peekDlg.close()"></button>
+  </div>
+  <div id="peekBody"></div>
+  <form class="peek-f" id="peekForm">
+    <textarea id="peekIn" rows="1" placeholder="Nhắn cho công nhân này… (Enter gửi, Shift+Enter xuống dòng)"></textarea>
+    <button class="send stop" type="button" id="peekStop" title="Dừng" hidden></button>
+    <button class="send" id="peekSend" title="Gửi (Enter)"></button>
+  </form>
+</dialog>
+
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
@@ -852,7 +879,7 @@ const findJob = (path, sid) => [...jobs].find(j => j.path === path && j.sid === 
 const projJobs = p => [...jobs].filter(j => j.path === p);
 const sessionLists = {};
 const sel = new Set();
-let projects = [], view = { name: 'home' }, routing = false, note = '', tiles = [];
+let projects = [], view = { name: 'home' }, routing = false, note = '', tiles = [], peek = null;
 const nameOf = p => projects.find(x => x.path === p)?.name || p;
 const branchOf = p => projects.find(x => x.path === p)?.branch;
 const brTag = p => branchOf(p) ? `<span class="br" title="Branch hiện tại: ${esc(branchOf(p))}">${I('branch')}${esc(branchOf(p))}</span>` : '';
@@ -868,7 +895,7 @@ function render() {
   const nWait = [...jobs].filter(j => j.waiting).length;
   for (const x of jobs) x.thread.classList.toggle('busy', x.status === 'running' && !x.waiting);
   document.title = nWait ? `(${nWait}) Cần duyệt · Agent Hub` : 'Agent Hub';
-  favicon(nWait);
+  favicon(nWait); peekHead();
   $('#plist').innerHTML = projects.map(p => {
     const js = projJobs(p.path), last = js.at(-1), st = js.some(j => j.status === 'running') ? 'running' : last?.status || 'idle';
     return `<div class="item ${p.path === projOf() ? 'active' : ''} ${p.general ? 'general' : ''}" data-path="${esc(p.path)}">
@@ -1251,6 +1278,7 @@ function fromHash() {
 addEventListener('popstate', () => go(fromHash(), false));
 
 function go(v, push = true) {
+  if ($('#peekDlg').open) $('#peekDlg').close();
   if (v.job !== view?.job) { closeFile(); forkDraft = null; }
   if (v.name === 'project' && (view?.name !== 'project' || view.path !== v.path)) tileView = savedView();
   view = v;
@@ -1262,7 +1290,7 @@ function go(v, push = true) {
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site';
   if (v.name === 'dash' || v.name === 'site') loadActive();
   if (v.name === 'site') loadToday();
-  if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openSid(s.project, s.id), onWeather: weatherLabel }); nightLabel(); render(); });
+  if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openPeek(s), onWeather: weatherLabel }); nightLabel(); render(); });
   else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));
   if (v.name === 'project') loadSessions(v.path);
@@ -1287,8 +1315,35 @@ async function loadHistory(j) {
   j.title = sessionLists[j.path]?.find(s => s.id === j.sid)?.title || j.title;
   wait.remove();
   if (view.job === j) { $('#thread').replaceChildren(j.thread); $('#thread').scrollTop = 1e9; }
+  if (peek === j) { $('#peekBody').replaceChildren(j.thread); $('#peekBody').scrollTop = 1e9; }
   render();
 }
+const PEEK_ST = { running: 'đang chạy', done: 'xong', error: 'lỗi', idle: 'đang nghỉ' };
+function peekHead() {
+  const j = peek; if (!j || !$('#peekDlg').open) return;
+  $('#peekTitle').textContent = j.title || 'Session';
+  $('#peekMeta').textContent = [nameOf(j.path), j.sid].filter(Boolean).join(' · ');
+  $('#peekSt').className = `pill ${j.waiting ? 'error' : j.status}`; $('#peekSt').textContent = j.waiting ? 'cần duyệt' : PEEK_ST[j.status] || j.status;
+  $('#peekStop').hidden = j.status !== 'running';
+  $('#peekSend').disabled = !$('#peekIn').value.trim();
+}
+function openPeek(s) {
+  const j = peek = findJob(s.project, s.id) || newJob(s.project, s.id, s.title || infoOf(s.project, s.id)?.title);
+  $('#peekBody').replaceChildren(j.thread); $('#peekDlg').showModal(); peekHead();
+  if (!j.loaded) loadHistory(j); $('#peekBody').scrollTop = 1e9; $('#peekIn').focus();
+}
+$('#peekDlg').onclose = () => { peek = null; };
+$('#peekGo').onclick = () => { const j = peek; go({ name: 'detail', job: j }); };
+$('#peekStop').innerHTML = I('stop'); $('#peekSend').innerHTML = I('send');
+$('#peekStop').onclick = () => peek?.jobId && api(`/jobs/${peek.jobId}/stop`, 'POST').catch(e => add(peek, 'err', e.message));
+$('#peekIn').oninput = () => { const t = $('#peekIn'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; peekHead(); };
+$('#peekIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#peekForm').requestSubmit(); } };
+$('#peekForm').onsubmit = e => {
+  e.preventDefault(); const j = peek, prompt = expandTpl($('#peekIn').value.trim()); if (!j || !prompt) return;
+  $('#peekIn').value = ''; $('#peekIn').oninput();
+  if (j.status === 'running') { (j.queue ||= []).push({ prompt, imgs: [] }); saveQ(); add(j, 'sys', `Đã xếp hàng: ${prompt}`); return render(); }
+  run(j, prompt);
+};
 
 $('#homeLink').onclick = $('#newBtn').onclick = () => go({ name: 'home' });
 $('#dashBtn').onclick = () => go({ name: 'dash' });
@@ -1539,10 +1594,10 @@ $('#addForm').onsubmit = async e => {
   catch (err) { $('#addHint').className = 'hint err'; $('#addHint').textContent = err.message; }
 };
 
-const toBottom = j => { if (view.job === j) $('#thread').scrollTop = 1e9; };
+const toBottom = j => { const t = j.thread.parentElement; if (t) t.scrollTop = 1e9; };
 function add(j, cls, content = '', html = false) {
-  const t = $('#thread'), visible = t.firstChild === j.thread;
-  const atBottom = visible && t.scrollHeight - t.scrollTop - t.clientHeight < 120;
+  const t = j.thread.parentElement;
+  const atBottom = t && t.scrollHeight - t.scrollTop - t.clientHeight < 120;
   const n = document.createElement('div'); n.className = cls;
   html ? n.innerHTML = content : n.textContent = content;
   const tn = j.turn, step = cls === 'ai' || cls === 'tool';
@@ -1718,15 +1773,16 @@ const isPath = s => PATH_RE.test(s) && EXT_RE.test(s.replace(/:\d+$/, ''));
 const markPaths = (j, n) => n.querySelectorAll('code').forEach(c => { if (!c.closest('pre') && isPath(c.textContent)) { c.classList.add('fpath'); j.refs.add(absPath(j, c.textContent.replace(/:\d+$/, ''))); } });
 document.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || a.getAttribute('href').startsWith('#')) return;
   e.preventDefault(); window.open(a.href, '_blank', 'noopener'); });
-$('#thread').onclick = e => {
+$('#thread').onclick = $('#peekBody').onclick = e => {
+  const j = e.currentTarget.id === 'peekBody' ? peek : view.job;
   const cp = e.target.closest('.cpy');
   if (cp) { const m = cp.parentElement; return copyText(m.dataset.md ?? [m.querySelector('.ut')?.textContent, ...[...m.querySelectorAll('.ichip')].map(c => c.textContent)].filter(Boolean).join('\n')).then(() => flash(cp, '✓'), () => flash(cp, '✗')); }
   const fk = e.target.closest('.user .fk'), fl = e.target.closest('.forkline');
   if (fk) { const u = fk.parentElement, at = u.dataset.at; return startFork(view.job, at, at ? 'trước prompt này' : 'trước prompt đầu tiên', u.querySelector('.ut')?.textContent || ''); }
   const im = e.target.closest('.uimgs img'); if (im) return window.open(im.src);
-  const rb = e.target.closest('[data-run]'); if (rb) return runSh(view.job, rb.closest('.cbw').querySelector('code').textContent.trim(), true);
-  if (fl) return openSid(view.job.path, fl.dataset.sid);
-  const c = e.target.closest('code.fpath'); if (c && view.job) showFile(view.job, absPath(view.job, c.textContent.replace(/:\d+$/, ''))); };
+  const rb = e.target.closest('[data-run]'); if (rb) return runSh(j, rb.closest('.cbw').querySelector('code').textContent.trim(), true);
+  if (fl) return openSid(j.path, fl.dataset.sid);
+  const c = e.target.closest('code.fpath'); if (c && j === view.job) showFile(j, absPath(j, c.textContent.replace(/:\d+$/, ''))); };
 const tsvTable = t => `<table class="tsv">${t.replace(/\n$/, '').split('\n').map((r, i) =>
   `<tr><td class="ln">${i + 1}</td>${r.split('\t').map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-pcopy]');

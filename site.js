@@ -1399,7 +1399,7 @@ function pick() {
     + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.waiting ? 'đang vẫy — cần duyệt' : go?.hut ? rest : A ? `${s.running ? '● ' : ''}${A.label} — ${s.running ? A.why : 'vừa xong'}` : rest}</span>`
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
-    + (s.project ? '<div class="m">bấm để mở session</div>' : '');
+    + (s.project ? '<div class="m">bấm để xem & chat</div>' : '');
   tip.hidden = false;
   tip.style.left = Math.min(m.x + 16, S.stage.clientWidth - tip.offsetWidth - 10) + 'px';
   tip.style.top = Math.min(m.y + 16, S.stage.clientHeight - tip.offsetHeight - 10) + 'px';
