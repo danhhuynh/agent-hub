@@ -83,7 +83,7 @@ Hover a worker to see the session's title, last answer, model and cost. Click a 
 - **Context breakdown**: shows the CLI's own `/context` for any session.
 - **Pin and rename sessions**; titles are generated automatically from the first prompt.
 - **Image attachments**: paste, drag and drop, or pick files (downscaled before sending).
-- **Folder attachments**: the folder button picks a directory (with path autocomplete); Claude gets read access via `--add-dir` and the path in the prompt, nothing is copied.
+- **Folder attachments**: the folder button opens a folder browser (click to enter, `..` to go up, or type a path); Claude gets read access via `--add-dir` and the path in the prompt, nothing is copied.
 - **Git aware**: the current branch is shown next to every project.
 - **Survives reloads**: jobs run on the server, so closing the tab only detaches the stream.
 
