@@ -1,8 +1,9 @@
 import { MAIN_W, SIDE_W, WALK, SIDE_WALK, LOT_FRONT, DRIVE_W, ARM_SOLID, FADE, STOP_BACK, POOL, colX, slotDir, gateX,
   ARMS, junctionsFor, roadSpan, lightAt, createTraffic, paceIn, visibility } from '/site-street.js';
 
-export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing }) {
+export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing, GARDEN, seeded }) {
   const ROAD_Y = .06, WALK_Y = .12, CAR_SCALE = 1.35;
+  const STREET_TREES = [-4.2, .5, 2.9];
   const CAR_COLORS = [0xfb7185, 0x38bdf8, 0x34d399, 0xfbbf24, 0xc084fc];
 
   let carGeo = null;
@@ -171,7 +172,19 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
     for (let s = 0; s < cols * 2; s++) {
       const dir = slotDir(s), lamp = streetLamp(); lamp.position.set(colX(s >> 1) - dir * 1.9, WALK_Y, dir * (hm + .24)); lamp.rotation.y = dir > 0 ? Math.PI : 0; g.add(lamp);
     }
+    plantStreet(g, cols);
     flush(g, batch);
+  }
+
+  function plantStreet(g, cols) {
+    for (let s = 0; s < cols * 2; s++) {
+      const dir = slotDir(s), z = dir * (MAIN_W / 2 + .27), rnd = seeded('phố' + s);
+      for (const offset of STREET_TREES) {
+        const x = colX(s >> 1) + dir * offset;
+        g.add(box(.34, .02, .3, M.grass, x, WALK_Y + .01, z));
+        GARDEN.plant(g, x, WALK_Y, z, rnd, { kind: rnd() < .65 ? 'round' : 'flame', size: .74 });
+      }
+    }
   }
 
   const LAMPS = { r: 0xff3b30, y: 0xffcc00, g: 0x22e06b };
@@ -211,7 +224,7 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
     buildSurface(g, cols);
     const lights = buildLights(g, cols), free = {}, used = new Map();
     for (const kind of ['car', 'truck']) free[kind] = Array.from({ length: POOL[kind] }, () => { const c = pooled(kind); g.add(c); return c; });
-    g.userData = { particles: [] };
+    Object.assign(g.userData, { particles: [] });
 
     function sync(dt, t, lit, wet) {
       for (const [id, m] of used) if (!traffic.cars.some(c => c.id === id)) { used.delete(id); m.visible = false; free[m.userData.kind].push(m); }
@@ -243,7 +256,7 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
     for (let i = 0; i < 400; i++) traffic.update(.05);
 
     return { g, cols, traffic,
-      update(dt, t, lit, weather) { traffic.pace = paceIn(weather.rain); traffic.update(dt); setLights(lights, traffic.t); sync(dt, t, lit, weather.wet); stepParticles(g, dt); },
+      update(dt, t, lit, weather) { traffic.pace = paceIn(weather.rain); traffic.update(dt); setLights(lights, traffic.t); sync(dt, t, lit, weather.wet); stepParticles(g, dt); GARDEN.sway(g, t, weather.wind); },
       dispose() { g.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.userData.own) o.material.dispose(); o.userData.copies?.forEach(m => m.dispose()); }); for (const s of lights) for (const a of Object.values(s.mats)) for (const m of Object.values(a)) { m.lens.dispose(); m.halo.dispose(); } } };
   }
   return { build };

@@ -4,6 +4,7 @@ import createRoads from '/site-road.js';
 import createRain from '/site-rain.js';
 import { KINDS, kindOf, weatherAt, easeWeather, stepWet, wetAt } from '/site-weather.js';
 import createRig from '/site-rig.js';
+import createGarden from '/site-garden.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
   assignCells, assignSeats, columnsFor, MAIN_W } from '/site-street.js';
 
@@ -165,8 +166,6 @@ function buildLot(d, dir, vacant) {
   const bz = back - dir * .36;
   g.add(mesh(new THREE.BoxGeometry(w - .55, .11, .46), M.curb, 0, .13, bz));
   g.add(mesh(new THREE.BoxGeometry(w - .75, .05, .32), M.grass, 0, .19, bz + dir * .02));
-  g.add(mesh(new THREE.ConeGeometry(.1, .2, 6), M.tuft, -w / 2 + .62, .28, bz + dir * .02, false));
-  g.add(mesh(new THREE.SphereGeometry(.05, 10, 10), M.flower, -w / 2 + .74, .25, bz - dir * .02, false));
 
   const bar = barricade(); bar.position.set(-w / 2 + .78, .1, back - dir * .94); g.add(bar);
   g.add(cone(gate - dir * (DRIVE_W / 2 + .35), front + dir * 1.2, .2));
@@ -187,8 +186,22 @@ function buildVacant(slot) {
   for (let i = 0; i < 9; i++) g.add(ball(.045, M.flower, (rnd() - .5) * w, .13, (rnd() - .5) * (d - 2.2), false));
   const pile = ball(.5, M.soil, 1.6, .1, 0); pile.scale.set(1.2, .5, 1); g.add(pile);
   const pallet = brickStack(); pallet.position.set(-1.4, .1, .1); pallet.rotation.y = .4; g.add(pallet);
+  park(g, d, slotDir(slot), seeded('vườn' + slot));
   paintName(g, 'đất trống');
   return g;
+}
+
+const PARK_TREES = [[-4.9, 2.1], [-3.2, 2.45], [-.9, 2.15], [3.5, 2.35], [5.1, 1.5], [-5.15, -.35], [4.65, -.9]];
+function park(g, d, dir, rnd) {
+  for (const [x, z] of PARK_TREES) GARDEN.plant(g, x + (rnd() - .5) * .4, .1, dir * (z + (rnd() - .5) * .3), rnd, { size: 1.4 });
+  for (let i = 0; i < 9; i++) GARDEN.bush(g, (rnd() - .5) * (LOT_W - 1.4), .12, dir * (rnd() - .35) * (d - 2.8), rnd, .8 + rnd() * .5);
+  GARDEN.bench(g, 1.2, .11, dir * 2.2, dir > 0 ? Math.PI : 0);
+  hedge(g, d, dir, rnd);
+}
+function hedge(g, d, dir, rnd, clear = []) {
+  const z = dir * (d / 2 - .36);
+  for (let x = -LOT_W / 2 + .62; x < LOT_W / 2 - .5; x += .5 + rnd() * .45)
+    if (!clear.some(([a, b]) => x > a && x < b)) GARDEN.bush(g, x, .21, z, rnd, .9 + rnd() * .3);
 }
 
 function cone(x, z, rotY) {
@@ -293,6 +306,8 @@ function bricks(list) {
 }
 
 const RIG = createRig({ THREE, M, std, mesh, box, ball, bricks });
+const GARDEN = createGarden({ THREE, M, std, mesh, box, rod });
+soaked.push(...GARDEN.foliage.map(m => ({ m, dry: m.color.clone() })));
 
 const HOUSE_K = 1.4, SCAFFOLD_OUT = 1.38, CRANE_SPARE_X = 3.4, CRANE_TOP = 5.5, CRANE_INSET = 1.2, CRANE_OVERHANG = .6;
 const HW = 1.35, HD = .95;
@@ -468,6 +483,9 @@ function addYard(g, w, d, key, side) {
   if (side) { put(brickStack(), -s * .62, -.38, rnd() - .5); put(wheelbarrow(), -s * .12, .46, rnd() * 5); }
   else { const hut = g.userData.hut = put(restHut(), -s * .75, 0); hut.position.z = dir * (d / 2 - 1.45); }
   g.userData.works = { crane: cr, drum: mx.userData.drum, base, t: rnd() * 9 };
+  const green = seeded('cây' + key);
+  for (const [k, size] of [[-s, 1.5], [s, 1.15]]) GARDEN.plant(g, k * (w / 2 - .42), .11, dir * (d / 2 - .38), green, { size });
+  if (w === LOT_W) hedge(g, d, dir, green, [[-w / 2, -w / 2 + .9], [w / 2 - .9, w / 2]]);
 }
 
 function work(g, dt, busy) {
@@ -888,7 +906,7 @@ function idle(st, t, dt) {
 const ACTIONS = createActions({ THREE, M, std, mesh, box, ball, rod, bricks, wheelbarrow, V, lerp, smoothstep,
   reach, gripIn, walkPose, pathAt, pathLen, spawn, ARM_FORE, WALK_SPEED: STROLL_SPEED, LEFT, BACK_L, BACK_M, SHOVEL_AT, JACK_AT });
 
-const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing });
+const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing, GARDEN, seeded });
 
 const EMPTY_W = 5.2, LEAN = V(1.16, .58, .1);
 function buildEmptyLot(slot) {
@@ -1336,6 +1354,7 @@ function loop(now) {
     isl.label.style.display = _p.z < 1 && !isl.empty ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
   }
+  for (const g of S.lots) GARDEN.sway(g, t, sky.wind);
   S.road?.update(dt, t, S.lit, sky);
   for (const st of S.stations) {
     animate(st, dt);
