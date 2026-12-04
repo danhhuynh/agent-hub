@@ -87,6 +87,10 @@ Hover a worker to see the session's title, last answer, model and cost. Click a 
 
 ![Construction site](docs/site.png)
 
+A 30-second vertical (9:16) tour of the workers, session states, traffic and weather, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/cong-truong-30s.mp4).
+
+![Frames from the tour video](docs/site-video/preview.jpg)
+
 ![Every job at night](docs/site-actions/all-jobs.jpg)
 
 ### And more
