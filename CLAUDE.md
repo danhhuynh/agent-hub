@@ -6,7 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Phản hồi bằng tiếng Việt.
 - Không thêm comment chỉ để giải thích code. Không dùng trick lỏ (hack, workaround đối phó); sửa đúng nguyên nhân.
-- Làm task trong git worktree riêng (`.claude/worktrees/`), không sửa trực tiếp trên `main`.
+- Làm task trong git worktree riêng, đặt ngoài repo tại `../agent-hub-worktrees/<tên>`, không sửa trực tiếp trên `main`.
+- Không chạy script nằm bên trong folder ẩn (dot folder) như `.claude`.
 - Xong task thì tự commit, push và tạo PR, không cần hỏi lại. PR phải kèm ảnh chụp.
 - PR giải quyết issue thì ghi `Closes #N` trong body. Sau khi merge, kiểm tra bằng `gh issue view N`; nếu issue còn mở thì tự close.
 
