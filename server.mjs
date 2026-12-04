@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readdirSync, existsSync, readFileSync, writeFileSync, statSync, openSync, readSync, closeSync, realpathSync } from 'node:fs';
-import { join, resolve, basename } from 'node:path';
+import { join, resolve, basename, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 
@@ -42,6 +42,11 @@ const byTail = (roots, rel) => { for (const p of roots) if (rel?.startsWith(p + 
   for (const p of roots) { const hit = byGit(p, rel) || byWalk(p, rel); if (hit) return resolve(p, hit); }
   return null; };
 const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const expand = p => resolve(String(p || '').trim().replace(/^~(?=\/|$)/, homedir()));
+const subdirs = q => { const p = String(q || '').trim(); if (!p) return [];
+  const full = expand(p), base = /\/$/.test(p) ? full : dirname(full), pre = /\/$/.test(p) ? '' : basename(full);
+  try { return readdirSync(base, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('.') && d.name.startsWith(pre))
+    .map(d => join(base, d.name)).sort().slice(0, 100); } catch { return []; } };
 const suggest = () => readdirSync(ROOT, { withFileTypes: true })
   .filter(d => d.isDirectory() && !d.name.startsWith('.')).map(d => join(ROOT, d.name));
 const about = p => { for (const f of ['README.md', 'readme.md', 'CLAUDE.md']) try { return readFileSync(join(p, f), 'utf8').replace(/\s+/g, ' ').slice(0, 300); } catch {} return ''; };
@@ -188,17 +193,19 @@ const UP = new URL('./uploads', import.meta.url).pathname;
 const pruneUploads = () => { let ds = []; try { ds = readdirSync(UP); } catch {}
   for (const d of ds) try { if (Date.now() - statSync(join(UP, d)).mtimeMs > 7 * 864e5) rmSync(join(UP, d), { recursive: true, force: true }); } catch {} };
 pruneUploads(); setInterval(pruneUploads, 864e5).unref();
-const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, task, link }) => {
+const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link }) => {
   const imgs = (Array.isArray(images) ? images : []).filter(i => IMG.test(i?.media_type) && typeof i.data === 'string').slice(0, 10);
   const id = randomUUID();
   const fl = (Array.isArray(files) ? files : []).filter(f => typeof f?.name === 'string' && typeof f.data === 'string').slice(0, 10);
+  const ds = [...new Set((Array.isArray(dirs) ? dirs : []).filter(d => typeof d === 'string').flatMap(d => { try { const r = realpathSync(expand(d)); return isDir(r) ? [r] : []; } catch { return []; } }))].slice(0, 10);
+  const ps = [...ds];
   if (fl.length) { const d = join(UP, id); mkdirSync(d, { recursive: true });
-    const ps = fl.map(f => { const p = join(d, basename(f.name).replace(/^\.+/, '') || 'file'); writeFileSync(p, Buffer.from(f.data, 'base64')); return p; });
-    prompt = [prompt.trim(), `<attached-files>\n${ps.join('\n')}\n</attached-files>`].filter(Boolean).join('\n\n'); }
+    ps.push(...fl.map(f => { const p = join(d, basename(f.name).replace(/^\.+/, '') || 'file'); writeFileSync(p, Buffer.from(f.data, 'base64')); return p; })); }
+  if (ps.length) prompt = [prompt.trim(), `<attached-files>\n${ps.join('\n')}\n</attached-files>`].filter(Boolean).join('\n\n');
   const mcp = { mcpServers: { hub: { command: process.execPath, args: [PERM_MCP], env: { HUB_URL: `http://127.0.0.1:${PORT}`, HUB_JOB: id } } } };
   const args = ['-p', ...(imgs.length ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose', '--permission-mode', MODES.includes(mode) ? mode : PERM,
     '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome'];
-  if (fl.length) args.push('--add-dir', join(UP, id));
+  if (fl.length || ds.length) args.push('--add-dir', ...ds, ...(fl.length ? [join(UP, id)] : []));
   if (resume) args.push('--resume', resume);
   link = !resume && /^[\w-]+$/.test(link || '') ? link : null;
   fork = !!(fork && resume); at = /^[\w-]+$/.test(at || '') ? at : null;
@@ -283,10 +290,12 @@ const handle = async (req, res) => {
     return res.end(readFileSync(new URL(`./${f}`, import.meta.url)));
   }
   if (route === 'GET /projects') return json(res, load().map(p => ({ ...p, branch: branchOf(p.path) })));
+  if (route === 'GET /dirs') { const q = url.searchParams.get('q'); let dir = null; try { dir = q?.trim() && realpathSync(expand(q)); } catch {}
+    return json(res, { dir: dir && isDir(dir) ? dir : null, subs: subdirs(q) }); }
   if (route === 'GET /suggest') return json(res, suggest().filter(p => !load().some(x => x.path === p)));
 
   if (route === 'POST /projects') {
-    const path = resolve(String((await body(req)).path || '').trim().replace(/^~(?=\/|$)/, homedir()));
+    const path = expand((await body(req)).path);
     if (!isDir(path)) return json(res, { error: 'Folder không tồn tại' }, 400);
     const ps = load();
     return json(res, ps.some(p => p.path === path) ? ps : save([...ps, { name: basename(path), path }]));
@@ -344,7 +353,7 @@ const handle = async (req, res) => {
 
   if (route === 'POST /run') {
     const b = await body(req);
-    if (!load().some(p => p.path === b.path) || (!b.prompt?.trim() && !b.images?.length && !b.files?.length)) return json(res, { error: 'bad project/prompt' }, 400);
+    if (!load().some(p => p.path === b.path) || (!b.prompt?.trim() && !b.images?.length && !b.files?.length && !b.dirs?.length)) return json(res, { error: 'bad project/prompt' }, 400);
     b.prompt = String(b.prompt || '');
     if (b.resume && !b.fork && [...jobs.values()].some(j => j.sid === b.resume && j.status === 'running' && !j.resulted)) return json(res, { error: 'Session này đang chạy' }, 409);
     return json(res, jobView(startJob(b)));
