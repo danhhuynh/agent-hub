@@ -31,11 +31,18 @@ const CELL_X = 4.1, CELL_Z = 3.5, ZONE_W = 3, ZONE_D = 2.6, ZONE_X = .1, ZONE_Z 
 const RUN_ACT = { edit: 'plaster', write: 'brick', shell: 'mortar', ship: 'barrow', read: 'plan' };
 const HOLD = 20e3, held = new Map();
 const REST_AFTER = 15 * 60e3, SLEEP_AFTER = 35 * 60e3;
+const CHORES = ['sweep', 'shovel', 'plan'];
+function choreOf(s, idle) {
+  const rnd = seeded('việc' + s.id + s.updated);
+  let k = rnd() * CHORES.length | 0;
+  for (let t = 40e3 + rnd() * 140e3; t <= idle; t += 40e3 + rnd() * 140e3) k = (k + 1 + (rnd() * (CHORES.length - 1) | 0)) % CHORES.length;
+  return CHORES[k];
+}
 const wantsHut = s => !s.demo && !s.running && !s.waiting && Date.now() - s.updated >= REST_AFTER;
 function modeOf(s) {
   if (s.demo) return s.demo;
   const now = Date.now(), idle = now - s.updated, running = !!s.running, h = held.get(s.id);
-  const want = running ? RUN_ACT[s.act] || 'drill' : s.waiting || idle >= REST_AFTER ? 'rest' : (idle / 150e3 | 0) % 2 ? 'sweep' : 'shovel';
+  const want = running ? RUN_ACT[s.act] || 'drill' : s.waiting || idle >= REST_AFTER ? 'rest' : choreOf(s, idle);
   if (running && h?.running && h.mode !== want && now - h.at < HOLD) return h.mode;
   if (h?.mode !== want || h.running !== running) held.set(s.id, { mode: want, at: now, running });
   return want;

@@ -41,7 +41,7 @@ While a session is running, the worker's job follows the latest tool it used sin
 
 A worker keeps a job for at least 20 seconds, and the view refreshes every 10, so it trails the session slightly. The server sends only the job category to the page, never the tool's input.
 
-- **Shoveling and sweeping**: it finished in the last 15 minutes. Workers alternate between the two.
+- **Shoveling, sweeping, checking the plans**: it finished in the last 15 minutes. Each worker picks these chores in a random order for a random 40 seconds to 3 minutes each, so no two workers keep the same rhythm.
 - **Waving**: it is waiting for your approval, pacing along the front of the zone.
 - **On a break**: after 15 minutes idle a worker walks to the thatched hut in the lot's back yard and sits on the bench, sipping hot tea or swinging their legs, until the session runs again, needs approval, or drops out of the 60-minute window. After 35 minutes idle they doze off, with a few `Z`s floating up. The hut seats four, longest idle first; anyone else takes their break in the corner of their own zone, getting up now and then for a stroll and a stretch. In the hut each name tag shrinks to a status dot over the worker's head; hover the worker to see the name.
 
