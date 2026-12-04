@@ -45,8 +45,8 @@ export function assignSeats(ids, prev, n) {
   return Object.fromEntries(Object.entries(assignCells(ids, kept)).filter(([, seat]) => seat < n));
 }
 
-const ARMS = [[-1, 1], [-1], [1]];
-export const junctionsFor = cols => Array.from({ length: cols - 1 }, (_, i) => ({ i, x: colX(i) + PITCH / 2, arms: ARMS[i % ARMS.length] }));
+export const ARMS = [-1, 1];
+export const junctionsFor = cols => Array.from({ length: cols - 1 }, (_, i) => ({ i, x: colX(i) + PITCH / 2 }));
 export const roadSpan = cols => ({ x0: colX(0) - LOT_W / 2 - END_PAD, x1: colX(cols - 1) + LOT_W / 2 + END_PAD });
 
 const GREEN = { main: 9, side: 6.5 }, YELLOW = 2, ALL_RED = 1.2;
@@ -99,13 +99,13 @@ const compatible = (a, b) => a.approach === b.approach || (a.axis === b.axis && 
 export function throughRoutes(cols) {
   const J = junctionsFor(cols), { x0, x1 } = roadSpan(cols), W = x0 - FADE + .5, E = x1 + FADE - .5, END = ARM_SOLID + FADE - .5;
   const out = [{ a: [W, LANE], b: [E, LANE], weight: 2 }, { a: [E, -LANE], b: [W, -LANE], weight: 2 }];
-  for (const j of J) for (const arm of j.arms) {
+  for (const j of J) for (const arm of ARMS) {
     const inX = j.x + arm * SIDE_LANE, outX = j.x - arm * SIDE_LANE, far = arm * END;
     out.push({ a: [W, LANE], b: [outX, far], corner: [outX, LANE], r: arm > 0 ? .55 : .95 });
     out.push({ a: [E, -LANE], b: [outX, far], corner: [outX, -LANE], r: arm < 0 ? .55 : .95 });
     out.push({ a: [inX, far], b: [E, LANE], corner: [inX, LANE], r: arm < 0 ? .95 : .55 });
     out.push({ a: [inX, far], b: [W, -LANE], corner: [inX, -LANE], r: arm > 0 ? .95 : .55 });
-    if (j.arms.includes(-arm)) out.push({ a: [inX, far], b: [inX, -far] });
+    out.push({ a: [inX, far], b: [inX, -far] });
   }
   return out.map(o => { const route = makeRoute(o.a, o.b, o.corner, o.r); return { ...route, crossings: crossingsOf(route, J), fadeIn: true, fadeOut: true, weight: o.weight || 1.5 }; });
 }

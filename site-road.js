@@ -1,5 +1,5 @@
 import { MAIN_W, SIDE_W, WALK, SIDE_WALK, LOT_FRONT, DRIVE_W, ARM_SOLID, FADE, STOP_BACK, POOL, colX, slotDir, gateX,
-  junctionsFor, roadSpan, lightAt, createTraffic, visibility } from '/site-street.js';
+  ARMS, junctionsFor, roadSpan, lightAt, createTraffic, visibility } from '/site-street.js';
 
 export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing }) {
   const ROAD_Y = .06, WALK_Y = .12, CAR_SCALE = 1.35;
@@ -125,7 +125,7 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
       for (const z of [-hm + .1, hm - .1]) slab(batch, M.curb, a, b, z - .025, z + .025, lineY, .01, false);
     }
     for (const dir of [-1, 1]) {
-      const holes = J.filter(j => j.arms.includes(dir)).map(j => [j.x - hs, j.x + hs]);
+      const holes = J.map(j => [j.x - hs, j.x + hs]);
       const gates = [...Array(cols * 2).keys()].filter(s => slotDir(s) === dir).map(s => [gateX(s) - DRIVE_W / 2 + .12, gateX(s) + DRIVE_W / 2 - .12]);
       const [z0, z1] = [dir * hm, dir * out].sort((p, q) => p - q);
       for (const [a, b] of cut(x0, x1, [...holes, ...gates])) { slab(batch, M.curb, a, b, z0, z1, WALK_Y, .14); slab(batch, M.earth, a, b, z0, z1, WALK_Y - .14, .32); }
@@ -148,7 +148,7 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
         const sx = j.x + k * (hs + .1 + STOP_BACK + .04), [a, b] = [0, -k * (hm - .08)].sort((p, q) => p - q);
         slab(batch, M.white, sx - .04, sx + .04, a, b, lineY, .01, false);
       }
-      for (const arm of j.arms) {
+      for (const arm of ARMS) {
         const [near, far] = [arm * hm, arm * ARM_SOLID].sort((p, q) => p - q);
         slab(batch, M.earth, j.x - hs, j.x + hs, near, far, ROAD_Y - .08, .4);
         slab(batch, M.asphalt, j.x - hs, j.x + hs, near, far, ROAD_Y, .08);
@@ -181,9 +181,7 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
       for (const axis of ['main', 'side']) mats[axis] = Object.fromEntries(Object.keys(LAMPS).map(k => [k, { lens: new THREE.MeshBasicMaterial({ color: LAMPS[k] }),
         halo: new THREE.MeshBasicMaterial({ color: LAMPS[k], transparent: true, opacity: .45, depthWrite: false }) }]));
       const dx = SIDE_W / 2 + .18, dz = MAIN_W / 2 + .22;
-      const posts = [['main', -dx, dz], ['main', dx, -dz]];
-      if (j.arms.includes(-1)) posts.push(['side', -dx, -dz - .12]);
-      if (j.arms.includes(1)) posts.push(['side', dx, dz + .12]);
+      const posts = [['main', -dx, dz], ['main', dx, -dz], ['side', -dx, -dz - .12], ['side', dx, dz + .12]];
       for (const [axis, x, z] of posts) {
         const p = new THREE.Group(); p.position.set(j.x + x, WALK_Y, z);
         p.add(mesh(new THREE.CylinderGeometry(.075, .095, .07, 12), M.dark, 0, .035, 0), mesh(new THREE.CylinderGeometry(.032, .04, 1.2, 10), M.slate, 0, .64, 0));
