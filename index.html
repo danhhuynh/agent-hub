@@ -1221,7 +1221,10 @@ function renderSite() {
   $('#sCount').textContent = `${run} đang chạy · ${list.length} session · ${prj} dự án`;
   $('#siteEmpty').hidden = !!list.length;
   site.update(list);
+  site.setToday(today);
 }
+let today = null;
+const loadToday = () => api('/today').then(d => { today = d; render(); }).catch(() => {});
 
 const RUNNING_MS = 90e3, ACTIVE_MS = 24 * 3600e3;
 let showOld = false;
@@ -1230,6 +1233,7 @@ const groupOf = t => t.job ? (t.job.status === 'running' ? 'running' : Date.now(
 setInterval(() => {
   if (view.name === 'project') loadSessions(view.path);
   if (view.name === 'dash' || view.name === 'site') loadActive();
+  if (view.name === 'site') loadToday();
   loadRecent();
   api('/projects').then(d => { projects = d; render(); }).catch(() => {});
 }, 10000);
@@ -1257,6 +1261,7 @@ function go(v, push = true) {
   $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site';
   if (v.name === 'dash' || v.name === 'site') loadActive();
+  if (v.name === 'site') loadToday();
   if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openSid(s.project, s.id), onWeather: weatherLabel }); nightLabel(); render(); });
   else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));

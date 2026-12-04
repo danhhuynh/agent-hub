@@ -47,6 +47,17 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 
 To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=hut` shows the rest hut, with one worker who walks in a few seconds after loading. `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
+#### LED board
+A billboard behind the northern lots shows the day at a glance, with chasing lamps while anything is running:
+
+| Number | Meaning |
+|---|---|
+| **Đang chạy** | Sessions running right now |
+| **Chi phí** | Sum of the cost of every session touched since midnight. The CLI records one running total per session, so a session started on an earlier day counts in full, and a live one may lag behind |
+| **Commit** | Commits since midnight by each repo's `git config user.email`, on local branches of your hub projects and of the folders today's sessions ran in. Worktrees of one repo are counted once |
+
+![LED board on the construction site](docs/site-board/overview.jpg)
+
 #### Greenery
 Round-crowned trees, pines, flame trees and coconut palms grow around the site: small ones along both pavements of the main road, two in the back corners of each building lot beside a hedge of flowering shrubs, and a little park with a bench on every vacant lot. Each spot keeps the same plant across reloads. The crowns sway gently, bend harder as the wind picks up and darken in the rain.
 
@@ -148,6 +159,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | `server.mjs` | Node stdlib HTTP server: project list, spawns `claude -p --output-format stream-json`, streams events to the browser as NDJSON, reads session history from `~/.claude/projects/*.jsonl` |
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
 | `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
+| `site-board.js` | The LED billboard with today's numbers |
 | `site-rig.js` | The tower crane and scaffolding in that view |
 | `site-garden.js` | Trees, shrubs, benches and how they sway in the wind |
 | `site-critters.js` | Dogs, cats, kennels, butterflies and birds |
