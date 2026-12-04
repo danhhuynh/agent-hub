@@ -178,34 +178,61 @@ function paintName(g, text) {
   const { w, d, dir, front } = g.userData, n = groundName(text, w - DRIVE_W - .4);
   n.position.set(-dir * (DRIVE_W / 2), .125, front + dir * APRON / 2); g.add(n);
 }
-const TASK_W = 1.7, TASK_H = 1.15, TASK_LIFT = .6;
+const TASK_W = 1.6, TASK_H = 1.1, TASK_LIFT = .5, TASK_R = .22;
 let taskFace = null;
+function roundRect(x, l, t, w, h, r) { x.beginPath(); x.roundRect(l, t, w, h, r); }
 function taskTexture() {
   if (taskFace) return taskFace;
-  const cv = Object.assign(document.createElement('canvas'), { width: 384, height: 260 }), x = cv.getContext('2d');
-  x.fillStyle = '#f8fafc'; x.fillRect(0, 0, 384, 260);
-  x.fillStyle = '#ff6b2b'; x.fillRect(0, 0, 384, 62);
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = '900 38px system-ui, sans-serif';
-  x.fillText('GIAO VIỆC', 192, 33, 360);
-  x.strokeStyle = '#94a3b8'; x.lineWidth = 3;
-  for (const y of [100, 138]) { x.beginPath(); x.moveTo(36, y); x.lineTo(200, y); x.stroke(); }
-  x.beginPath(); x.arc(290, 160, 58, 0, Math.PI * 2); x.fillStyle = '#2563eb'; x.fill();
-  x.fillStyle = '#fff'; x.fillRect(262, 154, 56, 12); x.fillRect(284, 132, 12, 56);
-  x.fillStyle = '#334155'; x.font = '700 26px system-ui, sans-serif'; x.fillText('session mới', 118, 196, 180);
-  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
-  return taskFace = new THREE.MeshBasicMaterial({ map: tex });
+  const W = 448, H = 308, ink = '#4a2c17', cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = cv.getContext('2d');
+  x.lineJoin = 'round'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  roundRect(x, 6, 6, W - 12, H - 12, 64); x.fillStyle = '#fff4dc'; x.fill(); x.lineWidth = 10; x.strokeStyle = ink; x.stroke();
+  roundRect(x, 58, 22, W - 116, 70, 35); x.fillStyle = '#ff7b29'; x.fill(); x.lineWidth = 7; x.stroke();
+  x.fillStyle = '#ffb27a'; roundRect(x, 82, 32, W - 164, 14, 7); x.fill();
+  x.font = '900 42px system-ui, sans-serif'; x.lineWidth = 8; x.strokeText('GIAO VIỆC', W / 2, 60, W - 150); x.fillStyle = '#fff'; x.fillText('GIAO VIỆC', W / 2, 60, W - 150);
+  x.save(); x.translate(128, 190); x.rotate(-.1);
+  roundRect(x, -62, -66, 124, 146, 20); x.fillStyle = '#7dd3fc'; x.fill(); x.lineWidth = 7; x.stroke();
+  roundRect(x, -30, -80, 60, 28, 12); x.fillStyle = '#fbbf24'; x.fill(); x.stroke();
+  x.fillStyle = ink; for (const ex of [-22, 22]) { x.beginPath(); x.ellipse(ex, -6, 9, 12, 0, 0, Math.PI * 2); x.fill(); }
+  x.fillStyle = '#fff'; for (const ex of [-19, 25]) { x.beginPath(); x.arc(ex, -11, 4, 0, Math.PI * 2); x.fill(); }
+  x.fillStyle = '#ff8fa3'; for (const ex of [-40, 40]) { x.beginPath(); x.ellipse(ex, 14, 11, 7, 0, 0, Math.PI * 2); x.fill(); }
+  x.beginPath(); x.arc(0, 14, 13, .15 * Math.PI, .85 * Math.PI); x.lineWidth = 6; x.lineCap = 'round'; x.stroke();
+  x.lineWidth = 6; for (const y of [48, 64]) { x.beginPath(); x.moveTo(-34, y); x.lineTo(34, y); x.stroke(); }
+  x.restore();
+  x.beginPath(); x.arc(320, 172, 64, 0, Math.PI * 2); x.fillStyle = '#4ade80'; x.fill(); x.lineWidth = 8; x.stroke();
+  x.beginPath(); x.arc(304, 150, 18, 0, Math.PI * 2); x.fillStyle = 'rgba(255,255,255,.55)'; x.fill();
+  x.lineCap = 'round'; x.lineWidth = 26; x.strokeStyle = ink;
+  x.beginPath(); x.moveTo(290, 174); x.lineTo(350, 174); x.moveTo(320, 144); x.lineTo(320, 204); x.stroke();
+  x.lineWidth = 14; x.strokeStyle = '#fff'; x.stroke();
+  x.font = '900 30px system-ui, sans-serif'; x.fillStyle = ink; x.fillText('session mới', 320, 266, 170);
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+  return taskFace = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5 });
+}
+function taskFrame() {
+  const w = TASK_W + .16, h = TASK_H + .16, r = TASK_R + .06, sh = new THREE.Shape();
+  sh.moveTo(-w / 2 + r, -h / 2); sh.lineTo(w / 2 - r, -h / 2); sh.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+  sh.lineTo(w / 2, h / 2 - r); sh.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2); sh.lineTo(-w / 2 + r, h / 2);
+  sh.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); sh.lineTo(-w / 2, -h / 2 + r); sh.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+  return new THREE.ExtrudeGeometry(sh, { depth: .06, bevelEnabled: true, bevelThickness: .04, bevelSize: .04, bevelSegments: 4, curveSegments: 10 }).translate(0, 0, -.03);
 }
 function addTaskBoard(g, s) {
   const { w, dir, front } = g.userData, b = new THREE.Group(), panel = new THREE.Group();
   b.position.set(-dir * (w / 2 - 1.1), .1, front + dir * .5); b.rotation.y = dir > 0 ? Math.PI : 0;
-  for (const k of [-1, 1]) b.add(mesh(new THREE.CylinderGeometry(.03, .035, TASK_LIFT + TASK_H, 8), M.rim, k * TASK_W * .42, (TASK_LIFT + TASK_H) / 2, 0));
-  panel.position.y = TASK_LIFT + TASK_H / 2; b.add(panel);
-  panel.add(box(TASK_W + .08, TASK_H + .08, .05, M.wood, 0, 0, 0), box(TASK_W * .5, .03, .1, M.slate, 0, -TASK_H / 2 - .05, .04, false));
-  for (const side of [1, -1]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(TASK_W, TASK_H), taskTexture());
-    face.position.z = side * .027; face.rotation.y = side > 0 ? 0 : Math.PI; panel.add(face);
+  for (const k of [-1, 1]) {
+    const px = k * TASK_W * .36, top = TASK_LIFT + TASK_H * .55;
+    b.add(mesh(new THREE.CylinderGeometry(.075, .09, top, 12), M.crate, px, top / 2, -.07),
+      mesh(new THREE.SphereGeometry(.12, 16, 12), M.yellow, px, top + .02, -.07),
+      mesh(new THREE.CylinderGeometry(.16, .19, .1, 14), M.concrete, px, .05, -.07));
   }
-  const hit = mesh(new THREE.BoxGeometry(TASK_W + .3, TASK_LIFT + TASK_H + .2, .5), M.hit, 0, (TASK_LIFT + TASK_H) / 2, 0, false);
+  panel.position.y = TASK_LIFT + TASK_H / 2; b.add(panel);
+  panel.add(mesh(taskFrame(), M.wood, 0, 0, 0));
+  for (const side of [1, -1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(TASK_W, TASK_W * 308 / 448), taskTexture());
+    face.position.z = side * .075; face.rotation.y = side > 0 ? 0 : Math.PI; panel.add(face);
+  }
+  const hat = new THREE.Group(); hat.position.set(TASK_W * .32, TASK_H / 2 + .12, 0); hat.rotation.z = -.22;
+  hat.add(mesh(new THREE.SphereGeometry(.17, 18, 12, 0, Math.PI * 2, 0, Math.PI * .52), M.hat), mesh(new THREE.BoxGeometry(.04, .035, .24), M.hat, 0, .155, 0));
+  const brim = mesh(new THREE.CylinderGeometry(.18, .19, .022, 18), M.hat, 0, .01, .02); brim.scale.z = 1.15; hat.add(brim); panel.add(hat);
+  const hit = mesh(new THREE.BoxGeometry(TASK_W + .3, TASK_LIFT + TASK_H + .3, .5), M.hit, 0, (TASK_LIFT + TASK_H + .3) / 2, 0, false);
   hit.userData.task = { s, panel }; b.add(hit); g.add(b);
   return hit;
 }
