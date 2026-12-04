@@ -425,7 +425,7 @@
   .dlg-f { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px 16px; border-top:1px solid var(--line); background:var(--side); border-radius:0 0 16px 16px; }
   .text { width:100%; font:13px var(--mono); padding:10px 12px; border:1px solid var(--line2); border-radius:10px; background:var(--bg); color:inherit; outline:0; }
   .text:focus { border-color:var(--acc); box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 15%, transparent); }
-  #peekDlg { width:min(760px, calc(100vw - 32px)); }
+  #peekDlg { width:min(760px, calc(100vw - 32px)); overflow:visible; }
   #peekDlg[open] { display:flex; flex-direction:column; max-height:min(80vh, 820px); }
   .peek-h { display:flex; align-items:center; gap:10px; padding:14px 16px 12px 20px; border-bottom:1px solid var(--line); }
   .peek-h .pt { flex:1; min-width:0; }
@@ -434,9 +434,12 @@
   #peekBody { flex:1; min-height:160px; overflow:auto; }
   #peekBody .tin { padding:18px 20px; }
   #peekBody .user .fk { display:none; }
-  .peek-f { display:flex; align-items:flex-end; gap:8px; padding:10px 12px 12px 16px; border-top:1px solid var(--line); background:var(--side); border-radius:0 0 16px 16px; }
+  .peek-f { position:relative; display:flex; flex-direction:column; gap:4px; padding:10px 12px 10px 16px; border-top:1px solid var(--line); background:var(--side); border-radius:0 0 16px 16px; }
   .peek-f textarea { flex:1; border:0; background:none; resize:none; font:inherit; font-size:14px; color:inherit; outline:0; max-height:160px; padding:7px 0; }
   .peek-f textarea::placeholder { color:var(--dim); }
+  .peek-f .atts { padding:0 0 6px; } .peek-f .bar { padding:0; } .peek-f .sp { flex:1; }
+  .peek-f.drop { box-shadow:inset 0 0 0 2px var(--acc); }
+  .ctools { display:contents; }
   .dirls { margin-top:10px; height:280px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px; }
   .dirls button { display:flex; align-items:center; gap:8px; width:100%; padding:7px 10px; border:0; border-radius:7px; background:none; color:var(--fg); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
   .dirls button:hover, .dirls button:focus-visible { background:var(--line); outline:none; } .dirls .ic { width:16px; height:16px; color:var(--acc); flex:none; } .dirls .up .ic { color:var(--dim); transform:rotate(180deg); }
@@ -756,11 +759,13 @@
           <option value="">Effort mặc định</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">XHigh</option><option value="max">Max</option>
         </select>
         </span>
+        <div class="ctools" id="ctools">
         <button type="button" class="icon-btn" id="attBtn" title="Đính kèm ảnh / file (hoặc dán ⌘V / kéo thả vào đây)" data-icon="image"></button>
         <input type="file" id="attFile" multiple hidden>
         <button type="button" class="icon-btn" id="dirBtn" title="Đính kèm thư mục (Claude đọc trực tiếp, không copy)" data-icon="folder"></button>
         <button type="button" class="cfg" id="cfgBtn" title="Model · effort · quyền"></button>
         <div class="cfgpop" id="cfgPop" hidden></div>
+        </div>
         <button type="button" class="icon-btn" id="saveTpl" title="Lưu prompt thành mẫu /lệnh" data-icon="bookmark"></button>
         <button type="button" class="icon-btn" id="clearBtn" title="Xoá (Esc)" data-icon="x"></button>
         <button type="button" class="send stop" id="stopBtn" data-icon="stop" title="Dừng (Esc)" hidden></button>
@@ -815,8 +820,11 @@
   <div id="peekBody"></div>
   <form class="peek-f" id="peekForm">
     <textarea id="peekIn" rows="1" placeholder="Nhắn cho công nhân này… (Enter gửi, Shift+Enter xuống dòng)"></textarea>
-    <button class="send stop" type="button" id="peekStop" title="Dừng" hidden></button>
-    <button class="send" id="peekSend" title="Gửi (Enter)"></button>
+    <div class="bar" id="peekBar">
+      <i class="sp"></i>
+      <button class="send stop" type="button" id="peekStop" title="Dừng" hidden></button>
+      <button class="send" id="peekSend" title="Gửi (Enter)"></button>
+    </div>
   </form>
 </dialog>
 
@@ -1326,20 +1334,25 @@ function peekHead() {
   $('#peekMeta').textContent = [nameOf(j.path), j.sid].filter(Boolean).join(' · ');
   $('#peekSt').className = `pill ${j.waiting ? 'error' : j.status}`; $('#peekSt').textContent = j.waiting ? 'cần duyệt' : PEEK_ST[j.status] || j.status;
   $('#peekStop').hidden = j.status !== 'running';
-  $('#peekSend').disabled = !$('#peekIn').value.trim();
+  $('#peekSend').disabled = !$('#peekIn').value.trim() && !atts.length;
 }
+const peekTools = on => {
+  cfgOpen(false);
+  if (on) { $('#peekForm').prepend($('#atts')); $('#peekBar').prepend($('#ctools')); }
+  else { $('#prompt').before($('#atts')); $('#saveTpl').before($('#ctools')); }
+};
 function openPeek(s) {
   const j = peek = findJob(s.project, s.id) || newJob(s.project, s.id, s.title || infoOf(s.project, s.id)?.title);
-  $('#peekBody').replaceChildren(j.thread); $('#peekDlg').showModal(); peekHead();
+  $('#peekBody').replaceChildren(j.thread); peekTools(true); $('#peekDlg').showModal(); peekHead();
   if (!j.loaded) loadHistory(j); $('#peekBody').scrollTop = 1e9; $('#peekIn').focus();
 }
 function openAssign(path) {
   peek = newJob(path);
-  $('#peekBody').replaceChildren(peek.thread); $('#peekIn').placeholder = 'Mô tả việc cần giao — gửi xong sẽ có công nhân mới nhận việc'; $('#peekDlg').showModal(); peekHead(); $('#peekIn').focus();
+  $('#peekBody').replaceChildren(peek.thread); $('#peekIn').placeholder = 'Mô tả việc cần giao — gửi xong sẽ có công nhân mới nhận việc'; peekTools(true); $('#peekDlg').showModal(); peekHead(); $('#peekIn').focus();
 }
 $('#peekDlg').onclose = () => {
   if (peek && !peek.sid && !peek.jobId && view.job !== peek) jobs.delete(peek);
-  peek = null; $('#peekIn').placeholder = PEEK_HINT;
+  peek = null; $('#peekIn').placeholder = PEEK_HINT; peekTools(false);
 };
 let peekOut = false;
 $('#peekDlg').onpointerdown = e => { peekOut = e.target === $('#peekDlg'); };
@@ -1350,10 +1363,10 @@ $('#peekStop').onclick = () => peek?.jobId && api(`/jobs/${peek.jobId}/stop`, 'P
 $('#peekIn').oninput = () => { const t = $('#peekIn'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; peekHead(); };
 $('#peekIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#peekForm').requestSubmit(); } };
 $('#peekForm').onsubmit = e => {
-  e.preventDefault(); const j = peek, prompt = expandTpl($('#peekIn').value.trim()); if (!j || !prompt) return;
-  $('#peekIn').value = ''; $('#peekIn').oninput();
-  if (j.status === 'running') { (j.queue ||= []).push({ prompt, imgs: [] }); saveQ(); add(j, 'sys', `Đã xếp hàng: ${prompt}`); return render(); }
-  run(j, prompt);
+  e.preventDefault(); const j = peek, prompt = expandTpl($('#peekIn').value.trim()), imgs = atts; if (!j || (!prompt && !imgs.length)) return;
+  $('#peekIn').value = ''; $('#peekIn').oninput(); atts = []; renderAtts();
+  if (j.status === 'running') { (j.queue ||= []).push({ prompt, imgs }); saveQ(); add(j, 'sys', `Đã xếp hàng: ${prompt || `📎 ${imgs.length} tệp`}`); return render(); }
+  run(j, prompt, imgs);
 };
 
 $('#homeLink').onclick = $('#newBtn').onclick = () => go({ name: 'home' });
@@ -1429,6 +1442,7 @@ const MAX_FILE = 30e6;
 const readFile = f => f.size > MAX_FILE ? Promise.reject(new Error(`${f.name} quá 30 MB`)) : new Promise((ok, fail) => {
   const r = new FileReader(); r.onload = () => ok({ file: true, name: f.name, size: f.size, data: r.result.split(',')[1] }); r.onerror = fail; r.readAsDataURL(f); });
 const fsize = n => n < 1e3 ? `${n} B` : n < 1e6 ? `${(n / 1e3).toFixed(0)} KB` : `${(n / 1e6).toFixed(1)} MB`;
+const typeBox = () => $('#peekDlg').open ? $('#peekIn') : $('#prompt');
 const renderAtts = () => { $('#atts').hidden = !atts.length;
   $('#atts').innerHTML = atts.map((a, i) => a.dir
     ? `<div class="att afile" title="${esc(a.name)}">${I('folder')}<b>${esc(a.name.split('/').pop())}</b><small>thư mục</small><button type="button" data-rm="${i}" title="Bỏ thư mục">${I('x')}</button></div>`
@@ -1436,7 +1450,7 @@ const renderAtts = () => { $('#atts').hidden = !atts.length;
     ? `<div class="att afile" title="${esc(a.name)}">${I('file')}<b>${esc(a.name)}</b><small>${fsize(a.size)}</small><button type="button" data-rm="${i}" title="Bỏ file">${I('x')}</button></div>`
     : `<div class="att"><img src="${a.url}" alt=""><button type="button" data-rm="${i}" title="Bỏ ảnh">${I('x')}</button></div>`).join(''); render(); };
 const addFiles = async files => { for (const f of [...files].slice(0, 10 - atts.length)) {
-  try { atts.push(await (/^image\/(png|jpeg|gif|webp|bmp)$/.test(f.type) ? readImg(f) : readFile(f))); } catch (e) { note = e.message || 'Không đọc được file'; } } renderAtts(); $('#prompt').focus(); };
+  try { atts.push(await (/^image\/(png|jpeg|gif|webp|bmp)$/.test(f.type) ? readImg(f) : readFile(f))); } catch (e) { note = e.message || 'Không đọc được file'; } } renderAtts(); typeBox().focus(); };
 $('#qBar').onclick = e => { const b = e.target.closest('[data-rq]'); if (b) { view.job.queue.splice(+b.dataset.rq, 1); saveQ(); render(); } };
 $('#atts').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { atts.splice(+b.dataset.rm, 1); renderAtts(); } };
 $('#attBtn').onclick = () => $('#attFile').click();
@@ -1451,7 +1465,7 @@ const dirGo = async p => { const { dir, subs } = await api(`/dirs?${qs({ q: p.re
   if (!dir) return dirHint('Thư mục không tồn tại', true);
   dirCur = dir; $('#dirPath').value = dir; dirList(subs, dir === '/' ? null : dir.replace(/\/[^/]+$/, '') || '/'); dirHint(); $('#dirLs').scrollTop = 0; };
 $('#dirBtn').onclick = async () => { if (atts.length >= 10) { note = 'Tối đa 10 đính kèm.'; return render(); }
-  const p = view.path || view.job?.path; $('#dirDlg').showModal();
+  const p = peek?.path || view.path || view.job?.path; $('#dirDlg').showModal();
   try { await dirGo(p ? p.replace(/\/[^/]*$/, '') : '~'); } catch (e) { dirHint(e.message, true); } };
 $('#dirLs').onclick = e => { const b = e.target.closest('[data-dir]'); if (b) dirGo(b.dataset.dir).catch(err => dirHint(err.message, true)); };
 $('#dirPath').oninput = async () => { const q = $('#dirPath').value; if (!q.trim() || q.endsWith('/')) return;
@@ -1459,11 +1473,13 @@ $('#dirPath').oninput = async () => { const q = $('#dirPath').value; if (!q.trim
 $('#dirPath').onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault();
   const one = $('#dirLs').querySelectorAll('[data-dir]:not(.up)'); dirGo(one.length === 1 && !$('#dirPath').value.endsWith('/') ? one[0].dataset.dir : $('#dirPath').value).catch(err => dirHint(err.message, true)); };
 $('#dirForm').onsubmit = e => { e.preventDefault(); if (!dirCur) return dirHint('Chưa chọn thư mục', true);
-  if (!atts.some(a => a.dir && a.name === dirCur)) atts.push({ dir: true, name: dirCur }); $('#dirDlg').close(); renderAtts(); $('#prompt').focus(); };
-$('#prompt').addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
-for (const t of ['dragenter', 'dragover']) $('#composer').addEventListener(t, e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('#composer').classList.add('drop'); } });
-$('#composer').addEventListener('dragleave', e => { if (!$('#composer').contains(e.relatedTarget)) $('#composer').classList.remove('drop'); });
-$('#composer').addEventListener('drop', e => { $('#composer').classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+  if (!atts.some(a => a.dir && a.name === dirCur)) atts.push({ dir: true, name: dirCur }); $('#dirDlg').close(); renderAtts(); typeBox().focus(); };
+for (const t of ['#prompt', '#peekIn']) $(t).addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+for (const f of [$('#composer'), $('#peekForm')]) {
+  for (const t of ['dragenter', 'dragover']) f.addEventListener(t, e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); f.classList.add('drop'); } });
+  f.addEventListener('dragleave', e => { if (!f.contains(e.relatedTarget)) f.classList.remove('drop'); });
+  f.addEventListener('drop', e => { f.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+}
 const setPrompt = v => { $('#prompt').value = v; $('#prompt').oninput(); };
 const stop = () => view.job?.jobId && api(`/jobs/${view.job.jobId}/stop`, 'POST').catch(e => add(view.job, 'err', e.message));
 $('#prompt').oninput = () => { note = ''; store.set('draft', $('#prompt').value); grow(); render(); renderSlash(); };
@@ -1549,7 +1565,7 @@ async function ctxOpen() {
 $('#ctxBtn').onclick = ctxOpen;
 document.addEventListener('mousedown', e => { if (!$('#ctxPop').hidden && !e.target.closest('#ctxPop, #ctxBtn')) $('#ctxPop').hidden = true; });
 document.addEventListener('mousedown', e => { if (!$('#cfgPop').hidden && !e.target.closest('#cfgPop, #cfgBtn')) cfgOpen(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#cfgPop').hidden) { cfgOpen(false); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#cfgPop').hidden) { cfgOpen(false); e.preventDefault(); e.stopPropagation(); } }, true);
 for (const id of ['mode', 'model', 'effort']) { $(`#${id}`).value = store.get(id) || ''; $(`#${id}`).onchange = e => { store.set(id, e.target.value); markMode(); }; }
 markMode();
 $('#clearBtn').onclick = () => { setPrompt(''); $('#prompt').focus(); };
