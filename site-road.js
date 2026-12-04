@@ -1,8 +1,8 @@
-import { MAIN_W, SIDE_W, WALK, SIDE_WALK, LOT_W, LOT_FRONT, DRIVE_W, FADE, STOP_BACK, POOL, colX, slotDir, gateX,
+import { MAIN_W, SIDE_W, WALK, SIDE_WALK, LOT_FRONT, DRIVE_W, FADE, STOP_BACK, POOL, colX, slotDir, gateX,
   ARMS, junctionsFor, roadSpan, lightAt, createTraffic, paceIn, visibility, townBlocks } from '/site-street.js';
 
 export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing, GARDEN, seeded }) {
-  const ROAD_Y = .06, WALK_Y = .12, LAND_Y = .08, CAR_SCALE = 1.35;
+  const ROAD_Y = .06, WALK_Y = .12, LAND_Y = .08, LAND_FADE = 1.4, CAR_SCALE = 1.35;
   const STREET_TREES = [-4.2, .5, 2.9];
   const CAR_COLORS = [0xfb7185, 0x38bdf8, 0x34d399, 0xfbbf24, 0xc084fc];
 
@@ -119,18 +119,19 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
 
   function buildLand(g, batch, cols, reach) {
     const blocks = townBlocks(cols), { x0, x1 } = roadSpan(cols), near = MAIN_W / 2 + WALK;
-    const alpha = (x, z) => 1 - Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, Math.abs(z) - reach)) / FADE;
+    const alpha = (x, z) => 1 - Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, Math.abs(z) - reach[Math.sign(z)])) / LAND_FADE;
     const edge = (a, b, p, q) => {
       fading(g, M.earth, a, b, p, q, LAND_Y - .1, .4, (x, z) => alpha(x, z) * .9, 1);
       fading(g, M.field, a, b, p, q, LAND_Y, .1, alpha, 2);
     };
     for (const { col, a, b } of blocks) for (const dir of ARMS) {
       const span = (p, q) => [dir * p, dir * q].sort((m, n) => m - n);
-      slab(batch, M.field, a, b, ...span(near, reach), LAND_Y, .1);
-      slab(batch, M.earth, a, b, ...span(near, reach), LAND_Y - .1, .4);
-      edge(a, b, ...span(reach, reach + FADE));
-      if (col === 0) { edge(a - FADE, a, ...span(near, reach)); edge(a - FADE, a, ...span(reach, reach + FADE)); }
-      if (col === cols - 1) { edge(b, b + FADE, ...span(near, reach)); edge(b, b + FADE, ...span(reach, reach + FADE)); }
+      const far = reach[dir], rim = span(far, far + LAND_FADE);
+      slab(batch, M.field, a, b, ...span(near, far), LAND_Y, .1);
+      slab(batch, M.earth, a, b, ...span(near, far), LAND_Y - .1, .4);
+      edge(a, b, ...rim);
+      if (col === 0) { edge(a - LAND_FADE, a, ...span(near, far)); edge(a - LAND_FADE, a, ...rim); }
+      if (col === cols - 1) { edge(b, b + LAND_FADE, ...span(near, far)); edge(b, b + LAND_FADE, ...rim); }
     }
   }
 
@@ -168,22 +169,22 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
         slab(batch, M.white, sx - .04, sx + .04, a, b, lineY, .01, false);
       }
       for (const arm of ARMS) {
-        const [near, far] = [arm * hm, arm * reach].sort((p, q) => p - q);
+        const [near, far] = [arm * hm, arm * reach[arm]].sort((p, q) => p - q);
         slab(batch, M.earth, j.x - hs, j.x + hs, near, far, ROAD_Y - .08, .4);
         slab(batch, M.asphalt, j.x - hs, j.x + hs, near, far, ROAD_Y, .08);
         for (const s of [-1, 1]) {
-          const [wa, wb] = [j.x + s * hs, j.x + s * (hs + SIDE_WALK)].sort((p, q) => p - q), [za, zb] = [arm * out, arm * reach].sort((p, q) => p - q);
+          const [wa, wb] = [j.x + s * hs, j.x + s * (hs + SIDE_WALK)].sort((p, q) => p - q), [za, zb] = [arm * out, arm * reach[arm]].sort((p, q) => p - q);
           slab(batch, M.curb, wa, wb, za, zb, WALK_Y, .14); slab(batch, M.earth, wa, wb, za, zb, WALK_Y - .14, .32);
         }
-        for (let d = out + .85; d + .5 < reach; d += .95) slab(batch, M.dash, j.x - .035, j.x + .035, ...[arm * d, arm * (d + .5)].sort((p, q) => p - q), lineY, .01, false);
+        for (let d = out + .85; d + .5 < reach[arm]; d += .95) slab(batch, M.dash, j.x - .035, j.x + .035, ...[arm * d, arm * (d + .5)].sort((p, q) => p - q), lineY, .01, false);
         for (let x = j.x - hs + .2; x < j.x + hs - .1; x += .3) slab(batch, M.white, x - .075, x + .075, ...[arm * (hm + .06), arm * (out - .02)].sort((p, q) => p - q), lineY, .01, false);
         const sz = arm * (hm + .1 + STOP_BACK + .04), [a, b] = [j.x, j.x + arm * (hs - .08)].sort((p, q) => p - q);
         slab(batch, M.white, a, b, sz - .04, sz + .04, lineY, .01, false);
-        const [fa, fb] = [arm * reach, arm * (reach + FADE)].sort((p, q) => p - q), al = (x, z) => 1 - (Math.abs(z) - reach) / FADE;
+        const [fa, fb] = [arm * reach[arm], arm * (reach[arm] + FADE)].sort((p, q) => p - q), al = (x, z) => 1 - (Math.abs(z) - reach[arm]) / FADE;
         fading(g, M.earth, j.x - hs - SIDE_WALK, j.x + hs + SIDE_WALK, fa, fb, ROAD_Y - .08, .4, (x, z) => al(x, z) * .9, 1);
         fading(g, M.asphalt, j.x - hs, j.x + hs, fa, fb, ROAD_Y, .08, al, 2);
         for (const s of [-1, 1]) fading(g, M.curb, ...[j.x + s * hs, j.x + s * (hs + SIDE_WALK)].sort((p, q) => p - q), fa, fb, WALK_Y, .14, al, 3);
-        for (let d = .2; d + .5 < FADE; d += .95) fading(g, M.dash, j.x - .035, j.x + .035, ...[arm * (reach + d), arm * (reach + d + .5)].sort((p, q) => p - q), lineY, .01, al, 3);
+        for (let d = .2; d + .5 < FADE; d += .95) fading(g, M.dash, j.x - .035, j.x + .035, ...[arm * (reach[arm] + d), arm * (reach[arm] + d + .5)].sort((p, q) => p - q), lineY, .01, al, 3);
       }
     }
     for (let s = 0; s < cols * 2; s++) {
@@ -195,18 +196,13 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
   }
 
   function plantStreet(g, cols) {
-    const { x0, x1 } = roadSpan(cols), z = dir => dir * (MAIN_W / 2 + .27);
-    const tree = (x, dir, rnd) => {
-      g.add(box(.34, .02, .3, M.grass, x, WALK_Y + .01, z(dir)));
-      GARDEN.plant(g, x, WALK_Y, z(dir), rnd, { kind: rnd() < .65 ? 'round' : 'flame', size: .74 });
-    };
     for (let s = 0; s < cols * 2; s++) {
-      const dir = slotDir(s), rnd = seeded('phố' + s);
-      for (const offset of STREET_TREES) tree(colX(s >> 1) + dir * offset, dir, rnd);
-    }
-    for (const dir of ARMS) for (const [from, k] of [[colX(0) - LOT_W / 2, -1], [colX(cols - 1) + LOT_W / 2, 1]]) {
-      const rnd = seeded(`ven${k}${dir}`);
-      for (let d = 1.4; from + k * d > x0 && from + k * d < x1; d += 2.8) tree(from + k * d, dir, rnd);
+      const dir = slotDir(s), z = dir * (MAIN_W / 2 + .27), rnd = seeded('phố' + s);
+      for (const offset of STREET_TREES) {
+        const x = colX(s >> 1) + dir * offset;
+        g.add(box(.34, .02, .3, M.grass, x, WALK_Y + .01, z));
+        GARDEN.plant(g, x, WALK_Y, z, rnd, { kind: rnd() < .65 ? 'round' : 'flame', size: .74 });
+      }
     }
   }
 

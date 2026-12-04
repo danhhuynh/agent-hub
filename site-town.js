@@ -131,8 +131,7 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
   }
 
   const GREEN = [[grove, 34], [meadow, 28], [farm, 12], [pond, 8], [flowers, 8]];
-  const MIX = [...GREEN, [house, 13], [shop, 3], [cafe, 3], [playground, 3], [tower, 2]];
-  const NORTH = [...MIX, [flats, 3]];
+  const NORTH = [...GREEN, [house, 13], [shop, 3], [cafe, 3], [playground, 3], [tower, 2], [flats, 3]];
   const LOW = [[flowers, 4], [farm, 2], [pond, 2], [cafe, 1], [playground, 1]];
   const draw = (list, rnd) => { let roll = rnd() * list.reduce((sum, [, w]) => sum + w, 0); return list.find(([, w]) => (roll -= w) < 0)[0]; };
 
@@ -228,7 +227,7 @@ export default function createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN
         lot.scale.setScalar(Math.min(1, room) * .9);
         lot.rotation.y = (c.dir > 0 ? Math.PI : 0) + (rnd() - .5) * .16;
         lot.position.set((rnd() - .5) * .2, 0, (rnd() - .5) * .2);
-        draw(c.low ? LOW : c.beside ? GREEN : c.dir < 0 ? NORTH : MIX, rnd)(lot, rnd);
+        draw(c.low ? LOW : c.dir < 0 ? NORTH : GREEN, rnd)(lot, rnd);
         plot.add(lot);
         tufts(plot, rnd, c.w * .95, c.d * .95, 4);
       }

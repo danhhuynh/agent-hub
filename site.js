@@ -935,7 +935,7 @@ const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticl
 const TOWN = createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN, seeded });
 soaked.push(...TOWN.soaked.map(m => ({ m, dry: m.color.clone() })));
 
-const DEMO_TODAY = { cost: 12.4, commits: 7 }, VIEW_MARGIN = 3;
+const DEMO_TODAY = { cost: 12.4, commits: 7 };
 const EMPTY_W = 5.2, LEAN = V(1.16, .58, .1);
 function buildEmptyLot(slot) {
   const w = EMPTY_W, d = lotDepth(1), g = buildLot(d, slotDir(slot)), tape = [];
@@ -1172,11 +1172,11 @@ function shelter() {
   const { cols, reach } = S.road, { x0, x1 } = roadSpan(cols);
   const roofs = S.lots.filter(g => g.userData.hut).map(g => { const h = g.userData.hut.position;
     return { x: g.position.x + h.x, z: g.position.z + h.z + RIDGE.z, halfX: HUT_W / 2 + .2, halfZ: EAVE.half + .04, ridge: h.y + RIDGE.y + .1, eave: h.y + EAVE.y + .06 }; });
-  const land = townBlocks(cols).flatMap(({ a, b }) => [-1, 1].map(dir => ({ x: (a + b) / 2, z: dir * (LOT_FRONT + reach) / 2, w: b - a, d: reach - LOT_FRONT, y: .095 })));
+  const land = townBlocks(cols).flatMap(({ a, b }) => [-1, 1].map(dir => ({ x: (a + b) / 2, z: dir * (LOT_FRONT + reach[dir]) / 2, w: b - a, d: reach[dir] - LOT_FRONT, y: .095 })));
   const surfaces = [{ x: (x0 + x1) / 2, z: 0, w: x1 - x0, d: MAIN_W, y: .08 }, ...land,
     ...S.lots.map(g => ({ x: g.position.x, z: g.position.z, w: g.userData.w - .4, d: g.userData.d - .4, y: .128 }))];
   S.birds.layout({ x0: x0 - FADE, x1: x1 + FADE, reach: LOT_FRONT + lotDepth(1) });
-  S.rain.layout({ area: { x0: x0 - FADE, x1: x1 + FADE, z0: -reach, z1: reach }, roofs, surfaces });
+  S.rain.layout({ area: { x0: x0 - FADE, x1: x1 + FADE, z0: -reach[-1], z1: reach[1] }, roofs, surfaces });
 }
 
 export function update(sessions) {
@@ -1251,8 +1251,9 @@ function build(groups) {
   S.quiet = null; S.lots = []; S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
 
   const slots = planFor(groups), taken = new Set(slots.values()), cols = columnsFor(taken);
-  const reach = reachFor(lotDepth(Math.max(1, ...groups.map(g => rowsOf(g, plan.cells[g.key])))));
-  if (S.road?.cols !== cols || S.road.reach !== reach) {
+  const deepest = dir => lotDepth(Math.max(1, ...groups.filter(g => slotDir(slots.get(g.key)) === dir).map(g => rowsOf(g, plan.cells[g.key]))));
+  const reach = reachFor(deepest(-1), deepest(1));
+  if (S.road?.cols !== cols || S.road.reach[-1] !== reach[-1] || S.road.reach[1] !== reach[1]) {
     if (S.road) { S.scene.remove(S.road.g); S.road.dispose(); }
     S.road = ROADS.build(cols, reach); S.scene.add(S.road.g);
   }
@@ -1312,15 +1313,15 @@ function frame(force) {
   if (!force && key === S.view) return place();
   S.view = key;
   const left = colX(0) - LOT_W / 2, right = colX(S.road.cols - 1) + LOT_W / 2, { x0, x1 } = roadSpan(S.road.cols);
-  const ends = [left - VIEW_MARGIN, right + VIEW_MARGIN].map(x => V(x, 0, 0));
+  const ends = [x0 - FADE * .55, x1 + FADE * .55].map(x => V(x, 0, 0));
   const { g: sign, width, top } = S.board, signZ = sign.position.z;
   for (const k of [-.5, .5]) ends.push(V(colX(1) + k * width, top, signZ), V(colX(1) + k * width, 0, signZ));
   const yaw = .5, pitch = .74, target = V((left + right) / 2, .45, (south - north) / 2), { dist } = fitView(yaw, pitch, target, left, right, north, south, ends);
   Object.assign(S.cam, { yaw, pitch, dist: Math.max(5.5, dist), target });
   S.home = { ...S.cam, target: S.cam.target.clone() };
   S.eye = { ...S.cam, target: S.cam.target.clone() };
-  S.pan.minPan.set(x0, -.1, -S.road.reach); S.pan.maxPan.set(x1, 2, S.road.reach);
-  const d = Math.max(right - left, north + south) * .7 + 3, sc = S.sun.shadow.camera;
+  S.pan.minPan.set(x0 - FADE / 2, -.1, -S.road.reach[-1]); S.pan.maxPan.set(x1 + FADE / 2, 2, S.road.reach[1]);
+  const d = Math.max(x1 - x0, north + south) * .6 + 3, sc = S.sun.shadow.camera;
   sc.left = sc.bottom = -d; sc.right = sc.top = d; sc.near = 1; sc.far = d * 6; sc.updateProjectionMatrix();
   place();
 }

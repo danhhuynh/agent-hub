@@ -1,6 +1,6 @@
 import { strikeGap } from '/site-weather.js';
 
-const MAX_DROPS = 8000, DROPS_PER_AREA = 3.2, MAX_SPLASH = 240, MAX_LEAVES = 70, CEIL = 7, FLOOR = .1;
+const MAX_DROPS = 5000, DROPS_PER_AREA = 3.2, MAX_SPLASH = 240, MAX_LEAVES = 70, CEIL = 7, FLOOR = .1;
 const FLASH_FADE = .3, BOLT_TIME = .18, BOLT_SEGMENTS = 9, FIRST_STRIKE = 1.5;
 
 export default function createRain({ THREE }) {
