@@ -1,6 +1,7 @@
 import * as THREE from '/vendor/three.module.js';
 import createActions from '/site-actions.js';
 import createRoads from '/site-road.js';
+import createRig from '/site-rig.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
   assignCells, assignSeats, columnsFor } from '/site-street.js';
 
@@ -282,7 +283,9 @@ function bricks(list) {
   m.castShadow = m.receiveShadow = true; return m;
 }
 
-const HOUSE_K = 1.4;
+const RIG = createRig({ THREE, M, std, mesh, box, ball, bricks });
+
+const HOUSE_K = 1.4, SCAFFOLD_OUT = 1.38, CRANE_SPARE_X = 3.4, CRANE_TOP = 5.5, CRANE_INSET = 1.2, CRANE_OVERHANG = .6;
 const HW = 1.35, HD = .95;
 const HOUSES = [
   function frameHouse(g, rnd) {
@@ -343,46 +346,6 @@ const HOUSES = [
     for (let i = 1; i < 7; i++) g.add(rod([-HW / 2 - .13 + .002 * i, i * .13, HD / 2 + .12 - i * .016], [-HW / 2 - .03 + .002 * i, i * .13, HD / 2 + .12 - i * .016], .008, M.wood, false));
   },
 ];
-
-function scaffold(len = 1.05) {
-  const g = new THREE.Group(), xs = [-.15, .15], zs = [-len / 2, 0, len / 2];
-  for (const x of xs) for (const z of zs) g.add(rod([x, 0, z], [x, 1.2, z], .018, M.steel));
-  for (const y of [.5, .95]) {
-    g.add(box(.33, .035, len + .06, M.plank, 0, y, 0));
-    for (const x of xs) g.add(rod([x, y + .2, -len / 2], [x, y + .2, len / 2], .012, M.steel, false));
-  }
-  g.add(rod([.15, 0, -len / 2], [.15, .5, 0], .011, M.steel, false), rod([.15, .5, 0], [.15, .95, len / 2], .011, M.steel, false));
-  for (const x of xs) for (const z of zs) { g.add(box(.06, .012, .06, M.steel, x, .006, z, false)); for (const y of [.5, .95]) g.add(ball(.026, M.dark, x, y, z, false)); }
-  for (const y of [.5, .95]) for (const x of xs) {
-    g.add(rod([x, y + .1, -len / 2], [x, y + .1, len / 2], .01, M.steel, false), box(.016, .05, len + .04, M.plank, x + Math.sign(x) * .01, y + .045, 0, false));
-  }
-  for (const z of [-len / 2, len / 2]) for (const [y0, y1] of [[0, .5], [.5, .95]]) g.add(rod([-.15, y0, z], [.15, y1, z], .009, M.steel, false), rod([.15, y0, z], [-.15, y1, z], .009, M.steel, false));
-  g.add(rod([-.15, 0, -len / 2], [-.15, .5, 0], .011, M.steel, false), rod([-.15, .5, 0], [-.15, .95, len / 2], .011, M.steel, false));
-  for (const x of xs) for (const z of zs) g.add(rod([x, 1.2, z], [x, 1.26, z], .02, M.yellow, false));
-  g.add(mesh(new THREE.CylinderGeometry(.045, .038, .06, 10), M.yellow, -.06, .98, len / 4, false), box(.16, .02, .05, M.plank, .06, .978, -len / 4, false));
-  for (const x of [.19, .31]) g.add(rod([x + .03, 0, len / 2 + .02], [x - .08, .62, len / 2 + .02], .012, M.plank, false));
-  for (let i = 1; i < 5; i++) g.add(rod([.22 - i * .022, i * .12, len / 2 + .02], [.34 - i * .022, i * .12, len / 2 + .02], .009, M.plank, false));
-  return g;
-}
-
-function crane() {
-  const g = new THREE.Group(), H = 1.95;
-  g.add(box(.3, .09, .3, M.concrete, 0, .045, 0));
-  for (const x of [-.045, .045]) for (const z of [-.045, .045]) g.add(rod([x, .08, z], [x, H, z], .014, M.rig));
-  for (let i = 0; i < 6; i++) { const y = .12 + i * .3, k = i % 2 ? 1 : -1;
-    g.add(rod([-.045, y, .045 * k], [.045, y + .3, .045 * k], .008, M.rig, false), rod([.045 * k, y, -.045], [.045 * k, y + .3, .045], .008, M.rig, false)); }
-  const jib = new THREE.Group(); jib.position.y = H; g.add(jib);
-  jib.add(box(1.42, .06, .07, M.rig, .36, .03, 0), box(.2, .14, .16, M.slate, -.28, -.02, 0), box(.13, .13, .13, M.plaster, .08, -.07, .08),
-    rod([0, .06, 0], [0, .3, 0], .016, M.rig), rod([0, .3, 0], [1.02, .06, 0], .006, M.dark, false), rod([0, .3, 0], [-.34, .06, 0], .006, M.dark, false));
-  const cable = mesh(new THREE.CylinderGeometry(.006, .006, 1, 6).translate(0, -.5, 0), M.dark, .92, 0, 0, false);
-  const load = new THREE.Group(); load.position.x = .92;
-  load.add(box(.22, .03, .17, M.plank, 0, 0, 0), bricks([[-.05, .065, -.03], [.05, .065, .04], [0, .16, 0]]),
-    rod([-.09, .02, 0], [0, .2, 0], .005, M.dark, false), rod([.09, .02, 0], [0, .2, 0], .005, M.dark, false));
-  jib.add(cable, load);
-  const set = (swing, drop) => { jib.rotation.y = swing; cable.scale.y = drop - .2; load.position.y = -drop; };
-  g.userData = { set };
-  return g;
-}
 
 function mixer() {
   const g = new THREE.Group();
@@ -489,9 +452,9 @@ function addYard(g, w, d, key, side) {
   house.add(box(HW + .16, .07, HD + .16, M.base, 0, .035, 0));
   houseOf(key, rnd())(house, rnd);
   house.scale.set(HOUSE_K, HOUSE_K * (dir > 0 ? .85 : 1), HOUSE_K);
-  const sc = scaffold(); sc.position.x = s * (HW / 2 + .22); if (s < 0) sc.scale.x = -1; house.add(sc);
-  const cr = put(crane(), s * (w / 2 - 3.1), -.5);
-  const base = Math.atan2(-.55, s * .8); cr.userData.set(base, .45);
+  put(RIG.scaffold(), house.position.x + s * SCAFFOLD_OUT, 0, s > 0 ? 0 : Math.PI);
+  const cr = put(RIG.crane(), side ? CRANE_SPARE_X : s * (w / 2 - 3.45), -.5);
+  const base = Math.atan2(dir * .5, house.position.x - cr.position.x); cr.userData.set(base, 1.9, .95);
   const mx = put(mixer(), -s * (w / 2 - 1.5), .15, s > 0 ? Math.PI + .35 : -.35);
   if (side) { put(brickStack(), -s * .62, -.38, rnd() - .5); put(wheelbarrow(), -s * .12, .46, rnd() * 5); }
   else { const hut = g.userData.hut = put(restHut(), -s * .75, 0); hut.position.z = dir * (d / 2 - 1.45); }
@@ -501,7 +464,7 @@ function addYard(g, w, d, key, side) {
 function work(g, dt, busy) {
   const u = g.userData.works; if (!u || !busy) return;
   const t = (u.t += dt);
-  u.crane.userData.set(u.base + Math.sin(t * .45) * .75, .5 + Math.sin(t * .9) * .2);
+  u.crane.userData.set(u.base + Math.sin(t * .3) * .8, 1.9 + Math.sin(t * .47) * .75, 1.05 + Math.sin(t * .8) * .3);
   u.drum.rotation.y += 3.4 * dt;
 }
 
@@ -1220,6 +1183,7 @@ function fitView(yaw, pitch, target, xMin, xMax, north, south, extra) {
   const right = new THREE.Vector3().crossVectors(fwd, UP).normalize(), up = new THREE.Vector3().crossVectors(right, fwd);
   const tv = Math.tan(S.camera.fov * Math.PI / 360) * .97, th = tv * S.camera.aspect;
   const pts = [...extra];
+  for (const x of [xMin - CRANE_OVERHANG, xMax + CRANE_OVERHANG]) for (const z of [CRANE_INSET - north - LOT_FRONT, south + LOT_FRONT - CRANE_INSET]) pts.push(V(x, CRANE_TOP, z));
   for (const x of [xMin, xMax]) for (const z of [-north - LOT_FRONT, south + LOT_FRONT]) for (const y of [-.6, 1.4]) pts.push(V(x, y, z));
   const q = new THREE.Vector3();
   const rel = () => pts.map(p => { q.subVectors(p, target); return [q.dot(right), q.dot(up), q.dot(fwd)]; });
