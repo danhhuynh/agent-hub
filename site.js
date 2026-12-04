@@ -2,7 +2,7 @@ import * as THREE from '/vendor/three.module.js';
 import createActions from '/site-actions.js';
 import createRoads from '/site-road.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
-  assignCells, columnsFor } from '/site-street.js';
+  assignCells, assignSeats, columnsFor } from '/site-street.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -22,10 +22,12 @@ const CELL_X = 4.1, CELL_Z = 3.5, ZONE_W = 3, ZONE_D = 2.6, ZONE_X = .1, ZONE_Z 
   JACK_AT = { x: .16, z: .14 }, MAX_WORKERS = 40, MAX_LAMPS = 8;
 const RUN_ACT = { edit: 'plaster', write: 'brick', shell: 'mortar', ship: 'barrow', read: 'plan' };
 const HOLD = 20e3, held = new Map();
+const REST_AFTER = 15 * 60e3, SLEEP_AFTER = 35 * 60e3;
+const wantsHut = s => !s.demo && !s.running && !s.waiting && Date.now() - s.updated >= REST_AFTER;
 function modeOf(s) {
   if (s.demo) return s.demo;
   const now = Date.now(), idle = now - s.updated, running = !!s.running, h = held.get(s.id);
-  const want = running ? RUN_ACT[s.act] || 'drill' : s.waiting || idle >= 15 * 60e3 ? 'rest' : (idle / 150e3 | 0) % 2 ? 'sweep' : 'shovel';
+  const want = running ? RUN_ACT[s.act] || 'drill' : s.waiting || idle >= REST_AFTER ? 'rest' : (idle / 150e3 | 0) % 2 ? 'sweep' : 'shovel';
   if (running && h?.running && h.mode !== want && now - h.at < HOLD) return h.mode;
   if (h?.mode !== want || h.running !== running) held.set(s.id, { mode: want, at: now, running });
   return want;
@@ -39,7 +41,10 @@ function demoLots(counts) {
     return { id: `${DEMO_NAMES[p]}-${i}`, title: ACTIONS[k].title, cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: Date.now(), running: true, demo: k };
   }));
 }
-const demoSessions = () => DEMO.startsWith('lots') ? demoLots((DEMO.split(':')[1] || '3,2,4,1,2,3').split(',').slice(0, DEMO_NAMES.length).map(Number))
+const T0 = Date.now();
+const demoHut = () => [[0, 5, 14.75, 18, 40], [16, 22, 28, 37, 50, 52], [0, 25]].flatMap((list, p) => list.map((min, i) => ({
+  id: `${DEMO_NAMES[p]}-${i}`, title: min ? `nghỉ ${Math.round(min)}'` : 'đang chạy', cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: T0 - min * 60e3, running: !min })));
+const demoSessions = () => DEMO === 'hut' ? demoHut() : DEMO.startsWith('lots') ? demoLots((DEMO.split(':')[1] || '3,2,4,1,2,3').split(',').slice(0, DEMO_NAMES.length).map(Number))
   : (DEMO || Object.keys(ACTIONS).join(',')).split(',').filter(k => ACTIONS[k])
   .map(k => ({ id: 'demo-' + k, title: ACTIONS[k].title, cwd: 'demo', name: 'demo', updated: Date.now(), running: true, demo: k }));
 
@@ -57,6 +62,7 @@ const M = {
   dash: std(0xfbbf24, { roughness: .45 }), soil: std(0x78472a, { roughness: .95 }), rim: std(0x475569, { roughness: .85, flatShading: true }),
   orange: std(0xff6b2b, { roughness: .4 }), white: std(0xffffff, { roughness: .35 }), dark: std(0x1e293b, { roughness: .8 }),
   yellow: std(0xfbbf24, { roughness: .3 }), slate: std(0x334155, { roughness: .5 }), steel: std(0x94a3b8, { metalness: .6, roughness: .3 }),
+  thatch: std(0xa4622a, { roughness: 1 }), straw: std(0xcb8c42, { roughness: 1 }), bamboo: std(0xa3a14e, { roughness: .6 }),
   wood: std(0xd97706, { roughness: .65 }), crate: std(0xb45309, { roughness: .8 }), flask: std(0xef4444, { roughness: .3 }),
   tea: std(0x92400e, { roughness: .2 }), mug: std(0x38bdf8, { roughness: .35 }),
   glass: std(0xbae6fd, { roughness: .15, metalness: .2 }), tail: std(0xef4444, { emissive: 0xdc2626, emissiveIntensity: .8 }),
@@ -429,6 +435,51 @@ function houseOf(key, roll) {
   return HOUSES[seen[key]];
 }
 
+const HUT_SEATS = 4, SEAT_GAP = .75, HUT_W = HUT_SEATS * SEAT_GAP + .75, TABLE = .4;
+const seatX = i => (i - (HUT_SEATS - 1) / 2) * SEAT_GAP - TABLE / 2;
+const HUT_BACK = -.62, HUT_FRONT = .2, RIDGE = { y: 2.08, z: -.35 }, EAVE = { y: 1.65, half: .6 };
+function restHut() {
+  const g = new THREE.Group(), w = HUT_W / 2, mid = (HUT_BACK + HUT_FRONT) / 2;
+  g.add(box(HUT_W + .16, .02, 1.12, M.plank, 0, .008, mid, false));
+  for (let i = 1; i < 6; i++) g.add(box(HUT_W + .16, .004, .012, M.crate, 0, .019, HUT_BACK - .15 + i * .187, false));
+  for (const x of [-w, w]) for (const z of [HUT_BACK, HUT_FRONT]) {
+    g.add(rod([x, 0, z], [x, 1.75, z], .038, M.bamboo), box(.13, .05, .13, M.stone, x, .025, z, false));
+    for (const y of [.45, .95, 1.4]) g.add(mesh(new THREE.CylinderGeometry(.045, .045, .025, 8), M.wood, x, y, z, false));
+  }
+  for (let x = -w + .14; x < w - .1; x += .15) g.add(rod([x, .02, HUT_BACK], [x, .55, HUT_BACK], .017, M.bamboo, false));
+  for (const y of [.2, .56]) g.add(rod([-w, y, HUT_BACK], [w, y, HUT_BACK], .022, M.wood, false));
+  for (const x of [-w, w]) g.add(rod([x, .42, HUT_BACK], [x, .42, HUT_FRONT], .022, M.wood, false), rod([x, .02, HUT_BACK], [x, .42, HUT_FRONT], .012, M.bamboo, false));
+  for (const z of [HUT_BACK, HUT_FRONT]) g.add(rod([-w - .05, 1.63, z], [w + .05, 1.63, z], .028, M.bamboo));
+  const rise = RIDGE.y - EAVE.y, len = Math.hypot(EAVE.half, rise) + .04, a = Math.atan2(rise, EAVE.half), span = HUT_W + .36;
+  for (const k of [-1, 1]) {
+    const slope = new THREE.Group(); slope.position.set(0, (RIDGE.y + EAVE.y) / 2, RIDGE.z + k * EAVE.half / 2); slope.rotation.x = k * a; g.add(slope);
+    slope.add(box(span, .05, len, M.thatch, 0, 0, 0));
+    for (let i = 0; i < 3; i++) slope.add(box(span + .02 + i * .015, .03, len / 3 + .03, i % 2 ? M.thatch : M.straw, 0, .062 - i * .008, k * (i - 1) * len / 3));
+  }
+  const fringe = new THREE.InstancedMesh(new THREE.ConeGeometry(.045, .13, 5).rotateX(Math.PI), M.straw, 2 * 44), o = new THREE.Object3D();
+  for (let i = 0; i < fringe.count; i++) {
+    const n = i % 44, k = i < 44 ? -1 : 1;
+    o.position.set(-span / 2 + .04 + n * (span - .08) / 43, EAVE.y - .05 - (n % 3) * .012, RIDGE.z + k * (EAVE.half + .02)); o.updateMatrix(); fringe.setMatrixAt(i, o.matrix);
+  }
+  fringe.castShadow = true; g.add(fringe);
+  g.add(rod([-span / 2 - .06, RIDGE.y + .07, RIDGE.z], [span / 2 + .06, RIDGE.y + .07, RIDGE.z], .045, M.bamboo));
+  for (const x of [-w - .12, w + .12]) for (const k of [-1, 1])
+    g.add(rod([x, EAVE.y, RIDGE.z + k * EAVE.half * .95], [x, RIDGE.y + .2, RIDGE.z - k * .15], .018, M.wood, false));
+  const bench = HUT_W - TABLE - .22, bx = -TABLE / 2;
+  g.add(box(bench, .05, .3, M.crate, bx, .115, -.04), box(bench - .08, .008, .26, M.straw, bx, .144, -.04, false));
+  for (const x of [-bench / 2 + .1, 0, bench / 2 - .1]) g.add(box(.07, .1, .26, M.wood, bx + x, .05, -.04));
+  const tx = w - .27;
+  g.add(box(.34, .035, .34, M.wood, tx, .22, 0), box(.07, .2, .07, M.crate, tx, .11, 0));
+  g.add(mesh(new THREE.CylinderGeometry(.052, .052, .17, 12), M.flask, tx - .04, .325, -.05), mesh(new THREE.CylinderGeometry(.042, .052, .04, 12), M.white, tx - .04, .43, -.05, false));
+  for (const [x, z] of [[.09, .02], [.02, .1]]) g.add(mesh(new THREE.CylinderGeometry(.034, .029, .06, 10), M.mug, tx + x, .27, z, false));
+  const hat = mesh(new THREE.ConeGeometry(.2, .11, 18), M.straw, w - .3, .78, HUT_BACK + .05); hat.rotation.x = Math.PI / 2; g.add(hat);
+  g.add(rod([w - .3, .8, HUT_BACK], [w - .3, 1.63, HUT_BACK], .005, M.dark, false));
+  const lx = -w + .2;
+  g.add(rod([lx, 1.63, HUT_FRONT], [lx, 1.49, HUT_FRONT], .006, M.dark, false), ball(.07, M.bulb, lx, 1.42, HUT_FRONT, false),
+    box(.09, .025, .09, M.dark, lx, 1.49, HUT_FRONT, false), box(.06, .02, .06, M.dark, lx, 1.35, HUT_FRONT, false));
+  return g;
+}
+
 function addYard(g, w, d, key, side) {
   const { dir } = g.userData, rnd = seeded(key), s = side || (rnd() < .5 ? -1 : 1);
   const z = dir * (d / 2 - (dir > 0 ? 1.15 : 1.55));
@@ -442,8 +493,8 @@ function addYard(g, w, d, key, side) {
   const cr = put(crane(), s * (w / 2 - 3.1), -.5);
   const base = Math.atan2(-.55, s * .8); cr.userData.set(base, .45);
   const mx = put(mixer(), -s * (w / 2 - 1.5), .15, s > 0 ? Math.PI + .35 : -.35);
-  put(brickStack(), -s * .62, -.38, rnd() - .5);
-  put(wheelbarrow(), -s * .12, .46, rnd() * 5);
+  if (side) { put(brickStack(), -s * .62, -.38, rnd() - .5); put(wheelbarrow(), -s * .12, .46, rnd() * 5); }
+  else { const hut = g.userData.hut = put(restHut(), -s * .75, 0); hut.position.z = dir * (d / 2 - 1.45); }
   g.userData.works = { crane: cr, drum: mx.userData.drum, base, t: rnd() * 9 };
 }
 
@@ -547,7 +598,7 @@ function buildStation(s) {
   const hit = new THREE.Mesh(new THREE.BoxGeometry(ZONE_W, 1.4, ZONE_D), M.hit); hit.position.set(ZONE_X, .7, ZONE_Z); st.add(hit);
   hit.userData.station = st;
 
-  st.userData = { s, c, hit, mode: '', t: Math.random() * 40, blinkTimer: Math.random() * 2, blinking: false,
+  st.userData = { s, c, hit, seat: null, inHut: false, mode: '', t: Math.random() * 40, blinkTimer: Math.random() * 2, blinking: false,
     lastSweat: -1, lastPuff: -1, act: '', particles: [], pit: [pit, pile], kits: {} };
   return st;
 }
@@ -585,6 +636,26 @@ function route(fromStance, pos, stance) {
   return p;
 }
 
+function seatSpot(st) {
+  const h = st.parent.userData.hut.position;
+  return [h.x + seatX(st.userData.seat) - st.position.x, h.z - st.position.z + .04];
+}
+function hutPath(st) {
+  const { hut, dir, d } = st.parent.userData, [x, z] = seatSpot(st), hx = hut.position.x - st.position.x;
+  const gap = ZONE_X + (hx > ZONE_X ? 1 : -1) * CELL_X / 2, aisle = dir * (d / 2 - 2.4) - st.position.z, front = z + .46;
+  const p = [FRONT, [gap, FRONT[1]], [gap, aisle]];
+  if (dir > 0) { const end = hx + (gap > hx ? 1 : -1) * (HUT_W / 2 + .25); p.push([end, aisle], [end, front]); }
+  p.push([x, front], [x, z]);
+  return p;
+}
+const nearest = (p, a) => p.reduce((best, q, i) => Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(p[best][0] - a[0], p[best][1] - a[1]) ? i : best, 0);
+function pathTo(st, from, stance) {
+  const a = [from.pos.x, from.pos.z], p = hutPath(st);
+  const out = from.hut, i = out ? nearest(p, a) : 0;
+  if (stance === 'hut') return [a, ...p.slice(i)];
+  return [a, ...p.slice(0, i + 1).reverse(), ...route('hut', { x: FRONT[0], z: FRONT[1] }, stance).slice(1)];
+}
+
 function kitOf(st, mode) {
   const u = st.userData; if (u.kits[mode]) return u.kits[mode];
   const kit = u.kits[mode] = ACTIONS[mode].build(st);
@@ -610,18 +681,23 @@ function settle(st) {
   c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
   c.root.scale.setScalar(WORKER_K); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
   for (const p of [c.armL, c.armR, c.elbowL, c.elbowR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
-  const [x, z] = u.stance === 'wait' ? SPOT.wait : A?.at || SPOT.rest; c.root.position.set(x, .1, z);
+  const [x, z] = u.stance === 'wait' ? SPOT.wait : u.stance === 'hut' ? seatSpot(st) : A?.at || SPOT.rest; c.root.position.set(x, .1, z);
   c.root.rotation.y = A ? A.yaw : .42; c.mouth.scale.set(...(A?.mouth || [1.25, 1.25]), 1);
   for (const o of kit?.held || []) o.visible = true;
 }
 
+const whereIs = st => { const u = st.userData; return { stance: u.stance, pos: u.c.root.position.clone(), yaw: u.c.root.rotation.y, hut: u.stance === 'hut' || !!u.go?.hut }; };
+
 function setMode(st, mode) {
   const u = st.userData, c = u.c, stance = u.s.waiting ? 'wait' : mode; if (u.stance === stance) return;
-  const from = u.from || (u.stance && { stance: u.stance, pos: c.root.position.clone(), yaw: c.root.rotation.y });
+  const from = u.from || (u.stance && whereIs(st));
   u.from = null; u.mode = mode; u.stance = stance; u.act = '';
   settle(st);
   if (!from) return;
-  if (from.stance !== stance) u.go = { path: route(from.stance, from.pos, stance), s: 0 };
+  if (from.stance !== stance || (u.go && (u.go.hut || stance === 'hut'))) {
+    const hut = from.hut || stance === 'hut';
+    u.go = { path: hut ? pathTo(st, from, stance) : route(from.stance, from.pos, stance), s: 0, hut };
+  }
   if (!u.go) return;
   hideTools(st); c.root.position.copy(from.pos); c.root.rotation.y = from.yaw;
 }
@@ -781,12 +857,13 @@ function stroll(st, time, dt) {
 const STROLL_TIME = STROLL.reduce((sum, l) => sum + (l.pause || pathLen(l.path) / STROLL_SPEED), 0);
 
 function idle(st, t, dt) {
-  const u = st.userData, c = u.c, asleep = Date.now() - u.s.updated > 35 * 60e3, now = t % (16 + STROLL_TIME);
+  const u = st.userData, c = u.c, inHut = u.stance === 'hut', asleep = Date.now() - u.s.updated > SLEEP_AFTER, now = t % (inHut ? 16 : 16 + STROLL_TIME);
+  const [sx, sz] = inHut ? seatSpot(st) : SEAT;
   c.sweat.visible = false;
   if (!asleep && now >= 16 && stroll(st, now - 16, dt)) return;
   const act = u.act = asleep ? 'sleep' : now < 9 ? 'tea' : 'sit';
   c.cup.visible = act === 'tea'; c.mug.visible = act !== 'tea'; c.body.scale.set(1, 1, 1);
-  c.root.position.set(SEAT_X, .06, SEAT_Z); c.root.rotation.y = .55;
+  c.root.position.set(sx, .06, sz); c.root.rotation.y = inHut ? .2 : .55;
   c.body.rotation.set(-.08, 0, 0); c.armL.rotation.set(-.75, 0, .12);
   c.elbowL.rotation.set(-.4, 0, 0); c.elbowR.rotation.set(-.4, 0, 0);
 
@@ -1020,7 +1097,8 @@ export function update(sessions) {
   const sig = groups.map(g => g.key + ':' + g.items.map(s => s.id).sort().join(',')).sort().join('|');
   if (sig !== S.sig) { S.sig = sig; build(groups); }
   else for (const st of S.stations) st.userData.s = list.find(s => s.id === st.userData.s.id) || st.userData.s;
-  for (const st of S.stations) { const u = st.userData, txt = u.s.title || 'Session'; setMode(st, modeOf(u.s)); if (u.tag.textContent !== txt) u.tag.textContent = txt;
+  seatHuts();
+  for (const st of S.stations) { const u = st.userData, txt = u.s.title || 'Session'; setMode(st, stanceMode(st)); if (u.tag.textContent !== txt) u.tag.textContent = txt;
     u.tag.classList.toggle('run', !!u.s.running); u.tag.classList.toggle('wait', !!u.s.waiting); }
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
@@ -1031,6 +1109,16 @@ export function update(sessions) {
   S.road.traffic.setBusy(S.islands.filter(isl => isl.items.some(s => s.running)).map(isl => isl.slot));
   S.empty = !list.length; S.seen = true;
 }
+
+function seatHuts() {
+  for (const isl of S.islands) {
+    const mine = S.stations.filter(st => st.parent === isl.g), by = new Map(mine.map(st => [st.userData.s.id, st.userData]));
+    const ids = mine.map(st => st.userData.s).filter(wantsHut).sort((a, b) => a.updated - b.updated).map(s => s.id);
+    const seats = assignSeats(ids, Object.fromEntries(ids.filter(id => by.get(id).inHut).map(id => [id, by.get(id).seat])), HUT_SEATS);
+    for (const [id, u] of by) { u.inHut = id in seats; u.seat = seats[id] ?? u.seat; }
+  }
+}
+const stanceMode = st => st.userData.inHut ? 'hut' : modeOf(st.userData.s);
 
 let plan = null; const here = new Set();
 function planFor(groups) {
@@ -1079,9 +1167,9 @@ function build(groups) {
       const st = buildStation(s), cell = cells[s.id], cx = cell % COLS, row = (cell / COLS) | 0;
       st.position.set((cx - (COLS - 1) / 2) * CELL_X - dir * (DRIVE_W - .2) / 2 - ZONE_X, 0, g.userData.front + dir * (APRON + CELL_Z * (row + .5)) - ZONE_Z);
       const u = st.userData, old = before.get(s.id);
-      if (old) { u.t = old.t; u.go = old.go; u.from = { stance: old.stance, pos: old.c.root.position.clone(), yaw: old.c.root.rotation.y }; }
+      if (old) { u.t = old.t; u.go = old.go; u.seat = old.seat; u.inHut = old.inHut; u.from = whereIs({ userData: old }); }
       else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };
-      setMode(st, modeOf(s)); g.add(st); S.stations.push(st);
+      g.add(st); S.stations.push(st);
       const tag = st.userData.tag = Object.assign(document.createElement('div'), { className: 'site-name', textContent: s.title || 'Session' });
       tag.style.setProperty('--c', `hsl(${hue(s.id || s.title)} 72% 58%)`); S.labels.append(tag);
     });
@@ -1091,6 +1179,7 @@ function build(groups) {
     t.label = Object.assign(document.createElement('div'), { className: 'site-lab' }); S.labels.append(t.label);
     S.islands.push(t);
   });
+  seatHuts(); for (const st of S.stations) setMode(st, stanceMode(st));
   theme(); frame();
 }
 
@@ -1160,6 +1249,11 @@ function resize() {
   if (S.road) frame(true);
 }
 
+function follow(st) {
+  const { hit, c, stance, go } = st.userData, away = stance === 'hut' || !!go?.hut;
+  hit.position.set(away ? c.root.position.x : ZONE_X, .7, away ? c.root.position.z : ZONE_Z);
+  hit.scale.set(away ? SEAT_GAP / ZONE_W : 1, 1, away ? .8 / ZONE_D : 1);
+}
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const hitAt = (x, y) => { ndc.set(x / S.stage.clientWidth * 2 - 1, -(y / S.stage.clientHeight) * 2 + 1); ray.setFromCamera(ndc, S.camera);
   return ray.intersectObjects(S.stations.map(st => st.userData.hit), false)[0]?.object.userData.station || null; };
@@ -1172,9 +1266,11 @@ function pick() {
   }
   S.renderer.domElement.style.cursor = st?.userData.s.project ? 'pointer' : '';
   const tip = S.tip; if (!st) return tip.hidden = true;
-  const s = st.userData.s, A = ACTIONS[st.userData.mode];
+  const s = st.userData.s, A = ACTIONS[st.userData.mode], { stance, go, act } = st.userData;
+  const doing = { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[act] || 'đang nghỉ';
+  const rest = go?.hut ? (stance === 'hut' ? 'đang đi vào chòi nghỉ' : 'đang từ chòi quay về') : stance === 'hut' ? `trong chòi · ${doing}` : doing;
   tip.innerHTML = `<b>${esc(s.title || 'Session')}</b>`
-    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.waiting ? 'đang vẫy — cần duyệt' : A ? `${s.running ? '● ' : ''}${A.label} — ${s.running ? A.why : 'vừa xong'}` : { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[st.userData.act] || 'đang nghỉ'}</span>`
+    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.waiting ? 'đang vẫy — cần duyệt' : go?.hut ? rest : A ? `${s.running ? '● ' : ''}${A.label} — ${s.running ? A.why : 'vừa xong'}` : rest}</span>`
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
     + (s.project ? '<div class="m">bấm để mở session</div>' : '');
@@ -1184,7 +1280,7 @@ function pick() {
 }
 
 const _p = new THREE.Vector3();
-const FPS = 30, FPS_BLUR = 10;
+const FPS = 30, FPS_BLUR = 10, TAG_Y = .95, SEATED_TAG_Y = .55;
 function loop(now) {
   if (!S) return;
   if (now - S.last < 1000 / (document.hasFocus() ? FPS : FPS_BLUR) - 4) { S.raf = requestAnimationFrame(loop); return; }
@@ -1203,9 +1299,11 @@ function loop(now) {
   S.road?.update(dt, t, S.night);
   for (const st of S.stations) {
     animate(st, dt);
+    follow(st);
     const u = st.userData, tag = u.tag; u.c.head.getWorldPosition(_p);
     if (u.anchor) u.anchor.lerp(_p, 1 - Math.exp(-dt * 5)); else u.anchor = _p.clone();
-    _p.copy(u.anchor); _p.y += .95; _p.project(S.camera);
+    const seated = u.stance === 'hut' && !u.go; tag.classList.toggle('seated', seated);
+    _p.copy(u.anchor); _p.y += seated ? SEATED_TAG_Y : TAG_Y; _p.project(S.camera);
     tag.style.display = _p.z < 1 ? '' : 'none'; tag.style.zIndex = st === S.hovered ? 3000 : Math.round((1 - _p.z) * 1000) + (st.userData.s.waiting ? 1000 : 0);
     tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, -100%)`;
   }

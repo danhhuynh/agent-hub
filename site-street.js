@@ -40,6 +40,11 @@ export function assignCells(ids, prev = {}) {
   return out;
 }
 
+export function assignSeats(ids, prev, n) {
+  const kept = Object.fromEntries(ids.filter(id => prev[id] < n).map(id => [id, prev[id]]));
+  return Object.fromEntries(Object.entries(assignCells(ids, kept)).filter(([, seat]) => seat < n));
+}
+
 const ARMS = [[-1, 1], [-1], [1]];
 export const junctionsFor = cols => Array.from({ length: cols - 1 }, (_, i) => ({ i, x: colX(i) + PITCH / 2, arms: ARMS[i % ARMS.length] }));
 export const roadSpan = cols => ({ x0: colX(0) - LOT_W / 2 - END_PAD, x1: colX(cols - 1) + LOT_W / 2 + END_PAD });
