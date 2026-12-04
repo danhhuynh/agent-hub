@@ -70,6 +70,8 @@
   .site-stage.night .site-empty { color:#94a3b8; }
   .site-hint { position:absolute; left:12px; bottom:10px; font-size:11.5px; color:#475569; pointer-events:none; }
   .site-stage.night .site-hint { color:#94a3b8; }
+  .site-stage.gloomy .site-hint { color:#cbd5e1; }
+  .site-stage.gloomy .site-empty { color:#f1f5f9; }
   .badge { margin-left:auto; min-width:20px; padding:1px 6px; border-radius:999px; background:color-mix(in srgb, var(--run) 18%, transparent); color:var(--run); font-size:11px; font-weight:600; text-align:center; }
   .shead { display:flex; align-items:center; gap:8px; padding:14px 12px 6px 18px; color:var(--dim); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; }
   .shead > span:first-child { flex:1; }
@@ -664,6 +666,7 @@
         <span class="hero-mark" style="width:38px;height:38px;margin:0;border-radius:10px;box-shadow:none" data-icon="cone"></span>
         <div class="ct"><b>Công trường</b><span class="sub">Session hoạt động trong 60 phút qua · mỗi session là một công nhân · bấm vào công nhân để mở</span></div>
         <span class="pill" id="sCount"></span>
+        <select class="btn" id="weatherSel" title="Thời tiết" aria-label="Thời tiết"></select>
         <button class="btn" id="nightBtn" title="Ngày / Đêm"></button>
       </div>
       <div class="site-stage" id="siteStage"><div class="site-labels"></div><div class="site-tip" hidden></div><div class="site-empty" id="siteEmpty" hidden>Không có session nào trong 60 phút qua — công trường đang nghỉ.</div><p class="site-hint">Kéo để xoay · lăn để zoom · nhấp đúp về góc mặc định</p></div>
@@ -1186,6 +1189,12 @@ function renderDash() {
 let site = null;
 const siteMod = () => site ? Promise.resolve(site) : import('/site.js').then(m => site = m);
 const nightLabel = () => { $('#nightBtn').textContent = site?.isNight() ? '🌙 Đêm' : '☀️ Ngày'; };
+function weatherLabel({ pick, kind }) {
+  const sel = $('#weatherSel');
+  if (!sel.options.length) sel.append(new Option('', ''), ...site.KINDS.map(k => new Option(`${k.icon} ${k.label}`, k.id)));
+  sel.options[0].text = pick ? '🔄 Tự động' : `${kind.icon} Tự động · ${kind.label}`;
+  sel.value = pick;
+}
 function renderSite() {
   if (!active || !site) return;
   const list = active.map(s => { const job = s.project && findJob(s.project, s.id);
@@ -1231,7 +1240,7 @@ function go(v, push = true) {
   $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site';
   if (v.name === 'dash' || v.name === 'site') loadActive();
-  if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openSid(s.project, s.id) }); nightLabel(); render(); });
+  if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openSid(s.project, s.id), onWeather: weatherLabel }); nightLabel(); render(); });
   else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));
   if (v.name === 'project') loadSessions(v.path);
@@ -1263,6 +1272,7 @@ $('#homeLink').onclick = $('#newBtn').onclick = () => go({ name: 'home' });
 $('#dashBtn').onclick = () => go({ name: 'dash' });
 $('#siteBtn').onclick = () => go({ name: 'site' });
 $('#nightBtn').onclick = () => { site?.toggleNight(); nightLabel(); };
+$('#weatherSel').onchange = e => { site?.setWeather(e.target.value); if (site) weatherLabel(site.weatherState()); };
 $('#dashBody').onclick = e => {
   const t = dashTiles[e.target.closest('.tile:not(:disabled)')?.dataset.d]; if (!t) return;
   go({ name: 'detail', job: t.job || newJob(t.project, t.id, t.title) });

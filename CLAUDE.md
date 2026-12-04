@@ -25,7 +25,7 @@ for f in *.mjs site*.js; do node --check "$f"; done   # kiểm tra cú pháp
 - Env: `PORT`, `ROOT` (thư mục gợi ý khi thêm project, mặc định `~/Desktop`), `PERM` (permission mode, mặc định `acceptEdits`).
 - Sửa `server.mjs` phải restart server; `index.html` và `site*.js` chỉ cần reload trang.
 - `site-street.js` không phụ thuộc three.js nên import được trong Node để kiểm tra bố cục lô và mô phỏng xe (script kiểm tra tạm để ngoài repo).
-- `?demo#/dash/site` dựng công trường bằng dữ liệu giả; `?demo=mortar,plaster` chọn hành động; `?demo=lots` hoặc `?demo=lots:9,1,3` dựng nhiều project.
+- `?demo#/dash/site` dựng công trường bằng dữ liệu giả; `?demo=mortar,plaster` chọn hành động; `?demo=lots` hoặc `?demo=lots:9,1,3` dựng nhiều project. Thêm `&weather=storm` (id trong `site-weather.js`) để ép thời tiết.
 
 ### Ảnh chụp cho PR
 
@@ -60,7 +60,7 @@ Chrome headless có thể không tự thoát sau khi ghi ảnh; kill đúng PID 
 
 ### View Công trường
 
-`index.html` lazy-import `site.js` và điều khiển vòng đời qua `mount` / `update` / `unmount`. `site.js` (cảnh, công nhân, camera) dùng `site-actions.js` (hoạt ảnh từng việc), `site-road.js` (dựng đường, xe) và `site-street.js` (logic thuần). Việc của công nhân đi theo chuỗi: `actOf` trong `server.mjs` phân loại tool cuối thành `act` → `RUN_ACT` trong `site.js` → hành động trong `site-actions.js`.
+`index.html` lazy-import `site.js` và điều khiển vòng đời qua `mount` / `update` / `unmount`. `site.js` (cảnh, công nhân, camera) dùng `site-actions.js` (hoạt ảnh từng việc), `site-road.js` (dựng đường, xe), `site-rain.js` (mưa, vũng nước, sét), `site-street.js` và `site-weather.js` (logic thuần). Việc của công nhân đi theo chuỗi: `actOf` trong `server.mjs` phân loại tool cuối thành `act` → `RUN_ACT` trong `site.js` → hành động trong `site-actions.js`.
 
 ## Ràng buộc
 

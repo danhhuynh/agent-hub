@@ -1,9 +1,11 @@
 import * as THREE from '/vendor/three.module.js';
 import createActions from '/site-actions.js';
 import createRoads from '/site-road.js';
+import createRain from '/site-rain.js';
+import { KINDS, kindOf, weatherAt, easeWeather, stepWet, wetAt } from '/site-weather.js';
 import createRig from '/site-rig.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
-  assignCells, assignSeats, columnsFor } from '/site-street.js';
+  assignCells, assignSeats, columnsFor, MAIN_W } from '/site-street.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -15,6 +17,9 @@ const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'vừa xon
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 
 const WORKER_K = .8;
+const SKY = { day: new THREE.Color(0x3b4659), night: new THREE.Color(0x0b1120), flash: new THREE.Color(0xe0e7ff) };
+const GREY = { sky: new THREE.Color(0xaab6c8), ground: new THREE.Color(0x64748b), sun: new THREE.Color(0xcbd5e1) };
+const LIT_DIM = .58, DARK_SKY_DIM = .45, COAT_RAIN = .08, DRIP_RAIN = .6, MUDDY = .45, GALE = .6, MUD_DUST = 0x8b6f5a;
 const CELL_X = 4.1, CELL_Z = 3.5, ZONE_W = 3, ZONE_D = 2.6, ZONE_X = .1, ZONE_Z = -.1,
   SEAT_X = -.4, SEAT_Z = .5,
   YARD = 2.1,
@@ -33,7 +38,8 @@ function modeOf(s) {
   if (h?.mode !== want || h.running !== running) held.set(s.id, { mode: want, at: now, running });
   return want;
 }
-const DEMO = new URLSearchParams(location.search).get('demo');
+const QUERY = new URLSearchParams(location.search);
+const DEMO = QUERY.get('demo');
 const DEMO_NAMES = ['demo-shop', 'demo-api', 'demo-web', 'demo-app', 'demo-docs', 'demo-data', 'demo-ops', 'demo-lab'];
 function demoLots(counts) {
   const jobs = Object.keys(ACTIONS);
@@ -88,6 +94,9 @@ const zoneOf = h => zoneCache.get(h) || zoneCache.set(h, {
   fill: std(new THREE.Color().setHSL(h / 360, .65, .74), { roughness: .9, transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
   ring: std(new THREE.Color().setHSL(h / 360, .7, .55), { roughness: .6, polygonOffset: true, polygonOffsetFactor: -2 }) }).get(h);
 const shirtOf = h => shirtCache.get(h) || shirtCache.set(h, std(new THREE.Color().setHSL(h / 360, .72, .58), { roughness: .7 })).get(h);
+const coats = [0xfacc15, 0x38bdf8, 0xf472b6, 0x4ade80].map(c => std(c, { roughness: .18, metalness: .1, side: THREE.DoubleSide }));
+const soaked = [M.ground, M.meadow, M.apron, M.drive, M.base, M.asphalt, M.curb, M.earth, M.grass].map(m => ({ m, dry: m.color.clone() }));
+const sky = { clear: new THREE.Color(), wet: 0, rain: 0, wind: 0 };
 
 const mesh = (geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
@@ -468,6 +477,18 @@ function work(g, dt, busy) {
   u.drum.rotation.y += 3.4 * dt;
 }
 
+function raincoat(c, mat) {
+  const parts = [], wear = (parent, m) => { m.visible = false; parent.add(m); parts.push(m); };
+  wear(c.body, mesh(new THREE.CylinderGeometry(.228, .295, .39, 18, 1, true), mat, 0, .145, 0));
+  wear(c.body, mesh(new THREE.TorusGeometry(.2, .035, 8, 20).rotateX(Math.PI / 2), mat, 0, .335, 0, false));
+  for (const [arm, el] of [[c.armL, c.elbowL], [c.armR, c.elbowR]]) {
+    wear(arm, mesh(new THREE.CylinderGeometry(.088, .08, ARM_UP + .02, 12), mat, 0, -ARM_UP / 2, 0, false));
+    wear(el, mesh(new THREE.CylinderGeometry(.08, .076, ARM_FORE - .02, 12), mat, 0, -ARM_FORE / 2 + .01, 0, false));
+  }
+  wear(c.head, mesh(new THREE.SphereGeometry(.39, 24, 18, Math.PI * .95, Math.PI * 1.1, Math.PI * .3, Math.PI * .42), mat, 0, .28, -.02, false));
+  return parts;
+}
+
 function buildStation(s) {
   const h = hue(s.id || s.title), st = new THREE.Group(), shirt = shirtOf(h), zm = zoneOf(h);
 
@@ -552,6 +573,7 @@ function buildStation(s) {
   const badge = mesh(new THREE.CircleGeometry(.055, 16), M.vest, 0, .17, .38, false); badge.rotation.x = -.32; hat.add(badge);
   c.head.add(hat);
   st.add(c.root);
+  c.rainwear = raincoat(c, coats[Math.abs(h) % coats.length]);
 
   c.jack = buildJack(); c.bit = c.jack.userData.bit;
   c.jackGripL = c.jack.userData.gripL; c.jackGripR = c.jack.userData.gripR;
@@ -562,7 +584,7 @@ function buildStation(s) {
   hit.userData.station = st;
 
   st.userData = { s, c, hit, seat: null, inHut: false, mode: '', t: Math.random() * 40, blinkTimer: Math.random() * 2, blinking: false,
-    lastSweat: -1, lastPuff: -1, act: '', particles: [], pit: [pit, pile], kits: {} };
+    lastSweat: -1, lastPuff: -1, drip: Math.random(), act: '', particles: [], pit: [pit, pile], kits: {} };
   return st;
 }
 
@@ -728,7 +750,7 @@ function spawn(st, pos, kind) {
     return;
   }
   for (let i = 0, n = kind === 'drill' ? 5 : 6; i < n; i++) {
-    if (i % 2 === 0) add(new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: kind === 'drill' ? 0xf8fafc : 0xfde68a, transparent: true, opacity: .85 })),
+    if (i % 2 === 0) add(new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: sky.wet > MUDDY ? MUD_DUST : kind === 'drill' ? 0xf8fafc : 0xfde68a, transparent: true, opacity: .85 })),
       V(R() * .9, .55 + Math.random() * .55, R() * .9), .25, 'dust', .52);
     else if (kind === 'drill') add(new THREE.Mesh(sparkGeo, sparkMat), V(R() * 2.1, 1.6 + Math.random() * 1.1, R() * 2.1), -7.2, 'solid', .45);
     else add(new THREE.Mesh(cubeGeo, M.soil), V(.35 + R() * 1.1, 1.5 + Math.random() * .9, -.35 + R() * 1.1), -7.5, 'solid', .65);
@@ -768,7 +790,12 @@ function animate(st, dt) {
     else { c.eyeL.scale.y = c.eyeR.scale.y = 1; u.blinking = false; u.blinkTimer = 0; }
   } else c.eyeL.scale.y = c.eyeR.scale.y = 1;
 
-  if (u.go) { travel(st, dt); stepParticles(st, dt); return; }
+  const outside = !(u.stance === 'hut' && !u.go), coated = outside && sky.rain > COAT_RAIN, gale = outside ? Math.max(0, sky.wind - GALE) : 0;
+  for (const m of c.rainwear) m.visible = coated;
+  c.root.rotation.z = gale * (.2 + Math.sin(t * 2.3) * .12 + Math.sin(t * 7.1) * .05);
+  if (outside && sky.rain > DRIP_RAIN && (u.drip += dt) > .45) { u.drip = 0; spawn(st, V(c.root.position.x + R() * .5, .86, c.root.position.z + R() * .5), 'water'); }
+
+  if (u.go) { travel(st, dt); c.body.rotation.x += gale * .5; stepParticles(st, dt); return; }
 
   const A = ACTIONS[u.mode];
   if (A) {
@@ -912,11 +939,11 @@ function buildEmptyLot(slot) {
   return g;
 }
 
-const swing = (isl, t) => { isl.userData.bar.userData.sign.rotation.x = Math.sin(t * 2.4) * .14 + Math.sin(t * 5.3) * .05; };
+const swing = (isl, t) => { isl.userData.bar.userData.sign.rotation.x = (Math.sin(t * 2.4) * .14 + Math.sin(t * 5.3) * .05) * (1 + sky.wind * 3.5); };
 
 function fireflies(g, dt, w, d) {
   const u = g.userData;
-  if (S.night && (u.flyT += dt) > .8) { u.flyT = 0; spawn(g, V(R() * w * .9, .35 + Math.random() * .9, R() * d * .9), 'fly'); }
+  if (S.night && !sky.rain && (u.flyT += dt) > .8) { u.flyT = 0; spawn(g, V(R() * w * .9, .35 + Math.random() * .9, R() * d * .9), 'fly'); }
   if (u.particles.length) stepParticles(g, dt);
 }
 
@@ -937,7 +964,7 @@ function quiet(g, dt, t) {
 
 let S = null;
 
-export function mount(stage, { onOpen } = {}) {
+export function mount(stage, { onOpen, onWeather } = {}) {
   if (S) return;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.useLegacyLights = true;
@@ -952,8 +979,12 @@ export function mount(stage, { onOpen } = {}) {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.001;
   const fill = new THREE.DirectionalLight(0xbae6fd, .45);
   scene.add(hemi, sun, sun.target, fill);
+  const rain = createRain({ THREE }); scene.add(rain.g);
+  const pick = kindOf(QUERY.get('weather')) ? QUERY.get('weather') : savedWeather(), now = Date.now(), kind = kindOf(pick) || weatherAt(now);
+  const wx = { ...kind }, wet = pick ? Math.min(1, kind.rain * 2) : wetAt(now);
+  Object.assign(sky, { rain: wx.rain, wind: wx.wind, wet });
 
-  S = { stage, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
+  S = { stage, rain, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -1033,11 +1064,12 @@ export function mount(stage, { onOpen } = {}) {
 
   S.ro = new ResizeObserver(resize); S.ro.observe(stage);
   resize(); theme(); S.raf = requestAnimationFrame(loop);
+  onWeather?.(weatherState());
 }
 
 export function unmount() {
   if (!S) return;
-  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort(); S.road?.dispose();
+  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort(); S.road?.dispose(); S.rain.dispose();
   S.renderer.dispose(); S.renderer.domElement.remove();
   S.labels.replaceChildren(); S.tip.hidden = true;
   S = null;
@@ -1049,6 +1081,51 @@ export function toggleNight() {
   theme(); return S.night;
 }
 export const isNight = () => !!S?.night;
+
+export { KINDS };
+const savedWeather = () => { try { const id = localStorage.getItem('siteWeather'); return kindOf(id) ? id : ''; } catch { return ''; } };
+export const weatherState = () => ({ pick: S?.pick || '', kind: S?.kind || KINDS[0] });
+export function setWeather(id) {
+  if (!S) return;
+  S.pick = kindOf(id) ? id : '';
+  try { localStorage.setItem('siteWeather', S.pick); } catch {}
+  forecast();
+}
+function forecast() {
+  const kind = kindOf(S.pick) || weatherAt(Date.now());
+  if (kind === S.kind) return;
+  S.kind = kind; S.onWeather?.(weatherState());
+}
+function weather(dt, t) {
+  forecast();
+  const w = easeWeather(S.wx, S.kind, 1 - Math.exp(-dt / (S.pick ? 1.2 : 6)));
+  if (w.rain < .005) w.rain = 0;
+  sky.rain = w.rain; sky.wind = w.wind; sky.wet = stepWet(sky.wet, w.rain, dt);
+  S.flash = S.rain.update(dt, t, w, sky.wet, S.night);
+  if (S.lit !== (S.night || w.dim > LIT_DIM)) theme();
+  light();
+  for (const { m, dry } of soaked) m.color.copy(dry).multiplyScalar(1 - sky.wet * .32);
+}
+function light() {
+  const n = S.night, { dim } = S.wx, flash = S.flash;
+  S.hemi.color.setHex(n ? 0x3b82f6 : 0xffffff); S.hemi.groundColor.setHex(n ? 0x1e293b : 0xfde68a);
+  if (!n) { S.hemi.color.lerp(GREY.sky, dim); S.hemi.groundColor.lerp(GREY.ground, dim); }
+  S.hemi.intensity = (n ? .38 : .85) * (1 - dim * (n ? .2 : .46)) + flash * .6;
+  S.sun.color.setHex(n ? 0x93c5fd : 0xfffbeb); if (!n) S.sun.color.lerp(GREY.sun, dim);
+  S.sun.intensity = (n ? .32 : .95) * (1 - dim * .8) + flash * .2;
+  S.fill.intensity = (n ? .18 : .45) * (1 - dim * .5);
+  sky.clear.copy(n ? SKY.night : SKY.day).lerp(SKY.flash, flash * .4);
+  S.renderer.setClearColor(sky.clear, Math.min(1, dim * (n ? .7 : .95) + flash * .15));
+  S.stage.classList.toggle('gloomy', !n && dim > DARK_SKY_DIM);
+}
+function shelter() {
+  const { x0, x1 } = roadSpan(S.road.cols), reachZ = Math.max(ARM_SOLID, ...S.lots.map(g => LOT_FRONT + g.userData.d));
+  const roofs = S.lots.filter(g => g.userData.hut).map(g => { const h = g.userData.hut.position;
+    return { x: g.position.x + h.x, z: g.position.z + h.z + RIDGE.z, halfX: HUT_W / 2 + .2, halfZ: EAVE.half + .04, ridge: h.y + RIDGE.y + .1, eave: h.y + EAVE.y + .06 }; });
+  const surfaces = [{ x: (x0 + x1) / 2, z: 0, w: x1 - x0, d: MAIN_W, y: .08 },
+    ...S.lots.map(g => ({ x: g.position.x, z: g.position.z, w: g.userData.w - .4, d: g.userData.d - .4, y: .128 }))];
+  S.rain.layout({ area: { x0: x0 - FADE, x1: x1 + FADE, z0: -reachZ, z1: reachZ }, roofs, surfaces });
+}
 
 export function update(sessions) {
   if (!S) return;
@@ -1143,23 +1220,21 @@ function build(groups) {
     S.islands.push(t);
   });
   seatHuts(); for (const st of S.stations) setMode(st, stanceMode(st));
-  theme(); frame();
+  theme(); frame(); shelter();
 }
 
 function theme() {
   if (!S) return;
-  const n = S.night;
-  S.stage.classList.toggle('night', n);
-  S.hemi.color.setHex(n ? 0x3b82f6 : 0xffffff); S.hemi.groundColor.setHex(n ? 0x1e293b : 0xfde68a); S.hemi.intensity = n ? .38 : .85;
-  S.sun.color.setHex(n ? 0x93c5fd : 0xfffbeb); S.sun.intensity = n ? .32 : .95;
-  S.fill.intensity = n ? .18 : .45;
+  S.stage.classList.toggle('night', S.night);
+  const n = S.lit = S.night || S.wx.dim > LIT_DIM;
   M.stripe.emissiveIntensity = n ? .85 : .2;
   M.bulb.emissiveIntensity = n ? 1.6 : .08; M.head.emissiveIntensity = n ? 1.9 : .15;
   M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15; M.win.emissiveIntensity = n ? .95 : 0;
   S.scene.traverse(o => { if (o.userData.glow) o.visible = n; });
-  for (const { userData: { shadow } } of S.lots) { shadow.material.color.setHex(n ? 0x020617 : 0x7dd3fc); shadow.material.opacity = n ? .45 : .28; }
+  for (const { userData: { shadow } } of S.lots) { shadow.material.color.setHex(S.night ? 0x020617 : 0x7dd3fc); shadow.material.opacity = S.night ? .45 : .28; }
   for (const isl of S.islands) if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0;
   if (S.quiet) S.quiet.userData.lamp.intensity = n ? 1.05 : 0;
+  light();
 }
 
 function frame(force) {
@@ -1250,7 +1325,8 @@ function loop(now) {
   if (now - S.last < 1000 / (document.hasFocus() ? FPS : FPS_BLUR) - 4) { S.raf = requestAnimationFrame(loop); return; }
   const dt = Math.min((now - S.last) / 1000, .1), t = now / 1000; S.last = now;
   const glow = .5 + .5 * Math.sin(t * 6);
-  M.beacon.emissiveIntensity = (S.night ? .8 : .35) + glow * 1.5;
+  weather(dt, t);
+  M.beacon.emissiveIntensity = (S.lit ? .8 : .35) + glow * 1.5;
   const W = S.stage.clientWidth, H = S.stage.clientHeight;
   if (S.quiet) quiet(S.quiet, dt, t);
   for (const isl of S.islands) {
@@ -1260,7 +1336,7 @@ function loop(now) {
     isl.label.style.display = _p.z < 1 && !isl.empty ? '' : 'none';
     isl.label.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, 0)`;
   }
-  S.road?.update(dt, t, S.night);
+  S.road?.update(dt, t, S.lit, sky);
   for (const st of S.stations) {
     animate(st, dt);
     follow(st);
