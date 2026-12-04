@@ -5,6 +5,10 @@ export const LOT_FRONT = MAIN_W / 2 + WALK;
 export const GATE_IN = .8, DRIVE_W = 1.5;
 export const CORE_COLS = 3;
 export const ARM_SOLID = 10, FADE = 6.5, END_PAD = 1.2;
+export const BOARD_GAP = 3.4;
+const NORTH_BACK = BOARD_GAP + 1.4, SOUTH_BACK = 1.8;
+export const reachFor = (north, south) => ({ [-1]: LOT_FRONT + north + NORTH_BACK, [1]: LOT_FRONT + south + SOUTH_BACK });
+const EVEN = { [-1]: ARM_SOLID, [1]: ARM_SOLID };
 
 export const slotCol = slot => slot >> 1;
 export const slotDir = slot => slot % 2 ? 1 : -1;
@@ -96,16 +100,16 @@ export function crossingsOf(route, junctions) {
 }
 const compatible = (a, b) => a.approach === b.approach || (a.axis === b.axis && a.turn !== 'left' && b.turn !== 'left');
 
-export function throughRoutes(cols) {
-  const J = junctionsFor(cols), { x0, x1 } = roadSpan(cols), W = x0 - FADE + .5, E = x1 + FADE - .5, END = ARM_SOLID + FADE - .5;
+export function throughRoutes(cols, reach = EVEN) {
+  const J = junctionsFor(cols), { x0, x1 } = roadSpan(cols), W = x0 - FADE + .5, E = x1 + FADE - .5;
   const out = [{ a: [W, LANE], b: [E, LANE], weight: 2 }, { a: [E, -LANE], b: [W, -LANE], weight: 2 }];
   for (const j of J) for (const arm of ARMS) {
-    const inX = j.x + arm * SIDE_LANE, outX = j.x - arm * SIDE_LANE, far = arm * END;
+    const inX = j.x + arm * SIDE_LANE, outX = j.x - arm * SIDE_LANE, end = side => side * (reach[side] + FADE - .5), far = end(arm);
     out.push({ a: [W, LANE], b: [outX, far], corner: [outX, LANE], r: arm > 0 ? .55 : .95 });
     out.push({ a: [E, -LANE], b: [outX, far], corner: [outX, -LANE], r: arm < 0 ? .55 : .95 });
     out.push({ a: [inX, far], b: [E, LANE], corner: [inX, LANE], r: arm < 0 ? .95 : .55 });
     out.push({ a: [inX, far], b: [W, -LANE], corner: [inX, -LANE], r: arm > 0 ? .95 : .55 });
-    out.push({ a: [inX, far], b: [inX, -far] });
+    out.push({ a: [inX, far], b: [inX, end(-arm)] });
   }
   return out.map(o => { const route = makeRoute(o.a, o.b, o.corner, o.r); return { ...route, crossings: crossingsOf(route, J), fadeIn: true, fadeOut: true, weight: o.weight || 1.5 }; });
 }
@@ -129,8 +133,8 @@ export const POOL = { car: MAX_CARS, truck: MAX_VISITS + 1 };
 const RAIN_DRAG = .45;
 export const paceIn = rain => 1 - rain * RAIN_DRAG;
 
-export function createTraffic(cols, rnd = Math.random) {
-  const routes = throughRoutes(cols);
+export function createTraffic(cols, rnd = Math.random, reach = EVEN) {
+  const routes = throughRoutes(cols, reach);
   const T = { t: 0, pace: 1, cars: [], inside: junctionsFor(cols).map(() => new Map()), busy: new Map(), spawnIn: 0, nextId: 1 };
   const place = c => Object.assign(c, pointAt(c.route, c.s));
   const clearAt = (x, z, d) => !T.cars.some(c => c.state !== 'park' && Math.hypot(c.x - x, c.z - z) < d);
@@ -241,4 +245,37 @@ export function createTraffic(cols, rnd = Math.random) {
 export function visibility(c) {
   const a = c.route.fadeIn ? c.s / (FADE * .8) : 1, b = c.route.fadeOut ? (c.route.len - c.s) / (FADE * .8) : 1;
   return Math.min(1, Math.max(0, Math.min(a, b)));
+}
+
+const TOWN_CELL = 3.1, VERGE = .3, BOARD_DEPTH = 1.8;
+export function townBlocks(cols) {
+  const { x0, x1 } = roadSpan(cols), half = SIDE_W / 2 + SIDE_WALK, J = junctionsFor(cols);
+  const edges = [x0, ...J.flatMap(j => [j.x - half, j.x + half]), x1];
+  return Array.from({ length: cols }, (_, col) => ({ col, a: edges[col * 2], b: edges[col * 2 + 1] }));
+}
+
+export function townCells(cols, reach, lots, board) {
+  const out = [];
+  const fill = (dir, a, b, near, far, low = false) => {
+    const w = b - a, d = far - near;
+    if (w < .6 || d < .6) return;
+    const nx = Math.max(1, Math.round(w / TOWN_CELL)), nz = Math.max(1, Math.round(d / TOWN_CELL));
+    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++)
+      out.push({ x: a + (i + .5) * w / nx, z: dir * (near + (k + .5) * d / nz), w: w / nx, d: d / nz, dir, low });
+  };
+  for (const { col, a, b } of townBlocks(cols)) for (const dir of ARMS) {
+    const mid = colX(col), left = mid - LOT_W / 2, right = mid + LOT_W / 2, lot = lots.find(l => slotCol(l.slot) === col && slotDir(l.slot) === dir);
+    const back = LOT_FRONT + lot.depth + VERGE;
+    if (col === 0) fill(dir, a, left - VERGE, LOT_FRONT, reach[dir]);
+    if (col === cols - 1) fill(dir, right + VERGE, b, LOT_FRONT, reach[dir]);
+    if (lot.w < LOT_W) { fill(dir, left, mid - lot.w / 2 - VERGE, LOT_FRONT, back); fill(dir, mid + lot.w / 2 + VERGE, right, LOT_FRONT, back); }
+    const sign = dir < 0 && Math.abs(board.x - mid) < LOT_W / 2;
+    if (!sign) { fill(dir, left, right, back, reach[dir]); continue; }
+    const front = board.z - BOARD_DEPTH / 2, rear = board.z + BOARD_DEPTH / 2;
+    fill(dir, left, right, back, front, true);
+    fill(dir, left, board.x - board.w / 2, front, rear, true);
+    fill(dir, board.x + board.w / 2, right, front, rear, true);
+    fill(dir, left, right, rear, reach[dir]);
+  }
+  return out;
 }

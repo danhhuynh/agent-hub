@@ -7,7 +7,8 @@ import createRig from '/site-rig.js';
 import createGarden from '/site-garden.js';
 import createCritters from '/site-critters.js';
 import createBoard from '/site-board.js';
-import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
+import createTown from '/site-town.js';
+import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, FADE, BOARD_GAP, reachFor, townBlocks, townCells, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
   assignCells, assignSeats, columnsFor, MAIN_W } from '/site-street.js';
 
 THREE.ColorManagement.enabled = false;
@@ -89,7 +90,7 @@ const M = {
   roof: std(0x9a5348, { roughness: .8 }), plank: std(0xa97f52, { roughness: .85 }), rebar: std(0x9a6b58, { roughness: .6, metalness: .3 }),
   rig: std(0xd49a2a, { roughness: .55 }), sand: std(0xc29a62, { roughness: .95 }), bar: std(0xa8433a, { roughness: .4, metalness: .4 }),
   win: std(0xa9cfe0, { emissive: 0xfbbf24, emissiveIntensity: 0, roughness: .25 }),
-  ground: std(0x8a6f55, { roughness: .95 }), meadow: std(0x4d8456, { roughness: .95 }), apron: std(0x293548, { roughness: .85 }), drive: std(0x6b7789, { roughness: .9 }),
+  ground: std(0x8a6f55, { roughness: .95 }), meadow: std(0x4d8456, { roughness: .95 }), field: std(0x436f4e, { roughness: .95 }), apron: std(0x293548, { roughness: .85 }), drive: std(0x6b7789, { roughness: .9 }),
   bulb: std(0xfef3c7, { emissive: 0xfbbf24, emissiveIntensity: .08, roughness: .15 }),
   head: std(0xfef9c3, { emissive: 0xfef08a, emissiveIntensity: .15, roughness: .1 }),
   cap: std(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: .15, roughness: .25 }),
@@ -105,7 +106,7 @@ const zoneOf = h => zoneCache.get(h) || zoneCache.set(h, {
   ring: std(new THREE.Color().setHSL(h / 360, .7, .55), { roughness: .6, polygonOffset: true, polygonOffsetFactor: -2 }) }).get(h);
 const shirtOf = h => shirtCache.get(h) || shirtCache.set(h, std(new THREE.Color().setHSL(h / 360, .72, .58), { roughness: .7 })).get(h);
 const coats = [0xfacc15, 0x38bdf8, 0xf472b6, 0x4ade80].map(c => std(c, { roughness: .18, metalness: .1, side: THREE.DoubleSide }));
-const soaked = [M.ground, M.meadow, M.apron, M.drive, M.base, M.asphalt, M.curb, M.earth, M.grass].map(m => ({ m, dry: m.color.clone() }));
+const soaked = [M.ground, M.meadow, M.field, M.apron, M.drive, M.base, M.asphalt, M.curb, M.earth, M.grass].map(m => ({ m, dry: m.color.clone() }));
 const sky = { clear: new THREE.Color(), wet: 0, rain: 0, wind: 0 };
 
 const mesh = (geo, mat, x = 0, y = 0, z = 0, shadow = true) => {
@@ -147,15 +148,6 @@ const lotDepth = rows => APRON + rows * CELL_Z + BACK;
 function buildLot(d, dir, vacant) {
   const w = LOT_W, g = new THREE.Group(), front = -dir * d / 2, back = dir * d / 2;
   const gate = dir * (w / 2 - GATE_IN);
-  g.add(mesh(roundedTile(w - .1, d - .1, .46, .2), M.earth, 0, -.18, 0));
-  const stoneGeo = new THREE.DodecahedronGeometry(.1, 0);
-  for (let i = 0, n = Math.round((w + d) * 1.1); i < n; i++) {
-    const side = i % 4, k = ((i * .618) % 1) * .8 - .4, st = mesh(stoneGeo, M.stone, 0, -.36 - (i % 3) * .05, 0, false);
-    if (side < 2) st.position.set(k * w, st.position.y, (side ? 1 : -1) * (d / 2 - .02));
-    else st.position.set((side === 2 ? 1 : -1) * (w / 2 - .02), st.position.y, k * d);
-    st.scale.set(1.2, .8, .7); g.add(st);
-  }
-  g.add(mesh(roundedTile(w - .04, d - .04, .12, .22), M.base, 0, -.05, 0));
   g.add(mesh(roundedTile(w, d, .12, .22), vacant ? M.meadow : M.ground, 0, .05, 0));
 
   g.add(box(w - .16, .012, APRON - .1, M.apron, 0, .104, front + dir * APRON / 2));
@@ -179,9 +171,7 @@ function buildLot(d, dir, vacant) {
   const bar = barricade(); bar.position.set(-w / 2 + .78, .1, back - dir * .94); g.add(bar);
   g.add(cone(gate - dir * (DRIVE_W / 2 + .35), front + dir * 1.2, .2));
 
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: .28 }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.88; shadow.scale.set(w * .6, d * .62, 1);
-  g.userData = { w, d, dir, front, shadow, bar, particles: [], flyT: 0 };
+  g.userData = { w, d, dir, front, bar, particles: [], flyT: 0 };
   return g;
 }
 function paintName(g, text) {
@@ -196,11 +186,13 @@ function buildVacant(slot) {
   const pile = ball(.5, M.soil, 1.6, .1, 0); pile.scale.set(1.2, .5, 1); g.add(pile);
   const pallet = brickStack(); pallet.position.set(-1.4, .1, .1); pallet.rotation.y = .4; g.add(pallet);
   park(g, d, slotDir(slot), seeded('vườn' + slot));
+  for (const [x, z] of PARK_BEDS) { const bed = new THREE.Group(); bed.position.set(x, .11, slotDir(slot) * z); bed.scale.setScalar(.65); TOWN.flowers(bed, rnd); g.add(bed); }
   parkLife(g, slot);
   paintName(g, 'đất trống');
   return g;
 }
 
+const PARK_BEDS = [[-1.7, 1.45], [4.2, .15]];
 const PARK_TREES = [[-4.9, 2.1], [-3.2, 2.45], [-.9, 2.15], [3.5, 2.35], [5.1, 1.5], [-5.15, -.35], [4.65, -.9]];
 function park(g, d, dir, rnd) {
   for (const [x, z] of PARK_TREES) GARDEN.plant(g, x + (rnd() - .5) * .4, .1, dir * (z + (rnd() - .5) * .3), rnd, { size: 1.4 });
@@ -940,7 +932,10 @@ const ACTIONS = createActions({ THREE, M, std, mesh, box, ball, rod, bricks, whe
 const CRITTERS = createCritters({ THREE, M, std, mesh, box, ball, spawn });
 const ROADS = createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing, GARDEN, seeded });
 
-const BOARD_GAP = 3.4, DEMO_TODAY = { cost: 12.4, commits: 7 };
+const TOWN = createTown({ THREE, M, std, mesh, box, ball, rod, GARDEN, seeded });
+soaked.push(...TOWN.soaked.map(m => ({ m, dry: m.color.clone() })));
+
+const DEMO_TODAY = { cost: 12.4, commits: 7 };
 const EMPTY_W = 5.2, LEAN = V(1.16, .58, .1);
 function buildEmptyLot(slot) {
   const w = EMPTY_W, d = lotDepth(1), g = buildLot(d, slotDir(slot)), tape = [];
@@ -1038,7 +1033,7 @@ export function mount(stage, { onOpen, onWeather } = {}) {
   const wx = { ...kind }, wet = pick ? Math.min(1, kind.rain * 2) : wetAt(now);
   Object.assign(sky, { rain: wx.rain, wind: wx.wind, wet });
 
-  S = { stage, board, today: {}, running: 0, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
+  S = { stage, board, today: {}, running: 0, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, town: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, eye: null, keys: new Set(), home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -1119,7 +1114,7 @@ export function mount(stage, { onOpen, onWeather } = {}) {
 
 export function unmount() {
   if (!S) return;
-  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort(); S.road?.dispose(); S.rain.dispose(); S.board.dispose();
+  cancelAnimationFrame(S.raf); S.ro.disconnect(); S.ac.abort(); S.road?.dispose(); S.town?.dispose(); S.rain.dispose(); S.board.dispose();
   S.renderer.dispose(); S.renderer.domElement.remove();
   S.labels.replaceChildren(); S.tip.hidden = true;
   S = null;
@@ -1174,13 +1169,14 @@ function light() {
   S.stage.classList.toggle('gloomy', !n && dim > DARK_SKY_DIM);
 }
 function shelter() {
-  const { x0, x1 } = roadSpan(S.road.cols), reachZ = Math.max(ARM_SOLID, ...S.lots.map(g => LOT_FRONT + g.userData.d));
+  const { cols, reach } = S.road, { x0, x1 } = roadSpan(cols);
   const roofs = S.lots.filter(g => g.userData.hut).map(g => { const h = g.userData.hut.position;
     return { x: g.position.x + h.x, z: g.position.z + h.z + RIDGE.z, halfX: HUT_W / 2 + .2, halfZ: EAVE.half + .04, ridge: h.y + RIDGE.y + .1, eave: h.y + EAVE.y + .06 }; });
-  const surfaces = [{ x: (x0 + x1) / 2, z: 0, w: x1 - x0, d: MAIN_W, y: .08 },
+  const land = townBlocks(cols).flatMap(({ a, b }) => [-1, 1].map(dir => ({ x: (a + b) / 2, z: dir * (LOT_FRONT + reach[dir]) / 2, w: b - a, d: reach[dir] - LOT_FRONT, y: .095 })));
+  const surfaces = [{ x: (x0 + x1) / 2, z: 0, w: x1 - x0, d: MAIN_W, y: .08 }, ...land,
     ...S.lots.map(g => ({ x: g.position.x, z: g.position.z, w: g.userData.w - .4, d: g.userData.d - .4, y: .128 }))];
   S.birds.layout({ x0: x0 - FADE, x1: x1 + FADE, reach: LOT_FRONT + lotDepth(1) });
-  S.rain.layout({ area: { x0: x0 - FADE, x1: x1 + FADE, z0: -reachZ, z1: reachZ }, roofs, surfaces });
+  S.rain.layout({ area: { x0: x0 - FADE, x1: x1 + FADE, z0: -reach[-1], z1: reach[1] }, roofs, surfaces });
 }
 
 export function update(sessions) {
@@ -1229,23 +1225,37 @@ function planFor(groups) {
 }
 
 function placeLot(g, slot) {
-  const { d, dir, shadow } = g.userData;
+  const { d, dir } = g.userData;
+  g.userData.slot = slot;
   g.position.set(colX(slotCol(slot)), 0, dir * (LOT_FRONT + d / 2)); S.world.add(g); S.lots.push(g);
-  shadow.position.x = g.position.x; shadow.position.z = g.position.z; S.scene.add(shadow);
+}
+const depthOn = dir => Math.max(lotDepth(1), ...S.lots.filter(g => g.userData.dir === dir).map(g => g.userData.d));
+const rowsOf = (group, cells) => Math.floor(Math.max(...group.items.map(s => cells[s.id])) / COLS) + 1;
+function settleTown() {
+  const { g: sign, width } = S.board, { cols, reach } = S.road;
+  sign.position.set(colX(1), 0, -(LOT_FRONT + depthOn(-1) + BOARD_GAP));
+  const lots = S.lots.map(g => ({ slot: g.userData.slot, w: g.userData.w, depth: g.userData.d }));
+  const cells = townCells(cols, reach, lots, { x: sign.position.x, z: -sign.position.z, w: width });
+  const key = JSON.stringify(cells);
+  if (S.town?.key === key) return;
+  if (S.town) { S.scene.remove(S.town.g); S.town.dispose(); }
+  S.town = { key, ...TOWN.build(cells) }; S.scene.add(S.town.g);
 }
 
 function build(groups) {
   const before = new Map(S.stations.map(st => [st.userData.s.id, st.userData]));
   S.world.traverse(o => { o.geometry?.dispose(); if (o.userData.gname) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
-  for (const g of S.lots) { S.world.remove(g); S.scene.remove(g.userData.shadow); }
+  for (const g of S.lots) S.world.remove(g);
   for (const isl of S.islands) if (isl.lamp) S.scene.remove(isl.lamp);
   if (S.quiet) S.scene.remove(S.quiet.userData.lamp);
   S.quiet = null; S.lots = []; S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
 
   const slots = planFor(groups), taken = new Set(slots.values()), cols = columnsFor(taken);
-  if (S.road?.cols !== cols) {
+  const deepest = dir => lotDepth(Math.max(1, ...groups.filter(g => slotDir(slots.get(g.key)) === dir).map(g => rowsOf(g, plan.cells[g.key]))));
+  const reach = reachFor(deepest(-1), deepest(1));
+  if (S.road?.cols !== cols || S.road.reach[-1] !== reach[-1] || S.road.reach[1] !== reach[1]) {
     if (S.road) { S.scene.remove(S.road.g); S.road.dispose(); }
-    S.road = ROADS.build(cols); S.scene.add(S.road.g);
+    S.road = ROADS.build(cols, reach); S.scene.add(S.road.g);
   }
   if (!groups.length) {
     const slot = slotAt(0); taken.add(slot);
@@ -1256,15 +1266,18 @@ function build(groups) {
 
   groups.forEach((group, i) => {
     const slot = slots.get(group.key), cells = plan.cells[group.key], dir = slotDir(slot);
-    const rows = Math.floor(Math.max(...group.items.map(s => cells[s.id])) / COLS) + 1, d = lotDepth(rows);
+    const rows = rowsOf(group, cells), d = lotDepth(rows);
     const t = { ...group, slot, w: LOT_W, d }, g = buildLot(d, dir);
     addYard(g, LOT_W, d, t.key);
     lotLife(g, t.key, slot, rows);
     paintName(g, t.name);
     placeLot(g, slot);
+    const centre = cell => ({ cell, x: (cell % COLS - (COLS - 1) / 2) * CELL_X - dir * (DRIVE_W - .2) / 2, y: .11, z: g.userData.front + dir * (APRON + CELL_Z * ((cell / COLS | 0) + .5)) });
+    const used = new Set(t.items.map(s => cells[s.id]));
+    g.add(TOWN.yard(Array.from({ length: rows * COLS }, (_, i) => i).filter(i => !used.has(i)).map(centre), t.key));
     t.items.forEach(s => {
-      const st = buildStation(s), cell = cells[s.id], cx = cell % COLS, row = (cell / COLS) | 0;
-      st.position.set((cx - (COLS - 1) / 2) * CELL_X - dir * (DRIVE_W - .2) / 2 - ZONE_X, 0, g.userData.front + dir * (APRON + CELL_Z * (row + .5)) - ZONE_Z);
+      const st = buildStation(s), at = centre(cells[s.id]);
+      st.position.set(at.x - ZONE_X, 0, at.z - ZONE_Z);
       const u = st.userData, old = before.get(s.id);
       if (old) { u.t = old.t; u.go = old.go; u.seat = old.seat; u.inHut = old.inHut; u.from = whereIs({ userData: old }); }
       else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };
@@ -1279,7 +1292,7 @@ function build(groups) {
     S.islands.push(t);
   });
   seatHuts(); for (const st of S.stations) setMode(st, stanceMode(st));
-  theme(); frame(); shelter();
+  settleTown(); theme(); frame(); shelter();
 }
 
 function theme() {
@@ -1288,29 +1301,26 @@ function theme() {
   const n = S.lit = S.night || S.wx.dim > LIT_DIM;
   M.stripe.emissiveIntensity = n ? .85 : .2;
   M.bulb.emissiveIntensity = n ? 1.6 : .08; M.head.emissiveIntensity = n ? 1.9 : .15;
-  M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15; M.win.emissiveIntensity = n ? .95 : 0;
+  M.tail.emissiveIntensity = n ? 1.6 : .35; M.cap.emissiveIntensity = n ? 1.1 : .15; M.win.emissiveIntensity = n ? .95 : 0; TOWN.light(n);
   S.scene.traverse(o => { if (o.userData.glow) o.visible = n; });
-  for (const { userData: { shadow } } of S.lots) { shadow.material.color.setHex(S.night ? 0x020617 : 0x7dd3fc); shadow.material.opacity = S.night ? .45 : .28; }
   for (const isl of S.islands) if (isl.lamp) isl.lamp.intensity = n ? 1.05 : 0;
   if (S.quiet) S.quiet.userData.lamp.intensity = n ? 1.05 : 0;
   light();
 }
 
 function frame(force) {
-  const depth = dir => Math.max(lotDepth(1), ...S.lots.filter(g => g.userData.dir === dir).map(g => g.userData.d));
-  const north = depth(-1), south = depth(1), key = `${S.road.cols}|${north}|${south}`;
+  const north = depthOn(-1), south = depthOn(1), key = `${S.road.cols}|${north}|${south}`;
   if (!force && key === S.view) return place();
   S.view = key;
   const left = colX(0) - LOT_W / 2, right = colX(S.road.cols - 1) + LOT_W / 2, { x0, x1 } = roadSpan(S.road.cols);
   const ends = [x0 - FADE * .55, x1 + FADE * .55].map(x => V(x, 0, 0));
-  const { g: sign, width, top } = S.board, signZ = -(LOT_FRONT + north + BOARD_GAP);
-  sign.position.set(colX(1), 0, signZ);
+  const { g: sign, width, top } = S.board, signZ = sign.position.z;
   for (const k of [-.5, .5]) ends.push(V(colX(1) + k * width, top, signZ), V(colX(1) + k * width, 0, signZ));
   const yaw = .5, pitch = .74, target = V((left + right) / 2, .45, (south - north) / 2), { dist } = fitView(yaw, pitch, target, left, right, north, south, ends);
   Object.assign(S.cam, { yaw, pitch, dist: Math.max(5.5, dist), target });
   S.home = { ...S.cam, target: S.cam.target.clone() };
   S.eye = { ...S.cam, target: S.cam.target.clone() };
-  S.pan.minPan.set(x0 - FADE / 2, -.1, -Math.max(north + LOT_FRONT + BOARD_GAP, ARM_SOLID)); S.pan.maxPan.set(x1 + FADE / 2, 2, Math.max(south + LOT_FRONT, ARM_SOLID));
+  S.pan.minPan.set(x0 - FADE / 2, -.1, -S.road.reach[-1]); S.pan.maxPan.set(x1 + FADE / 2, 2, S.road.reach[1]);
   const d = Math.max(x1 - x0, north + south) * .6 + 3, sc = S.sun.shadow.camera;
   sc.left = sc.bottom = -d; sc.right = sc.top = d; sc.near = 1; sc.far = d * 6; sc.updateProjectionMatrix();
   place();
@@ -1427,6 +1437,7 @@ function loop(now) {
   const air = { night: S.night, rain: sky.rain };
   for (const g of S.lots) { GARDEN.sway(g, t, sky.wind); CRITTERS.update(g, dt, t, air); }
   for (const g of S.lots) if (!g.userData.works && g.userData.particles.length) stepParticles(g, dt);
+  if (S.town) GARDEN.sway(S.town.g, t, sky.wind);
   S.birds.update(dt, t, air);
   S.board.update(t);
   S.road?.update(dt, t, S.lit, sky);
