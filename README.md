@@ -47,6 +47,19 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 
 To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=hut` shows the rest hut, with one worker who walks in a few seconds after loading. `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
+#### Context meter
+Every worker carries a backpack showing how full the session's context is, and the same level runs as a thin bar under the name tag. Hover for the numbers.
+
+| Context | Backpack |
+|---|---|
+| under 50% | small, green |
+| 50% to 80% | bigger, amber |
+| 80% and up | bulging, red, with a bedroll on top. The worker stoops, sweats and walks slower, except while sitting down |
+
+100% is `CTX_FULL` tokens (default 250,000), capped at 200,000 for models with that window. Most current models accept far more, so this is a budget for when to wrap up or compact, not the model's hard limit. The count comes from the latest reply in the session log.
+
+![Backpacks by context level](docs/site-context/overview.jpg)
+
 #### Greenery
 Round-crowned trees, pines, flame trees and coconut palms grow around the site: small ones along both pavements of the main road, two in the back corners of each building lot beside a hedge of flowering shrubs, and a little park with a bench on every vacant lot. Each spot keeps the same plant across reloads. The crowns sway gently, bend harder as the wind picks up and darken in the rain.
 
@@ -139,6 +152,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | --- | --- | --- |
 | `PORT` | `4777` | HTTP port |
 | `ROOT` | `~/Desktop` | Folder whose subfolders are suggested when adding a project |
+| `CTX_FULL` | `250000` | Context size in tokens that fills a worker's backpack |
 | `PERM` | `acceptEdits` | Claude permission mode. Edits are auto-allowed and everything else asks in the UI. `bypassPermissions` skips asking. |
 
 ## How it works
@@ -148,6 +162,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | `server.mjs` | Node stdlib HTTP server: project list, spawns `claude -p --output-format stream-json`, streams events to the browser as NDJSON, reads session history from `~/.claude/projects/*.jsonl` |
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
 | `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
+| `site-pack.js` | The context backpack and the overloaded stoop |
 | `site-rig.js` | The tower crane and scaffolding in that view |
 | `site-garden.js` | Trees, shrubs, benches and how they sway in the wind |
 | `site-critters.js` | Dogs, cats, kennels, butterflies and birds |

@@ -83,6 +83,14 @@ const actOf = newestFirst => { for (const m of newestFirst) {
   if (promptOf(m)) return;
   const use = m.type === 'assistant' && Array.isArray(m.message?.content) && m.message.content.findLast(c => c.type === 'tool_use');
   if (use) return use.name === 'Bash' && SHIP.test(use.input?.command || '') ? 'ship' : TOOL_ACT[use.name]; } };
+const CTX_FULL = Number(process.env.CTX_FULL) || 250e3;
+const SHORT_WINDOW = /claude-3|haiku-4-5|(sonnet|opus)-4-([15]\b|\d{8})/;
+const ctxOf = newestFirst => { for (const m of newestFirst) {
+  if (m.isSidechain) continue;
+  if (m.subtype === 'compact_boundary') { const used = m.compactMetadata?.postTokens; return used ? { used, full: CTX_FULL } : undefined; }
+  const model = m.message?.model, u = m.type === 'assistant' && !model?.startsWith('<') && m.message?.usage;
+  if (u) return { used: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0),
+    full: SHORT_WINDOW.test(model) ? Math.min(CTX_FULL, 200e3) : CTX_FULL }; } };
 const sessionInfo = (file, names = loadTitles()) => {
   const tail = jl(slice(file, 256e3, true)).reverse(), head = jl(slice(file, 256e3));
   const title = tail.find(m => m.customTitle)?.customTitle || names[basename(file, '.jsonl')] || tail.find(m => m.agentName)?.agentName
@@ -91,7 +99,7 @@ const sessionInfo = (file, names = loadTitles()) => {
   const model = tail.find(m => m.type === 'assistant' && m.message?.model && !m.message.model.startsWith('<'))?.message.model;
   return { id: basename(file, '.jsonl'), title: title.slice(0, 140), updated: statSync(file).mtimeMs, cwd: head.find(m => m.cwd)?.cwd,
     last: ans?.message.content.filter(c => c.type === 'text').map(c => c.text).join(' ').replace(/\s+/g, ' ').trim().slice(0, 220),
-    act: actOf(tail), model: model?.replace(/^claude-/, ''), cost: tail.find(m => m.type === 'cost-state')?.totalCostUSD };
+    act: actOf(tail), ctx: ctxOf(tail), model: model?.replace(/^claude-/, ''), cost: tail.find(m => m.type === 'cost-state')?.totalCostUSD };
 };
 const TITLES = new URL('./titles.json', import.meta.url).pathname;
 const loadTitles = () => existsSync(TITLES) ? JSON.parse(readFileSync(TITLES)) : {};
@@ -273,7 +281,7 @@ const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent
 const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
-const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
+const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-pack.js': ['site-pack.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
   '/site-critters.js': ['site-critters.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],

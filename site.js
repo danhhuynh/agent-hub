@@ -6,6 +6,7 @@ import { KINDS, kindOf, weatherAt, easeWeather, stepWet, wetAt } from '/site-wea
 import createRig from '/site-rig.js';
 import createGarden from '/site-garden.js';
 import createCritters from '/site-critters.js';
+import createPack, { HEAVY, loadOf, loadColor } from '/site-pack.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
   assignCells, assignSeats, columnsFor, MAIN_W } from '/site-street.js';
 
@@ -16,6 +17,7 @@ const smoothstep = x => { const c = Math.max(0, Math.min(1, x)); return c * c * 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'vừa xong' : s < 3600 ? `${s / 60 | 0} phút trước` : `${s / 3600 | 0} giờ trước`; };
+const kilo = n => `${Math.round(n / 1000)}k`;
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 
 const WORKER_K = .8;
@@ -50,6 +52,8 @@ function demoLots(counts) {
     return { id: `${DEMO_NAMES[p]}-${i}`, title: ACTIONS[k].title, cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: Date.now(), running: true, demo: k };
   }));
 }
+const DEMO_LOADS = [.15, .62, .93, .35, 1, .75, .05], DEMO_FULL = 250e3;
+const demoLoad = (s, i) => ({ ...s, ctx: { used: DEMO_LOADS[i % DEMO_LOADS.length] * DEMO_FULL, full: DEMO_FULL } });
 const T0 = Date.now();
 const demoHut = () => [[0, 5, 14.75, 18, 40], [16, 22, 28, 37, 50, 52], [0, 25]].flatMap((list, p) => list.map((min, i) => ({
   id: `${DEMO_NAMES[p]}-${i}`, title: min ? `nghỉ ${Math.round(min)}'` : 'đang chạy', cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: T0 - min * 60e3, running: !min })));
@@ -329,6 +333,7 @@ function bricks(list) {
 }
 
 const RIG = createRig({ THREE, M, std, mesh, box, ball, bricks });
+const PACK = createPack({ THREE, M, std, mesh, box });
 const GARDEN = createGarden({ THREE, M, std, mesh, box, rod });
 soaked.push(...GARDEN.foliage.map(m => ({ m, dry: m.color.clone() })));
 
@@ -614,6 +619,7 @@ function buildStation(s) {
   const badge = mesh(new THREE.CircleGeometry(.055, 16), M.vest, 0, .17, .38, false); badge.rotation.x = -.32; hat.add(badge);
   c.head.add(hat);
   st.add(c.root);
+  PACK.attach(c);
   c.rainwear = raincoat(c, coats[Math.abs(h) % coats.length]);
 
   c.jack = buildJack(); c.bit = c.jack.userData.bit;
@@ -634,7 +640,7 @@ const SEAT = [SEAT_X, SEAT_Z], FRONT = [-.35, .78], LEFT = [-.82, 0], BACK_L = [
   SPOT = { wait: PACE_A, rest: SEAT },
   STROLL = [{ path: [SEAT, FRONT, LEFT, BACK_L, BACK_M] }, { pause: 2.2, act: 'look' }, { path: [BACK_M, BACK_L, LEFT, FRONT, FRONT_R] },
     { pause: 2.4, act: 'stretch' }, { path: [FRONT_R, FRONT, SEAT] }];
-const STROLL_SPEED = .55, TRAVEL_SPEED = .8;
+const STROLL_SPEED = .55, TRAVEL_SPEED = .8, HEAVY_PACE = .65;
 const segLen = (p, i) => Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
 const pathLen = p => p.reduce((sum, _, i) => i ? sum + segLen(p, i) : 0, 0);
 function pathAt(p, s) {
@@ -729,7 +735,7 @@ function setMode(st, mode) {
 }
 
 function travel(st, dt) {
-  const u = st.userData, c = u.c, at = pathAt(u.go.path, u.go.s += dt * TRAVEL_SPEED);
+  const u = st.userData, c = u.c, at = pathAt(u.go.path, u.go.s += dt * TRAVEL_SPEED * (loadOf(u.s) >= HEAVY ? HEAVY_PACE : 1));
   if (!at) { u.go = null; u.t = 0; u.beat = -1; settle(st); return; }
   c.sweat.visible = false;
   walkPose(c, at, u.go.s, dt);
@@ -885,6 +891,7 @@ function stroll(st, time, dt) {
   }
   return false;
 }
+const SEATED = new Set(['tea', 'sit', 'sleep']);
 const STROLL_TIME = STROLL.reduce((sum, l) => sum + (l.pause || pathLen(l.path) / STROLL_SPEED), 0);
 
 function idle(st, t, dt) {
@@ -1174,7 +1181,7 @@ function shelter() {
 
 export function update(sessions) {
   if (!S) return;
-  if (DEMO !== null) sessions = demoSessions();
+  if (DEMO !== null) sessions = demoSessions().map(demoLoad);
   const list = [...sessions].sort((a, b) => (b.running || b.waiting) - (a.running || a.waiting) || b.updated - a.updated).slice(0, MAX_WORKERS);
   const by = new Map();
   for (const s of list) { const k = s.project || s.cwd || s.name; if (!by.has(k)) by.set(k, { key: k, name: s.name, items: [] }); by.get(k).items.push(s); }
@@ -1184,7 +1191,8 @@ export function update(sessions) {
   else for (const st of S.stations) st.userData.s = list.find(s => s.id === st.userData.s.id) || st.userData.s;
   seatHuts();
   for (const st of S.stations) { const u = st.userData, txt = u.s.title || 'Session'; setMode(st, stanceMode(st)); if (u.tag.textContent !== txt) u.tag.textContent = txt;
-    u.tag.classList.toggle('run', !!u.s.running); u.tag.classList.toggle('wait', !!u.s.waiting); }
+    u.tag.classList.toggle('run', !!u.s.running); u.tag.classList.toggle('wait', !!u.s.waiting);
+    const load = loadOf(u.s); u.tag.classList.toggle('ctx', load > 0); u.tag.style.setProperty('--load', load); u.tag.style.setProperty('--lc', loadColor(load)); }
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
     const w = isl.items.filter(s => s.waiting).length;
@@ -1356,6 +1364,7 @@ function pick() {
   const rest = go?.hut ? (stance === 'hut' ? 'đang đi vào chòi nghỉ' : 'đang từ chòi quay về') : stance === 'hut' ? `trong chòi · ${doing}` : doing;
   tip.innerHTML = `<b>${esc(s.title || 'Session')}</b>`
     + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.waiting ? 'đang vẫy — cần duyệt' : go?.hut ? rest : A ? `${s.running ? '● ' : ''}${A.label} — ${s.running ? A.why : 'vừa xong'}` : rest}</span>`
+    + (s.ctx ? `<div class="m" style="color:${loadColor(loadOf(s))}">context ${Math.round(loadOf(s) * 100)}% · ${kilo(s.ctx.used)}/${kilo(s.ctx.full)}${loadOf(s) >= HEAVY ? ' · quá tải' : ''}</div>` : '')
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
     + (s.project ? '<div class="m">bấm để mở session</div>' : '');
@@ -1389,6 +1398,7 @@ function loop(now) {
   S.road?.update(dt, t, S.lit, sky);
   for (const st of S.stations) {
     animate(st, dt);
+    PACK.haul(st, loadOf(st.userData.s), st.userData.t, dt, SEATED.has(st.userData.act));
     follow(st);
     const u = st.userData, tag = u.tag; u.c.head.getWorldPosition(_p);
     if (u.anchor) u.anchor.lerp(_p, 1 - Math.exp(-dt * 5)); else u.anchor = _p.clone();

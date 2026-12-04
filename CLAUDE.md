@@ -22,7 +22,7 @@ PORT=4778 node server.mjs                        # chạy trong worktree, tránh
 for f in *.mjs site*.js; do node --check "$f"; done   # kiểm tra cú pháp
 ```
 
-- Env: `PORT`, `ROOT` (thư mục gợi ý khi thêm project, mặc định `~/Desktop`), `PERM` (permission mode, mặc định `acceptEdits`).
+- Env: `PORT`, `ROOT` (thư mục gợi ý khi thêm project, mặc định `~/Desktop`), `PERM` (permission mode, mặc định `acceptEdits`), `CTX_FULL` (số token làm đầy balo công nhân, mặc định 250000).
 - Sửa `server.mjs` phải restart server; `index.html` và `site*.js` chỉ cần reload trang.
 - `site-street.js` không phụ thuộc three.js nên import được trong Node để kiểm tra bố cục lô và mô phỏng xe (script kiểm tra tạm để ngoài repo).
 - `?demo#/dash/site` dựng công trường bằng dữ liệu giả; `?demo=mortar,plaster` chọn hành động; `?demo=lots` hoặc `?demo=lots:9,1,3` dựng nhiều project. Thêm `&weather=storm` (id trong `site-weather.js`) để ép thời tiết.
