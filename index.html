@@ -1290,7 +1290,7 @@ function go(v, push = true) {
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site';
   if (v.name === 'dash' || v.name === 'site') loadActive();
   if (v.name === 'site') loadToday();
-  if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openPeek(s), onWeather: weatherLabel }); nightLabel(); render(); });
+  if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openPeek(s), onAssign: s => openAssign(s.project), onWeather: weatherLabel }); nightLabel(); render(); });
   else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));
   if (v.name === 'project') loadSessions(v.path);
@@ -1318,10 +1318,11 @@ async function loadHistory(j) {
   if (peek === j) { $('#peekBody').replaceChildren(j.thread); $('#peekBody').scrollTop = 1e9; }
   render();
 }
+const PEEK_HINT = $('#peekIn').placeholder;
 const PEEK_ST = { running: 'đang chạy', done: 'xong', error: 'lỗi', idle: 'đang nghỉ' };
 function peekHead() {
   const j = peek; if (!j || !$('#peekDlg').open) return;
-  $('#peekTitle').textContent = j.title || 'Session';
+  $('#peekTitle').textContent = j.title || 'Giao việc mới';
   $('#peekMeta').textContent = [nameOf(j.path), j.sid].filter(Boolean).join(' · ');
   $('#peekSt').className = `pill ${j.waiting ? 'error' : j.status}`; $('#peekSt').textContent = j.waiting ? 'cần duyệt' : PEEK_ST[j.status] || j.status;
   $('#peekStop').hidden = j.status !== 'running';
@@ -1332,7 +1333,14 @@ function openPeek(s) {
   $('#peekBody').replaceChildren(j.thread); $('#peekDlg').showModal(); peekHead();
   if (!j.loaded) loadHistory(j); $('#peekBody').scrollTop = 1e9; $('#peekIn').focus();
 }
-$('#peekDlg').onclose = () => { peek = null; };
+function openAssign(path) {
+  peek = newJob(path);
+  $('#peekBody').replaceChildren(peek.thread); $('#peekIn').placeholder = 'Mô tả việc cần giao — gửi xong sẽ có công nhân mới nhận việc'; $('#peekDlg').showModal(); peekHead(); $('#peekIn').focus();
+}
+$('#peekDlg').onclose = () => {
+  if (peek && !peek.sid && !peek.jobId && view.job !== peek) jobs.delete(peek);
+  peek = null; $('#peekIn').placeholder = PEEK_HINT;
+};
 let peekOut = false;
 $('#peekDlg').onpointerdown = e => { peekOut = e.target === $('#peekDlg'); };
 $('#peekDlg').onclick = e => { if (peekOut && e.target === $('#peekDlg')) $('#peekDlg').close(); };
