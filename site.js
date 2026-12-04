@@ -188,6 +188,37 @@ function paintName(g, text) {
   const { w, d, dir, front } = g.userData, n = groundName(text, w - DRIVE_W - .4);
   n.position.set(-dir * (DRIVE_W / 2), .125, front + dir * APRON / 2); g.add(n);
 }
+const TASK_W = 1.7, TASK_H = 1.15, TASK_LIFT = .6;
+let taskFace = null;
+function taskTexture() {
+  if (taskFace) return taskFace;
+  const cv = Object.assign(document.createElement('canvas'), { width: 384, height: 260 }), x = cv.getContext('2d');
+  x.fillStyle = '#f8fafc'; x.fillRect(0, 0, 384, 260);
+  x.fillStyle = '#ff6b2b'; x.fillRect(0, 0, 384, 62);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = '900 38px system-ui, sans-serif';
+  x.fillText('GIAO VIỆC', 192, 33, 360);
+  x.strokeStyle = '#94a3b8'; x.lineWidth = 3;
+  for (const y of [100, 138]) { x.beginPath(); x.moveTo(36, y); x.lineTo(200, y); x.stroke(); }
+  x.beginPath(); x.arc(290, 160, 58, 0, Math.PI * 2); x.fillStyle = '#2563eb'; x.fill();
+  x.fillStyle = '#fff'; x.fillRect(262, 154, 56, 12); x.fillRect(284, 132, 12, 56);
+  x.fillStyle = '#334155'; x.font = '700 26px system-ui, sans-serif'; x.fillText('session mới', 118, 196, 180);
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
+  return taskFace = new THREE.MeshBasicMaterial({ map: tex });
+}
+function addTaskBoard(g, s) {
+  const { w, dir, front } = g.userData, b = new THREE.Group(), panel = new THREE.Group();
+  b.position.set(-dir * (w / 2 - 1.1), .1, front + dir * .5); b.rotation.y = dir > 0 ? Math.PI : 0;
+  for (const k of [-1, 1]) b.add(mesh(new THREE.CylinderGeometry(.03, .035, TASK_LIFT + TASK_H, 8), M.rim, k * TASK_W * .42, (TASK_LIFT + TASK_H) / 2, 0));
+  panel.position.y = TASK_LIFT + TASK_H / 2; b.add(panel);
+  panel.add(box(TASK_W + .08, TASK_H + .08, .05, M.wood, 0, 0, 0), box(TASK_W * .5, .03, .1, M.slate, 0, -TASK_H / 2 - .05, .04, false));
+  for (const side of [1, -1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(TASK_W, TASK_H), taskTexture());
+    face.position.z = side * .027; face.rotation.y = side > 0 ? 0 : Math.PI; panel.add(face);
+  }
+  const hit = mesh(new THREE.BoxGeometry(TASK_W + .3, TASK_LIFT + TASK_H + .2, .5), M.hit, 0, (TASK_LIFT + TASK_H) / 2, 0, false);
+  hit.userData.task = { s, panel }; b.add(hit); g.add(b);
+  return hit;
+}
 function buildVacant(slot) {
   const d = lotDepth(1), g = buildLot(d, slotDir(slot), true), rnd = seeded('trống' + slot), w = LOT_W - 1.6;
   for (let i = 0; i < 26; i++) g.add(mesh(new THREE.ConeGeometry(.07 + rnd() * .06, .15 + rnd() * .14, 6), M.tuft, (rnd() - .5) * w, .17, (rnd() - .5) * (d - 2.2), false));
@@ -1016,7 +1047,7 @@ function quiet(g, dt, t) {
 
 let S = null;
 
-export function mount(stage, { onOpen, onWeather } = {}) {
+export function mount(stage, { onOpen, onAssign, onWeather } = {}) {
   if (S) return;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.useLegacyLights = true;
@@ -1038,7 +1069,7 @@ export function mount(stage, { onOpen, onWeather } = {}) {
   const wx = { ...kind }, wet = pick ? Math.min(1, kind.rain * 2) : wetAt(now);
   Object.assign(sky, { rain: wx.rain, wind: wx.wind, wet });
 
-  S = { stage, board, today: {}, running: 0, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, lots: [], islands: [], stations: [], sig: null, quiet: null, road: null, view: null, raf: 0,
+  S = { stage, board, today: {}, running: 0, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, onAssign, lots: [], islands: [], stations: [], tasks: [], sig: null, quiet: null, road: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, eye: null, keys: new Set(), home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -1075,7 +1106,10 @@ export function mount(stage, { onOpen, onWeather } = {}) {
     const wasClick = pointers.size === 1 && !isPan && moved < 4;
     pointers.delete(e.pointerId); pinch = null;
     if (pointers.size === 0) {
-      if (wasClick) { const r = el.getBoundingClientRect(), st = hitAt(e.clientX - r.left, e.clientY - r.top); if (st?.userData.s.project && S.onOpen) S.onOpen(st.userData.s); }
+      if (wasClick) {
+        const r = el.getBoundingClientRect(), { station: st, task } = hitAt(e.clientX - r.left, e.clientY - r.top) || {};
+        if (st?.userData.s.project) S.onOpen?.(st.userData.s); else if (task?.s.project) S.onAssign?.(task.s);
+      }
       drag = null;
     } else if (pointers.size === 1) { const [rem] = [...pointers.values()]; drag = { x: rem.x, y: rem.y }; isPan = false; }
   });
@@ -1240,7 +1274,7 @@ function build(groups) {
   for (const g of S.lots) { S.world.remove(g); S.scene.remove(g.userData.shadow); }
   for (const isl of S.islands) if (isl.lamp) S.scene.remove(isl.lamp);
   if (S.quiet) S.scene.remove(S.quiet.userData.lamp);
-  S.quiet = null; S.lots = []; S.islands = []; S.stations = []; S.labels.replaceChildren(); S.hovered = null;
+  S.quiet = null; S.lots = []; S.islands = []; S.stations = []; S.tasks = []; S.hoverTask = null; S.labels.replaceChildren(); S.hovered = null;
 
   const slots = planFor(groups), taken = new Set(slots.values()), cols = columnsFor(taken);
   if (S.road?.cols !== cols) {
@@ -1261,6 +1295,7 @@ function build(groups) {
     addYard(g, LOT_W, d, t.key);
     lotLife(g, t.key, slot, rows);
     paintName(g, t.name);
+    S.tasks.push(addTaskBoard(g, t.items.find(s => s.project) || t.items[0]));
     placeLot(g, slot);
     t.items.forEach(s => {
       const st = buildStation(s), cell = cells[s.id], cx = cell % COLS, row = (cell / COLS) | 0;
@@ -1382,16 +1417,25 @@ function follow(st) {
 }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const hitAt = (x, y) => { ndc.set(x / S.stage.clientWidth * 2 - 1, -(y / S.stage.clientHeight) * 2 + 1); ray.setFromCamera(ndc, S.camera);
-  return ray.intersectObjects(S.stations.map(st => st.userData.hit), false)[0]?.object.userData.station || null; };
+  return ray.intersectObjects([...S.stations.map(st => st.userData.hit), ...S.tasks], false)[0]?.object.userData || null; };
 function pick() {
   const m = S.mouse; if (!m.moved) return; m.moved = false;
-  const st = m.inside ? hitAt(m.x, m.y) : null;
+  const { station: st = null, task = null } = (m.inside && hitAt(m.x, m.y)) || {};
+  if (task !== S.hoverTask) {
+    S.hoverTask?.panel.scale.setScalar(1);
+    S.hoverTask = task; task?.panel.scale.setScalar(1.12);
+  }
   if (st !== S.hovered) {
     if (S.hovered) { S.hovered.userData.c.root.scale.setScalar(WORKER_K); S.hovered.userData.tag.classList.remove('hot'); }
     S.hovered = st; if (st) { st.userData.c.root.scale.setScalar(WORKER_K * 1.12); st.userData.tag.classList.add('hot'); }
   }
-  S.renderer.domElement.style.cursor = st?.userData.s.project ? 'pointer' : '';
-  const tip = S.tip; if (!st) return tip.hidden = true;
+  S.renderer.domElement.style.cursor = (task ? task.s : st?.userData.s)?.project ? 'pointer' : '';
+  const tip = S.tip;
+  if (task) {
+    tip.innerHTML = `<b>Bảng giao việc</b><span>${esc(task.s.name)}</span>${task.s.project ? '<div class="m">bấm để giao việc cho session mới</div>' : ''}`;
+    return showTip(m);
+  }
+  if (!st) return tip.hidden = true;
   const s = st.userData.s, A = ACTIONS[st.userData.mode], { stance, go, act } = st.userData;
   const doing = { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[act] || 'đang nghỉ';
   const rest = go?.hut ? (stance === 'hut' ? 'đang đi vào chòi nghỉ' : 'đang từ chòi quay về') : stance === 'hut' ? `trong chòi · ${doing}` : doing;
@@ -1400,6 +1444,10 @@ function pick() {
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
     + (s.project ? '<div class="m">bấm để xem & chat</div>' : '');
+  showTip(m);
+}
+function showTip(m) {
+  const tip = S.tip;
   tip.hidden = false;
   tip.style.left = Math.min(m.x + 16, S.stage.clientWidth - tip.offsetWidth - 10) + 'px';
   tip.style.top = Math.min(m.y + 16, S.stage.clientHeight - tip.offsetHeight - 10) + 'px';
