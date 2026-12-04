@@ -175,8 +175,8 @@ function buildLot(d, dir, vacant) {
   return g;
 }
 function paintName(g, text) {
-  const { w, d, dir, front } = g.userData, n = groundName(text, w - DRIVE_W - .4);
-  n.position.set(-dir * (DRIVE_W / 2), .125, front + dir * APRON / 2); g.add(n);
+  const { dir, front } = g.userData, n = nameSign(text, NAME_MAX_W);
+  n.position.set(-dir * (DRIVE_W / 2), .1, front + dir * APRON / 2); n.rotation.y = dir > 0 ? Math.PI : 0; g.add(n);
 }
 const TASK_W = 1.6, TASK_H = 1.1, TASK_LIFT = .5, TASK_R = .22;
 let taskFace = null;
@@ -800,15 +800,24 @@ const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b),
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
 const DROPS = { water: [sweatGeo, sweatDropMat, 2, -.3, 1], grit: [cubeGeo, M.stone, 3, .5, .55],
   plaster: [cubeGeo, M.plaster, 2, .15, .45], sand: [cubeGeo, M.sand, 4, .35, .75] };
-const groundName = (name, w) => {
-  const H = .4, PX = 160, up = name.toUpperCase(), cv = document.createElement('canvas'), x = cv.getContext('2d'), f = px => `800 ${px}px system-ui, sans-serif`;
-  let px = 112; x.font = f(px); x.letterSpacing = '6px';
-  const maxW = w / H * PX, tw0 = x.measureText(up).width; if (tw0 > maxW) { px = Math.floor(px * maxW / tw0); x.font = f(px); }
-  const tw = Math.ceil(x.measureText(up).width) + 24; cv.width = tw; cv.height = PX; x.font = f(px); x.letterSpacing = '6px';
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(248,250,252,.9)'; x.fillText(up, tw / 2, PX / 2 + 4);
-  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(tw / PX * H, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.userData.gname = true; return m;
+const NAME_H = .95, NAME_MAX_W = 5.6, NAME_LIFT = .9;
+const nameSign = (name, maxW) => {
+  const PX = 200, BORDER = 12, PAD = 56, up = name.toUpperCase(), ink = '#4a2c17', cv = document.createElement('canvas'), x = cv.getContext('2d'), f = px => `900 ${px}px system-ui, sans-serif`;
+  let px = 112; x.font = f(px); x.letterSpacing = '4px';
+  const room = maxW / NAME_H * PX - PAD * 2, tw0 = x.measureText(up).width; if (tw0 > room) { px = Math.floor(px * room / tw0); x.font = f(px); }
+  const cw = Math.ceil(x.measureText(up).width) + PAD * 2; cv.width = cw; cv.height = PX;
+  x.font = f(px); x.letterSpacing = '4px'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  roundRect(x, BORDER / 2, BORDER / 2, cw - BORDER, PX - BORDER, 48); x.fillStyle = '#fff4dc'; x.fill(); x.lineWidth = BORDER; x.strokeStyle = ink; x.stroke();
+  x.fillStyle = ink; x.fillText(up, cw / 2, PX / 2 + 6);
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+  const w = cw / PX * NAME_H, mat = new THREE.MeshBasicMaterial({ map: tex }), sign = new THREE.Group(), top = NAME_LIFT + NAME_H / 2;
+  for (const k of [-1, 1]) sign.add(mesh(new THREE.CylinderGeometry(.07, .085, top, 10), M.crate, k * w * .36, top / 2, 0));
+  sign.add(mesh(new THREE.BoxGeometry(w + .1, NAME_H + .1, .05), M.wood, 0, NAME_LIFT + NAME_H / 2, 0));
+  for (const side of [1, -1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, NAME_H), mat);
+    face.position.set(0, NAME_LIFT + NAME_H / 2, side * .027); face.rotation.y = side > 0 ? 0 : Math.PI; face.userData.gname = true; sign.add(face);
+  }
+  return sign;
 };
 let zMat = null;
 const zSprite = () => {
