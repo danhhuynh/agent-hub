@@ -289,7 +289,7 @@ const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent
 const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
-const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': ['site-board.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
+const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': ['site-board.js', 'text/javascript'], '/site-town.js': ['site-town.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
   '/site-critters.js': ['site-critters.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
