@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Không thêm comment chỉ để giải thích code. Không dùng trick lỏ (hack, workaround đối phó); sửa đúng nguyên nhân.
 - Làm task trong git worktree riêng, đặt ngoài repo tại `../agent-hub-worktrees/<tên>`, không sửa trực tiếp trên `main`.
 - Không chạy script nằm bên trong folder ẩn (dot folder) như `.claude`.
+- Chỉ tắt process do chính mình mở, bằng PID (`kill <pid>`) hoặc dừng task nền. Không dùng `pkill` / `killall`: máy còn server hub của session khác, và trên macOS option đặt sau mẫu (`pkill -f "node server.mjs" -n`) bị hiểu là mẫu thứ hai, tắt mọi process có `-n` trong dòng lệnh.
 - Xong task thì tự commit, push và tạo PR, không cần hỏi lại. PR phải kèm ảnh chụp.
 - PR giải quyết issue thì ghi `Closes #N` trong body. Sau khi merge, kiểm tra bằng `gh issue view N`; nếu issue còn mở thì tự close.
 
@@ -39,7 +40,7 @@ HOME=$(mktemp -d) PORT=4799 node server.mjs
   --screenshot=/đường/dẫn/shot.png 'http://localhost:4799/?demo=lots#/dash/site'
 ```
 
-Chrome headless có thể không tự thoát sau khi ghi ảnh; kill process khi file đã có. Ảnh được commit vào `docs/` và nhúng trong PR bằng URL `raw.githubusercontent.com/danhhuynh/agent-hub/<commit-sha>/docs/...`.
+Chrome headless có thể không tự thoát sau khi ghi ảnh; kill đúng PID của nó khi file đã có. Ảnh được commit vào `docs/` và nhúng trong PR bằng URL `raw.githubusercontent.com/danhhuynh/agent-hub/<commit-sha>/docs/...`.
 
 ## Architecture
 
