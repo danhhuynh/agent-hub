@@ -1,14 +1,3 @@
-// Hành động làm việc của công nhân: mỗi mục trong bảng trả về là một việc thợ hồ.
-// site.js lo đi lại, nghỉ ngơi, vẫy gọi và truyền bộ đồ nghề dùng chung vào qua `k`.
-//
-// Một hành động gồm:
-//   at, yaw, mouth   chỗ đứng, hướng và miệng khi vừa tới nơi
-//   via              điểm phải đi vòng qua để khỏi xuyên góc nghỉ
-//   pit              có dùng hố + đống đất của ô không (không thì ẩn đi lấy chỗ)
-//   build(st)        → { props: đạo cụ bày trên ô, held: đồ cầm tay (ẩn khi đang đi) }
-//   reset(st, kit)   đưa đạo cụ về đầu chu kỳ
-//   tick(st, kit, t, dt)
-// Tiến độ (số viên gạch, mảng vữa…) đều suy ra từ t, không cộng dồn.
 export default function createActions(k) {
   const { THREE, M, std, mesh, box, ball, rod, bricks, wheelbarrow, V, lerp, smoothstep,
     reach, gripIn, walkPose, pathAt, pathLen, spawn, ARM_FORE, WALK_SPEED, LEFT, BACK_L, BACK_M, SHOVEL_AT, JACK_AT } = k;
@@ -20,23 +9,20 @@ export default function createActions(k) {
   };
   const group = (...kids) => { const g = new THREE.Group(); if (kids.length) g.add(...kids); return g; };
   const at = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; return o; };
-  const seg = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));      // tiến độ 0→1 của đoạn [a, b]
+  const seg = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
   const ease = (t, a, b) => smoothstep(seg(t, a, b));
-  const turnTo = (a, b, x) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * x; // xoay theo cung ngắn
+  const turnTo = (a, b, x) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * x;
   const yawTo = (from, to) => Math.atan2(to[0] - from[0], to[1] - from[1]);
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _l = new THREE.Vector3(), _r = new THREE.Vector3();
-  // toạ độ của một vật / một điểm trên thân → hệ của ô
   const inSt = (st, obj, out = new THREE.Vector3()) => st.worldToLocal(obj.getWorldPosition(out));
   const fromBody = (st, c, x, y, z, out = new THREE.Vector3()) => st.worldToLocal(c.body.localToWorld(out.set(x, y, z)));
   const sync = st => st.updateWorldMatrix(true, true);
   const hands = (c, l, r) => { reach(c, true, _l.set(...l)); reach(c, false, _r.set(...r)); };
-  // đồ cán dài (xẻng, chổi) nằm giữa hai găng, đầu chĩa về điểm aim
   function wield(st, c, tool, aim) {
     sync(st);
     const grip = inSt(st, c.gloveL, _a).add(inSt(st, c.gloveR, _b)).multiplyScalar(.5);
     tool.position.copy(grip); tool.lookAt(st.localToWorld(_b.copy(aim))); tool.translateZ(.12);
   }
-  // đứng thẳng, tay chân buông: mỗi khung hình dựng lại tư thế từ đây nên không sót góc của khung trước
   function stand(c, x, z, yaw) {
     c.root.position.set(x, .1, z); c.root.rotation.y = yaw;
     c.body.position.set(0, .25, 0); c.body.scale.set(1, 1, 1); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
@@ -45,9 +31,8 @@ export default function createActions(k) {
   }
   const shuffle = (c, phase, amp = .5) => { c.legL.rotation.x = Math.sin(phase) * amp; c.legR.rotation.x = -Math.sin(phase) * amp;
     c.root.position.y += Math.abs(Math.cos(phase)) * .025 * amp * 2; };
-  const every = (u, key, value) => { if (u[key] === value) return false; u[key] = value; return true; }; // mỗi nhịp bắn hạt một lần
+  const every = (u, key, value) => { if (u[key] === value) return false; u[key] = value; return true; };
 
-  // đồ lặt vặt dùng lại ở nhiều việc
   const sandHeap = (r = .24) => { const m = mesh(new THREE.ConeGeometry(r, r * .8, 14), M.sand, 0, r * .4, 0); return group(m); };
   const bucket = (fill = mat.water) => {
     const g = group(mesh(new THREE.CylinderGeometry(.095, .075, .15, 14, 1, true), mat.tin, 0, .075, 0),
@@ -58,7 +43,6 @@ export default function createActions(k) {
   };
   const trowel = () => group(box(.13, .17, .014, M.steel, 0, 0, 0), box(.03, .03, .05, M.slate, 0, 0, .03, false), box(.04, .11, .035, M.wood, 0, 0, .06, false));
 
-  // ───────────── khoan nhựa đường ─────────────
   const drill = {
     title: 'Khoan', label: 'đang khoan', why: 'đang chạy', at: [-.1, .14], yaw: Math.PI / 2, mouth: [.85, .7], pit: true, sweat: true,
     build: st => ({ held: [st.userData.c.jack] }),
@@ -71,23 +55,17 @@ export default function createActions(k) {
       c.legL.rotation.x = -.18 + bounce * .1; c.legR.rotation.x = .14 - bounce * .1;
       c.jack.position.set(JACK_AT.x, .1 + bounce * .055, JACK_AT.z); c.jack.rotation.z = -.08 + vib * .03;
       c.bit.position.y = .08 - bounce * .035;
-      // găng tay bám đúng hai đầu ghi-đông đang rung, khuỷu tay tự gập theo
       sync(st);
       reach(c, true, gripIn(c, c.jackGripL)); reach(c, false, gripIn(c, c.jackGripR));
       if (every(u, 'beat', Math.floor(t * freq / (Math.PI * 2)))) spawn(st, V(JACK_AT.x + .02, .14, JACK_AT.z), 'drill');
     },
   };
 
-  // ───────────── xúc đất ─────────────
   const DIG_AT = [SHOVEL_AT.x, SHOVEL_AT.z], YAW_PIT = Math.atan2(.36, .26), YAW_PILE = Math.atan2(.8, -.4);
-  // xúc vài nhát thì vác xẻng đi một lượt
   const HAUL = [DIG_AT, BACK_L, BACK_M, BACK_L, DIG_AT], DIG_TIME = 6.3;
   const DIG_TOP = V(.42, .45, .2), DIG_LOW = V(.44, .02, .2), THROW = V(.95, .75, -.62), aimAt = new THREE.Vector3();
-  // điểm nắm của hai găng tay (hệ toạ độ c.body): khép trước ngực để cán xẻng lọt đúng giữa,
-  // tay phải thấp hơn một chút vì nắm đốc chữ D. Ra ngoài tầm với thì IK tự duỗi thẳng tay.
   const G_TOP_L = V(.11, .17, .16), G_TOP_R = V(-.11, .12, .13), G_LOW_L = V(.1, .03, .19), G_LOW_R = V(-.11, 0, .14),
     G_UP_L = V(.12, .3, .14), G_UP_R = V(-.12, .24, .1), gl = new THREE.Vector3(), gr = new THREE.Vector3();
-  // vác xẻng trên vai đi một lượt ra phía sau ô rồi quay lại hố
   function haul(st, s, dt) {
     const c = st.userData.c, p = pathAt(HAUL, s) || { x: DIG_AT[0], z: DIG_AT[1], yaw: YAW_PIT };
     walkPose(c, p, s, dt); c.dirt.visible = false;
@@ -102,7 +80,6 @@ export default function createActions(k) {
     tick(st, kit, t, dt) {
       const u = st.userData, c = u.c, round = DIG_TIME + pathLen(HAUL) / WALK_SPEED, now = t % round;
       if (now >= DIG_TIME) return haul(st, (now - DIG_TIME) * WALK_SPEED, dt);
-      // xúc ở hố → xoay người hất sang đống đất → quay lại; xẻng luôn nằm trong hai tay và chĩa về điểm đang xúc
       const cycle = 2.1, p = (now % cycle) / cycle, idx = Math.floor(t / round) * 10 + Math.floor(now / cycle);
       let yaw, bend, hop = 0;
       if (p < .4) {
@@ -129,7 +106,6 @@ export default function createActions(k) {
     },
   };
 
-  // ───────────── trộn vữa: kéo đẩy xẻng trong hộc, thỉnh thoảng châm thêm xô nước ─────────────
   const TROUGH = [.52, .14], PAIL = [-.02, -.42], MIX_T = 7, POUR_T = 3.6;
   const mortar = {
     title: 'Trộn vữa', label: 'đang trộn vữa', why: 'chạy lệnh', at: [-.08, .14], yaw: Math.PI / 2, mouth: [.95, .9], sweat: true,
@@ -158,13 +134,11 @@ export default function createActions(k) {
         hands(c, [.1, .13 - push * .06, .14 + push * .11], [-.11, .08 - push * .05, .09 + push * .11]);
         const tip = aimAt.set(lerp(.34, .68, push), .17, TROUGH[1] + side);
         wield(st, c, c.shovel, tip);
-        // mẻ vữa bị lưỡi xẻng đùn qua đùn lại
         kit.lumps.forEach((l, i) => { const [x, z] = l.userData.home, near = Math.max(0, 1 - Math.hypot(x + TROUGH[0] - tip.x, z + TROUGH[1] - tip.z) / .3);
           l.position.set(x + (push - .5) * .09 * near, .07 + near * .025 * Math.sin(t * 8 + i), z + side * .2 * near); });
         if (every(u, 'beat', Math.floor(now * 3.6 / (Math.PI * 2) + .25))) spawn(st, V(.6, .24, TROUGH[1] + side), 'grit');
         return;
       }
-      // cắm tạm xẻng vào hộc, quay sang nhấc xô, đổ nước, đặt lại
       const p = now - MIX_T, lift = ease(p, .3, 1.1) - ease(p, 2.7, 3.4), tilt = ease(p, 1.2, 1.7) - ease(p, 2.3, 2.7);
       const toPail = yawTo(this.at, PAIL), face = turnTo(turnTo(this.yaw, toPail, ease(p, 0, .5)), this.yaw + .1, ease(p, .9, 1.4) - ease(p, 2.8, 3.1));
       stand(c, ...this.at, turnTo(face, this.yaw, ease(p, 3.2, 3.6))); c.mouth.scale.set(1.1, 1.1, 1);
@@ -180,7 +154,6 @@ export default function createActions(k) {
     },
   };
 
-  // ───────────── trát tường: đứng nghiêng bên tường, tay phải đỡ bàn hồ, tay trái vuốt bay từ dưới lên ─────────────
   const WALL_Z = -.62, FACE = WALL_Z + .05, COLS = 4, COL_T = 2.6, ADMIRE_T = 2.6, colX = i => .175 + i * .25;
   const plaster = {
     title: 'Trát tường', label: 'đang trát tường', why: 'sửa file', at: [colX(0) - .06, FACE + .46], yaw: Math.PI / 2 + .35, mouth: [1.15, 1.15], sweat: true,
@@ -189,7 +162,6 @@ export default function createActions(k) {
       for (let r = 0; r < 9; r++) for (let i = 0; i < 5 + r % 2; i++) {
         const x = r % 2 ? .05 + i * .2 : .15 + i * .2; wall.push([x, .15 + r * .1, WALL_Z, 0, r % 2 && (i === 0 || i === 5) ? .5 : 1]); }
       const w = bricks(wall.map(b => b.slice(0, 4)));
-      // hàng so le: hai viên đầu mút chỉ dài một nửa cho tường thẳng mép
       const o = new THREE.Object3D(); wall.forEach(([x, y, z, , sx], i) => { if (sx === 1) return; o.position.set(x + (x < .5 ? .05 : -.05), y, z); o.scale.set(sx, 1, 1); o.updateMatrix(); w.setMatrixAt(i, o.matrix); });
       const props = group(w, box(1.04, .03, .13, M.concrete, .55, 1.065, WALL_Z), box(1, .3, .016, mat.dry, .55, .25, FACE + .006));
       const strips = Array.from({ length: COLS }, (_, i) => { const m = mesh(new THREE.BoxGeometry(.252, .55, .016).translate(0, .275, 0), mat.wet, colX(i), .4, FACE + .007, false); m.receiveShadow = true; props.add(m); return m; });
@@ -197,7 +169,6 @@ export default function createActions(k) {
       props.add(pail, at(sandHeap(.18), 1.05, .1, .42), at(group(box(.3, .1, .2, mat.bag, 0, .05, 0), box(.08, .104, .204, M.flask, 0, .05, 0, false)), .62, .1, .5, -.4));
       const blade = trowel();
       const grip = new THREE.Object3D(); grip.position.z = .07; blade.add(grip);
-      // bàn hồ cầm tay phải, có cục vữa chờ trét
       const dab = ball(.055, mat.wet, 0, .03, 0, false); dab.scale.y = .6;
       const hawk = at(group(box(.17, .016, .17, M.wood, 0, 0, 0), rod([0, -.01, 0], [0, -.08, 0], .014, M.slate, false), dab), -.17, .18, .22);
       c.body.add(hawk);
@@ -215,7 +186,6 @@ export default function createActions(k) {
         s.visible = h > .001; s.scale.y = Math.min(1, Math.max(.001, h)); s.material = n < i || admiring ? mat.dry : mat.wet;
       });
       if (admiring) {
-        // xong mảng tường: lùi một bước ngắm rồi quệt mồ hôi
         const a = now - COLS * COL_T, back = ease(a, 0, .6) - ease(a, 2, ADMIRE_T);
         stand(c, lerp(x, colX(0) - .06, ease(a, 1.9, ADMIRE_T)), FACE + .46 + back * .16, turnTo(this.yaw, Math.PI * .8, back));
         if (a > 1.9) shuffle(c, a * 13, .4);
@@ -234,7 +204,6 @@ export default function createActions(k) {
       c.head.rotation.set(lerp(.12, -.16, up) * swipe + .14 * (1 - swipe), lerp(-.25, .4, swipe), 0);
       hands(c, [.2, .1, .15], [-.17, .11, .2]);
       sync(st);
-      // bay đi giữa bàn hồ (nằm ngang, múc vữa) và mặt tường (dựng đứng, vuốt lên)
       const hawkAt = inSt(st, kit.hawk, _a); hawkAt.y += .07;
       const onWall = _b.set(colX(i) + Math.sin(p * 9) * .018 * (stroke ? 1 : 0), lerp(.43, .86, up), FACE + .035);
       kit.blade.position.copy(hawkAt).lerp(onWall, swipe);
@@ -246,7 +215,6 @@ export default function createActions(k) {
     },
   };
 
-  // ───────────── xây gạch: quay lại pallet lấy viên, đặt lên tường, gõ bay cho phẳng ─────────────
   const LAY_X = .62, PALLET = [.16, -.8], GRAB = [.18, -.42], BRICK_T = 3.2, BASE = 8, SLOTS = [];
   for (let r = 0; r < 5; r++) for (let i = 0; i < 4; i++) SLOTS.push([LAY_X, .15 + r * .1, -.32 + i * .212 + (r % 2) * .07, Math.PI / 2]);
   const LAID = SLOTS.length - BASE, standAt = n => [.18, SLOTS[BASE + n][2] - .14];
@@ -276,7 +244,6 @@ export default function createActions(k) {
       }
       const n = now / BRICK_T | 0, p = now - n * BRICK_T, spot = standAt(n), slot = SLOTS[BASE + n];
       kit.wall.count = BASE + n + (p > 2.35 ? 1 : 0);
-      // đi: chỗ đặt viên trước → pallet (0–.8s), cúi lấy (.8–1.2s), quay về chỗ viên mới (1.2–1.9s)
       const from = n ? standAt(n - 1) : spot, go = ease(p, 0, .8), back = ease(p, 1.2, 1.9);
       const x = lerp(lerp(from[0], GRAB[0], go), spot[0], back), z = lerp(lerp(from[1], GRAB[1], go), spot[1], back);
       const faceGrab = yawTo(GRAB, PALLET), face = turnTo(turnTo(this.yaw, faceGrab, ease(p, 0, .5)), this.yaw, ease(p, 1.3, 1.85));
@@ -300,7 +267,6 @@ export default function createActions(k) {
     },
   };
 
-  // ───────────── đẩy xe rùa: xúc cát lên xe → đẩy ra bãi → lật đổ → kéo xe không về ─────────────
   const ROUTE = [[-.72, -.6], [-.28, -.6], [.08, -.4], [.28, -.06]], ROUTE_LEN = pathLen(ROUTE), PUSH_SPEED = .4;
   const LOAD_T = 4.2, MOVE_T = ROUTE_LEN / PUSH_SPEED, DUMP_T = 2.6;
   const LOAD_PILE = [-.52, -.98], START = ROUTE[0], END = ROUTE.at(-1);
@@ -312,7 +278,6 @@ export default function createActions(k) {
       const model = wheelbarrow(), { wheel, heap, grips } = model.userData;
       const load = group(); load.add(heap, box(.13, .065, .08, M.brick, -.07, .37, .05), box(.13, .065, .08, M.brick, .1, .36, -.06));
       load.position.set(0, 0, 0); model.add(load);
-      // xe dựng theo mũi +x: xoay về +z, đặt trước mặt công nhân; lift xoay quanh trục bánh để nhấc càng
       const lift = at(group(at(model, -.25, -.085, 0)), .25, .085, 0), orient = at(group(lift), 0, 0, .52, -Math.PI / 2);
       orient.scale.setScalar(.85);
       const rig = group(orient);
@@ -334,7 +299,6 @@ export default function createActions(k) {
         const shoveling = now < 3.2;
         const fade = 1 - ease(now, 0, 1.2); kit.dumped.visible = fade > .05 && t > LOAD_T; kit.dumped.scale.setScalar(Math.max(.05, fade));
         if (shoveling) {
-          // hai xẻng cát: xúc ở đống bên hông, xoay người hất vào thùng xe
           const p = (now % 1.6) / 1.6, toPile = yawTo(START, LOAD_PILE), swing = ease(p, .4, .68) - ease(p, .78, 1);
           stand(c, ...START, turnTo(toPile, START_YAW, swing));
           const bend = lerp(.46, .02, swing) - (ease(p, 0, .4) < 1 ? .28 * (1 - ease(p, 0, .4)) : 0);
@@ -346,7 +310,6 @@ export default function createActions(k) {
           if (p > .66 && every(u, 'beat', Math.floor(t / 1.6))) spawn(st, V(tray.x, .46, tray.z), 'sand');
           cargo(seg(now, 1.05, 2.8));
         } else {
-          // cắm xẻng vào đống cát, khom xuống nắm càng xe
           const x = ease(now, 3.2, LOAD_T);
           stand(c, ...START, START_YAW); c.body.rotation.x = x * .2;
           c.shovel.visible = true; c.shovel.position.set(LOAD_PILE[0] + .02, .5, LOAD_PILE[1] + .04); c.shovel.rotation.set(1.25, .5, 0);
@@ -369,7 +332,6 @@ export default function createActions(k) {
         this.grab(st, kit);
         return;
       }
-      // nhấc bổng càng, trút hết cát gạch xuống bãi rồi hạ xe
       const p = now - LOAD_T - MOVE_T, tip = ease(p, .2, .9) - ease(p, 1.8, 2.5), out = ease(p, .6, 1.3);
       stand(c, ...END, END_YAW); c.mouth.scale.set(.7, 1.1, 1);
       c.body.rotation.x = .2 - tip * .12; c.head.rotation.x = -.1; c.legL.rotation.x = -.25 * tip; c.legR.rotation.x = .25 * tip;
@@ -381,8 +343,7 @@ export default function createActions(k) {
     },
   };
 
-  // ───────────── xem bản vẽ, gãi đầu, kéo thước dây ─────────────
-  let sheetMat = null; // bản vẽ vẽ bằng canvas, tạo lần đầu cần tới
+  let sheetMat = null;
   const blueprint = () => {
     if (!sheetMat) { const cv = Object.assign(document.createElement('canvas'), { width: 128, height: 96 }), x = cv.getContext('2d');
       x.fillStyle = '#2563eb'; x.fillRect(0, 0, 128, 96); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1;
@@ -402,7 +363,6 @@ export default function createActions(k) {
       const flat = blueprint(); flat.rotation.x = -Math.PI / 2; flat.position.set(-.06, .363, .01); flat.scale.setScalar(.75); desk.add(flat);
       for (const [x, z] of [[.18, -.07], [.19, .04]]) { const roll = mesh(new THREE.CylinderGeometry(.028, .028, .26, 10), M.mug, x, .39, z); roll.rotation.x = Math.PI / 2; desk.add(roll); }
       const stake = at(group(rod([0, 0, 0], [0, .34, 0], .022, M.wood), ball(.035, M.orange, 0, .36, 0, false)), STAKE[0], .1, STAKE[1]);
-      // máy kinh vĩ ba chân ở góc sau
       const level = at(group(box(.1, .1, .13, M.yellow, 0, .55, 0), box(.05, .05, .09, M.dark, 0, .56, .1, false)), -.28, .1, -.82, .6);
       for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; level.add(rod([0, .52, 0], [Math.cos(a) * .17, 0, Math.sin(a) * .17], .014, M.wood)); }
       const sheet = blueprint(); sheet.position.set(0, .18, .31); sheet.rotation.x = .2; c.body.add(sheet);
@@ -439,7 +399,6 @@ export default function createActions(k) {
     },
   };
 
-  // ───────────── quét dọn: vừa quét vừa lê bước, dồn xà bần về một đống ─────────────
   const SWEEP_TO = [.9, .2];
   const sweep = {
     title: 'Quét dọn', label: 'đang quét dọn', why: 'vừa xong', at: [.08, .06], yaw: Math.PI / 2, mouth: [1.15, 1.15], sweat: true,
@@ -463,7 +422,6 @@ export default function createActions(k) {
       hands(c, [.12 - s * .07, .14, .17], [-.1 - s * .07, .06, .13]);
       const lift = Math.max(0, -Math.cos(phase)) * .09;
       wield(st, c, kit.broom, aimAt.set(x + .53 - Math.abs(s) * .05, .19 + lift, z + s * .36));
-      // mẩu xà bần bị lưỡi chổi lùa nhích về phía đống rác
       kit.chips.forEach(b => { const [hx, hz] = b.userData.home, near = Math.max(0, 1 - Math.hypot(hx - aimAt.x, hz - aimAt.z) / .2);
         b.position.set(lerp(b.position.x, hx + near * .08, .2), .12 + near * .03, lerp(b.position.z, hz + near * s * .04, .2)); });
       if (Math.abs(s) > .85 && every(u, 'beat', Math.floor(phase / Math.PI))) spawn(st, V(aimAt.x, .17, aimAt.z), 'puff');

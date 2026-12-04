@@ -25,7 +25,6 @@
   .ic { width:16px; height:16px; flex:none; }
   .app { display:grid; grid-template-columns:264px 1fr; height:100vh; }
 
-  /* sidebar */
   .side { background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .brand { display:flex; align-items:center; gap:11px; padding:18px 16px 14px; cursor:pointer; }
   .brand b { display:block; font-size:14px; letter-spacing:-.01em; }
@@ -37,10 +36,8 @@
   .nav-i.on { background:var(--elev); color:var(--fg); box-shadow:inset 0 0 0 1px var(--line); }
   .nav-i.on .ic { color:var(--acc); }
   .nav-i kbd { margin-left:auto; }
-  /* mục con của Dashboard: thụt vào, nhỏ hơn một chút */
   .nav-i.sub { padding-left:30px; font-size:13px; }
   .nav-i.sub .ic { width:14px; height:14px; }
-  /* công trường 3D: canvas lấp phần còn lại của view, nền trời pastel như bản Gemini */
   .site-stage { position:relative; flex:1; min-height:0; margin:0 16px 16px; border-radius:var(--r); overflow:hidden; border:1px solid var(--line);
     background:radial-gradient(ellipse at 50% 18%, #fffbeb 0%, #e0f2fe 45%, #bae6fd 100%); transition:background .4s; }
   .site-stage.night { background:radial-gradient(ellipse at 50% 18%, #312e81 0%, #0f172a 55%, #020617 100%); }
@@ -99,7 +96,6 @@
   .dot.done { background:var(--ok); } .dot.error { background:var(--err); }
   .empty { color:var(--dim); text-align:center; padding:28px 12px; font-size:13px; line-height:1.7; }
 
-  /* main */
   main { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .view { flex:1; display:flex; flex-direction:column; min-height:0; }
   .home { flex:1; overflow:auto; padding:13vh 24px 24px; text-align:center;
@@ -160,7 +156,6 @@
   .dock { padding:0 24px 20px; }
   .dock .composer { max-width:820px; }
 
-  /* session grid */
   .secs { padding:4px 24px 28px; }
   .sech { display:flex; align-items:center; gap:9px; width:100%; padding:22px 0 12px; background:none; border:0; font:600 11px/1 Inter, sans-serif; color:var(--dim); text-transform:uppercase; letter-spacing:.07em; text-align:left; }
   button.sech { cursor:pointer; } button.sech:hover { color:var(--fg); }
@@ -183,7 +178,7 @@
   .dpanel .tile .ttl { grid-area:ttl; font-size:13px; -webkit-line-clamp:1; }
   .dpanel .tile .tprev { grid-area:prev; font-size:12px; -webkit-line-clamp:1; min-height:0; }
   .dpanel .tile .tmeta { grid-area:meta; gap:6px; font-size:11px; margin:0; padding:0; border:0; }
-  .dpanel .tile .tmeta .mchip:not(:last-child), .dpanel .tile .sid { display:none; } /* keep cost, drop model chip: saves width */
+  .dpanel .tile .tmeta .mchip:not(:last-child), .dpanel .tile .sid { display:none; }
   .sgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(224px, 1fr)); gap:12px; }
   .sgrid:not(.list) .tmeta .sid { display:none; }
   .tile { position:relative; min-height:168px; border:1px solid var(--line); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:12px; text-align:left; color:inherit; font:inherit; cursor:pointer; min-width:0; overflow:hidden;
@@ -223,7 +218,6 @@
   .loading { color:var(--dim); padding:24px 0; }
   @keyframes bob { 50% { transform:translateY(-2px); } }
 
-  /* messages */
   .user { align-self:flex-end; max-width:82%; background:color-mix(in srgb, var(--acc) 10%, var(--elev)); border:1px solid color-mix(in srgb, var(--acc) 22%, var(--line)); border-radius:14px 14px 4px 14px; padding:10px 14px; white-space:pre-wrap; word-break:break-word; }
   .ai { word-break:break-word; line-height:1.65; color:#e4e4e7; }
   .ai > :first-child { margin-top:0; } .ai > :last-child { margin-bottom:0; }
@@ -240,7 +234,6 @@
   .runbtn:hover { opacity:1; border-color:var(--acc); color:var(--acc); } .runbtn .ic { width:12px; height:12px; }
   .ai table { border-collapse:collapse; font-size:13px; } .ai th, .ai td { border:1px solid var(--line); padding:5px 10px; } .ai th { background:var(--elev); }
   .ai a { color:var(--acc); }
-  /* turn = prompt → agent header (steps folded) → final answer → footer */
   .turn { display:flex; flex-direction:column; gap:10px; }
   .steps { border:1px solid var(--line); border-radius:12px; background:var(--panel); }
   .steps > summary { list-style:none; display:flex; align-items:center; gap:9px; padding:7px 10px 7px 8px; cursor:pointer; font-size:12.5px; color:var(--mut); min-width:0; }
@@ -275,7 +268,6 @@
   .tdot.ok { background:var(--ok); animation:none; } .tdot.err { background:var(--err); animation:none; }
   .sys { display:flex; align-items:center; gap:12px; color:var(--dim); font-size:11.5px; font-family:var(--mono); }
   .sys::before, .sys::after { content:""; flex:1; height:1px; background:var(--line); }
-  /* fork */
   .lineage { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 24px; border-bottom:1px solid var(--line); font-size:12px; color:var(--dim); background:linear-gradient(90deg, color-mix(in srgb, var(--acc) 7%, transparent), transparent 60%); }
   .lineage .ic { width:14px; height:14px; color:var(--acc); }
   .lineage .sep { margin:0 4px; color:var(--line2); }
@@ -346,7 +338,6 @@
   .pill.warn { color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, transparent); border-color:color-mix(in srgb, var(--warn) 28%, transparent); }
   .tin.busy:not(:has(.turn))::after { content:"Claude đang làm…"; color:var(--mut); font-size:13px; padding-left:20px; background:radial-gradient(circle at 5px 50%, var(--run) 3.5px, transparent 4px) no-repeat; animation:pulse 1.4s infinite; }
 
-  /* composer */
   .slash { position:absolute; left:8px; right:8px; bottom:calc(100% + 8px); z-index:5; background:var(--elev); border:1px solid var(--line2); border-radius:12px; box-shadow:0 16px 40px rgb(0 0 0/.5); padding:6px; max-height:320px; overflow:auto; text-align:left; }
   .home .slash { top:calc(100% + 8px); bottom:auto; }
   .slash-h { display:flex; justify-content:space-between; font-size:11px; color:var(--dim); padding:4px 10px 6px; text-transform:uppercase; letter-spacing:.07em; }
@@ -357,7 +348,7 @@
   .si .ssrc { flex:none; font:normal 10.5px var(--mono); color:var(--dim); padding:1px 7px; border:1px solid var(--line); border-radius:999px; }
   .si b { max-width:46%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .si .icon-btn { opacity:0; } .si:hover .icon-btn { opacity:1; }
-  .composer { position:relative; z-index:10; /* popups (slash, cfg) must sit above backdrop-filter cards that follow in the DOM */ margin:0 auto; background:var(--panel); border:1px solid var(--line2); border-radius:16px; box-shadow:var(--shadow); text-align:left; transition:border-color .15s, box-shadow .15s; max-width:760px; }
+  .composer { position:relative; z-index:10; margin:0 auto; background:var(--panel); border:1px solid var(--line2); border-radius:16px; box-shadow:var(--shadow); text-align:left; transition:border-color .15s, box-shadow .15s; max-width:760px; }
   .composer:focus-within { border-color:color-mix(in srgb, var(--acc) 70%, var(--line2)); box-shadow:var(--shadow), 0 0 0 4px color-mix(in srgb, var(--acc) 12%, transparent); }
   .composer textarea { display:block; width:100%; border:0; background:none; resize:none; padding:16px 18px 8px; font:inherit; font-size:15px; color:inherit; min-height:58px; max-height:320px; outline:0; }
   .home .composer textarea { min-height:96px; }
@@ -432,7 +423,6 @@
   .text:focus { border-color:var(--acc); box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 15%, transparent); }
   .hint { font-size:12px; color:var(--dim); margin:8px 0 0; } .hint.err { color:var(--err); }
 
-  /* task mode: plan panel (timeline of steps), task prompts in the thread, step badges on the map */
   #task { width:330px; }
   .tkb { flex:1; overflow:auto; padding:14px 16px 18px; display:flex; flex-direction:column; gap:14px; }
   .tk-goal { font-size:14px; font-weight:600; line-height:1.45; color:var(--fg); }
@@ -497,16 +487,12 @@
 </style>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script>
-  // preflight off: the hub's own base styles + markdown (lists, headings) stay intact; Tailwind only adds the design layer
   tailwind.config = { corePlugins: { preflight: false }, theme: { extend: {
     fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'] },
     colors: { acc: { DEFAULT: '#e8825c', 2: '#c2603d' }, ink: '#07080c' },
   } } };
 </script>
 <style type="text/tailwindcss">
-  /* ── Clean Bento + Soft Glass ─────────────────────────────────────────────
-     tokens go translucent (every surface already reads them), the app becomes
-     floating glass cards on a soft color mesh, grids become bento */
     :root {
       --bg:#07080c; --side:rgb(255 255 255/.025); --panel:rgb(255 255 255/.045); --elev:rgb(255 255 255/.075); --hover:rgb(255 255 255/.065);
       --line:rgb(255 255 255/.075); --line2:rgb(255 255 255/.14); --acc:#e8825c; --acc2:#c2603d; --r:16px;
@@ -521,7 +507,6 @@
         theme('colors.ink');
       background-attachment:fixed;
     }
-    /* shell: two floating glass panels */
     .app { @apply gap-3 p-3; height:100vh; }
     .side, main { @apply rounded-[26px] border border-solid border-white/10 backdrop-blur-2xl overflow-hidden; background:var(--glass); box-shadow:var(--shadow); }
     .side { border-right:1px solid rgb(255 255 255/.1); }
@@ -534,12 +519,10 @@
     .item.general::after { @apply bg-white/5; }
     .logo { @apply rounded-[11px]; box-shadow:0 6px 20px rgb(232 130 92/.45), inset 0 1px 0 rgb(255 255 255/.3); }
 
-    /* headers sit on the glass, no own fill */
     .chead { @apply bg-transparent border-white/5 backdrop-blur-none px-6; min-height:68px; }
     .crumb-back, .vtog { @apply rounded-xl bg-white/5 border-white/10; }
     .lineage { @apply border-white/5; }
 
-    /* home: hero glow + glass composer */
     .home { background:radial-gradient(640px 300px at 50% -40px, rgb(232 130 92/.16), transparent 70%); }
     .home h1 { @apply text-4xl font-bold tracking-tight; background:linear-gradient(180deg, #fff, rgb(255 255 255/.7)); -webkit-background-clip:text; background-clip:text; color:transparent; }
     .hero-mark { @apply rounded-2xl border-white/10 bg-white/5 backdrop-blur-xl; box-shadow:var(--shadow), 0 0 40px -6px rgb(232 130 92/.35); }
@@ -547,7 +530,6 @@
     .composer:focus-within { border-color:rgb(232 130 92/.55); box-shadow:var(--shadow), 0 0 0 4px rgb(232 130 92/.12), 0 0 60px -10px rgb(232 130 92/.35); }
     .dock { @apply pb-4; }
 
-    /* bento grid: rounded glass cards, live runs take a double cell */
     .sgrid:not(.list) { @apply gap-3.5; grid-auto-flow:dense; grid-template-columns:repeat(auto-fill, minmax(232px, 1fr)); }
     .sgrid:not(.list) .tile.running, .sgrid:not(.list) .tile.st-wait { grid-column:span 2; }
     .tile { @apply rounded-[22px] border-white/10 p-[18px] backdrop-blur-xl;
@@ -562,7 +544,6 @@
     .sech { @apply pt-6; }
     .cnt, .pill, .sid, .chip { @apply border-white/10; }
 
-    /* thread */
     .user { @apply rounded-[20px] rounded-br-md backdrop-blur-xl; background:linear-gradient(135deg, rgb(232 130 92/.22), rgb(232 130 92/.08)); border-color:rgb(232 130 92/.28); box-shadow:0 10px 30px -14px rgb(232 130 92/.45); }
     .steps, .tool details, .shell, .perm { @apply rounded-2xl backdrop-blur-xl; }
     .steps { @apply border-white/10; background:rgb(255 255 255/.035); }
@@ -574,12 +555,10 @@
     .shh { @apply border-white/5; }
     .runbtn, .cpy, .user .fk { @apply rounded-lg backdrop-blur-md; background:var(--pop); }
 
-    /* files sidebar = third glass card inside the panel */
     .fside { @apply border-white/5; background:rgb(255 255 255/.02); }
     #fview .fmeta, .tsv td.ln { @apply backdrop-blur-xl; background:var(--pop); }
     .fi { @apply rounded-lg; }
 
-    /* floating layers: more opaque glass */
     .slash, .cfgpop { @apply rounded-2xl border-white/10 backdrop-blur-2xl; background:var(--pop); box-shadow:0 24px 60px -12px rgb(0 0 0/.7), inset 0 1px 0 rgb(255 255 255/.06); }
     .si { @apply rounded-xl; }
     .seg { @apply rounded-xl bg-black/20; } .seg button { @apply rounded-lg; } .seg button.on { @apply bg-white/10; }
@@ -588,12 +567,10 @@
     .dlg-f { @apply bg-white/[.03] border-white/5 rounded-b-3xl; }
     .text { @apply rounded-xl bg-black/30 border-white/10; }
 
-    /* controls */
     .btn { @apply rounded-xl border-white/10 bg-white/[.06] transition; }
     .btn:hover { @apply bg-white/10; }
     .btn.primary, .send:not(.stop) { box-shadow:inset 0 1px 0 rgb(255 255 255/.25), 0 8px 24px -6px rgb(232 130 92/.55); }
     .cfg { @apply border-white/10 bg-white/[.06]; }
-    /* mind map */
     .mcanvas { position:relative; margin:18px 0 8px; }
     .mcanvas > svg { position:absolute; inset:0; overflow:visible; pointer-events:none; }
     .mcanvas > svg path { fill:none; stroke:hsl(var(--h) 80% 68% / .55); stroke-width:2; stroke-linecap:round; filter:drop-shadow(0 0 6px hsl(var(--h) 80% 60% / .35)); }
@@ -797,7 +774,6 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
-// inline SVG icons (lucide-style strokes), so no icon font / extra request
 const ICONS = {
   branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/>',
   file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
@@ -826,12 +802,9 @@ const ICONS = {
 };
 const I = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(e => e.insertAdjacentHTML('afterbegin', I(e.dataset.icon)));
-// tab icon = hero robot on dark tile; red dot while a tool call waits for approval
 const favicon = dot => { if (favicon.last === !!dot) return; favicon.last = !!dot;
   fav.href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#141417"/><g fill="none" stroke="#e07a55" stroke-width="2" stroke-linecap="round"><path d="M16 5v3"/><rect x="6" y="9" width="20" height="15" rx="5" fill="#e07a55" fill-opacity=".2"/><path d="M3.5 14v5M28.5 14v5M12.5 27.5h7"/></g><circle cx="16" cy="4.5" r="1.5" fill="#e07a55"/><circle cx="12" cy="16.5" r="2.2" fill="#e07a55"/><circle cx="20" cy="16.5" r="2.2" fill="#e07a55"/>${dot ? '<circle cx="26" cy="6" r="5.5" fill="#ef4444" stroke="#09090b" stroke-width="2"/>' : ''}</svg>`); };
-// code blocks get Copy (+ Run for shell) buttons (added after sanitize: our own markup)
 const md = t => window.marked && window.DOMPurify ? DOMPurify.sanitize(marked.parse(t))
-  // header bar above the code (lang + buttons) so buttons never cover the code
   .replace(/<pre><code(?: class="language-([\w-]+)")?>/g, (m, lang) => `<div class="cbw"><div class="cbh"><span class="lang">${lang || 'code'}</span>${!lang || /^(bash|sh|shell|zsh|console)$/.test(lang) ? `<button class="runbtn" data-run title="Chạy trong thư mục project, xong thì Claude tự check kết quả">${I('play')}Chạy</button>` : ''}<button class="runbtn pcopy" data-pcopy title="Copy code">${I('copy')}Copy</button></div><pre class="cb">${m.slice(5)}`)
   .replaceAll('</code></pre>', '</code></pre></div>')
   : `<p style="white-space:pre-wrap">${esc(t)}</p>`;
@@ -850,13 +823,12 @@ const agentIcon = seed => `<div class="av" style="--h:${hue(seed)}"><svg viewBox
   <circle cx="12" cy="16" r="2.2" fill="currentColor" stroke="none"/><circle cx="20" cy="16" r="2.2" fill="currentColor" stroke="none"/>
   <path d="M2.5 13.5v6M29.5 13.5v6M12 28.5h8"/></svg></div>`;
 
-// A job = one Claude session shown in the UI (live run or loaded from ~/.claude history)
 const jobs = new Set();
 const tin = () => Object.assign(document.createElement('div'), { className: 'tin' });
 const newJob = (path, sid = null, title = '') => { const j = { path, sid, title, thread: tin(), status: 'idle', preview: '', tools: {}, files: new Map(), fileOps: {}, refs: new Set(), loaded: !sid }; jobs.add(j); return j; };
 const findJob = (path, sid) => [...jobs].find(j => j.path === path && j.sid === sid);
 const projJobs = p => [...jobs].filter(j => j.path === p);
-const sessionLists = {}; // path → [{id,title,updated}] from server
+const sessionLists = {};
 const sel = new Set();
 let projects = [], view = { name: 'home' }, routing = false, note = '', tiles = [];
 const nameOf = p => projects.find(x => x.path === p)?.name || p;
@@ -864,7 +836,6 @@ const branchOf = p => projects.find(x => x.path === p)?.branch;
 const brTag = p => branchOf(p) ? `<span class="br" title="Branch hiện tại: ${esc(branchOf(p))}">${I('branch')}${esc(branchOf(p))}</span>` : '';
 const projOf = () => view.path || view.job?.path;
 
-// tick = manual override; otherwise match project names in the prompt, AI router as fallback
 const norm = s => ` ${s.toLowerCase().replace(/[-_]+/g, ' ')} `;
 const autoMatch = text => projects.filter(p => new RegExp(`[^\\p{L}\\p{N}]${norm(p.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\\p{L}\\p{N}]`, 'u').test(norm(text))).map(p => p.path);
 
@@ -873,7 +844,7 @@ function render() {
   const nRun = [...jobs].filter(j => j.status === 'running').length;
   $('#runBadge').hidden = !nRun; $('#runBadge').textContent = nRun;
   const nWait = [...jobs].filter(j => j.waiting).length;
-  for (const x of jobs) x.thread.classList.toggle('busy', x.status === 'running' && !x.waiting); // "working…" line, pure CSS
+  for (const x of jobs) x.thread.classList.toggle('busy', x.status === 'running' && !x.waiting);
   document.title = nWait ? `(${nWait}) Cần duyệt · Agent Hub` : 'Agent Hub';
   favicon(nWait);
   $('#plist').innerHTML = projects.map(p => {
@@ -885,7 +856,6 @@ function render() {
       ${p.general ? '' : `<button class="icon-btn rm" title="Xoá khỏi danh sách">${I('x')}</button>`}
     </div>`; }).join('') || '<div class="empty">Chưa có project nào.<br>Bấm ＋ ở trên để thêm.</div>';
 
-  // ponytail: same /active feed as the dashboard, 30-min window
   $('#recentHead').hidden = $('#slist').hidden = !recent.length; $('#rCount').textContent = recent.length || '';
   $('#slist').innerHTML = recent.map((t, i) => { const j = t.project && findJob(t.project, t.id), st = groupOf({ ...t, job: j }) === 'running' ? 'running' : 'idle';
     return `<div class="item ${view.job?.sid === t.id ? 'active' : ''}" data-r="${i}" ${t.project ? '' : 'aria-disabled="true"'} title="${esc(t.title || '')}">
@@ -936,7 +906,7 @@ function render() {
     : 'Hỏi gì cũng được — việc về project nào AI tự chọn, việc ngoài thì chạy ở Tác vụ chung · gõ / để chọn mẫu';
   const bash = v.startsWith('!'); $('#composer').classList.toggle('bash', bash);
   $('#stopBtn').hidden = !busy || bash;
-  $('#runBtn').hidden = busy && !bash && !v.trim() && !atts.length; // busy + text → send button queues
+  $('#runBtn').hidden = busy && !bash && !v.trim() && !atts.length;
   const q = (busy && j.queue) || []; $('#qBar').hidden = !q.length;
   $('#qBar').innerHTML = q.map((x, i) => `<div title="Gửi khi Claude xong lượt này">⏳<span>${esc(x.prompt || `📎 ${x.imgs.length} tệp`)}</span><button type="button" data-rq="${i}" title="Bỏ khỏi hàng đợi">${I('x')}</button></div>`).join('');
   $('#runBtn').innerHTML = routing ? '<span class="spin"></span>' : I('send');
@@ -945,8 +915,7 @@ function render() {
   $('#saveTpl').hidden = !v.trim() || v.startsWith('/');
 }
 
-// ── fork: branch a session (whole history, or cut before one of its prompts) into a new session; the original stays as is
-let forkDraft = null; // { from: job, at: assistant uuid | null (= whole history) | '' (= before 1st prompt → plain new session), label }
+let forkDraft = null;
 const infoOf = (path, sid) => sessionLists[path]?.find(s => s.id === sid);
 const parentOf = j => j.fork?.parent || infoOf(j.path, j.sid)?.parent;
 const kidsOf = (path, sid) => { const m = new Map((sessionLists[path] || []).filter(s => s.parent === sid).map(s => [s.id, [s.title, s.kind === 'link']]));
@@ -968,16 +937,13 @@ const startFork = (j, at, label, prompt = '') => { forkDraft = { from: j, at, la
 $('#forkBtn').onclick = () => startFork(view.job, null, 'toàn bộ lịch sử');
 $('#linkBtn').onclick = () => { forkDraft = { from: view.job, at: '', link: true, label: 'link' }; render(); $('#prompt').focus(); };
 $('#forkBar').onclick = e => { if (e.target.closest('[data-cancel]')) { forkDraft = null; render(); } };
-// ── Task mode: /task → planning session (task root); each step = a fork cut at the plan message, earlier step results injected
-const taskLists = {}; // path → [{ root, path, title, goal, done[], steps[{ title, detail, status, sid?, summary? }], base }]
+const taskLists = {};
 const loadTasks = p => api(`/tasks?${qs({ path: p })}`).then(l => { taskLists[p] = l; render(); }).catch(() => {});
 let taskOpen = store.get('taskOpen') ?? true;
 const doneN = t => t.steps.filter(s => s.status === 'done').length;
-// opusplan: kế hoạch, đóng task và bước khó chạy Opus, bước dễ giao Sonnet — model chọn tay ở thanh cấu hình vẫn thắng
 const stepModel = s => $('#model').value || (s?.easy ? 'sonnet' : 'opus');
 const taskModel = j => { const tk = taskOf(j); return tk ? stepModel(tk.n > 0 && tk.t.steps[tk.n - 1]) : ''; };
-const icode = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>'); // plan text: `x` → inline code
-// → { t: task, n: 0 for the plan session | step number } or null when the session is not part of a task
+const icode = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
 const taskOf = j => { if (!j?.path) return null; const ts = taskLists[j.path] || [], info = j.sid && infoOf(j.path, j.sid);
   const r = j.sid && ts.find(t => t.root === j.sid); if (r) return { t: r, n: 0 };
   for (const t of ts) { if (j.sid && t.close?.sid === j.sid) return { t, n: -1 }; const i = t.steps.findIndex(s => s.sid && s.sid === j.sid); if (i >= 0) return { t, n: i + 1 }; }
@@ -1006,13 +972,11 @@ const stepPrompt = (t, n) => { const s = t.steps[n - 1];
     + '- Trước việc khó hoàn tác (xoá, ghi đè, migration, đổi config): backup hoặc nêu cách rollback trước khi làm.\n'
     + '- Xong thì kiểm chứng bằng bằng chứng thật (chạy test/lệnh, đọc lại file). Chưa kiểm chứng được thì ghi ở "Còn mở", đừng coi là xong.\n'
     + 'Kết thúc câu trả lời bằng đúng một khối:\n```step-result\nQuyết định: …\nFile đã sửa: …\nKiểm chứng: <lệnh / kết quả chứng minh bước đã xong>\nRollback: <cách hoàn tác, hoặc "không cần">\nCòn mở: …\nLệnh đã chạy: …\n```'; };
-// close-out, once every step is done: re-check "Xong khi" with evidence, clean up, report + lesson (the disciplined-execution close-out)
 const closePrompt = t => `[Task mode] Đóng task: ${t.goal || t.title}\n<done-criteria>\n${t.done.map(x => `- ${x}`).join('\n') || '- (kế hoạch không ghi tiêu chí: đối chiếu với mục tiêu)'}\n</done-criteria>\n`
   + `<step-results>\n${t.steps.map((x, i) => `Bước ${i + 1} — ${x.title}\n${x.summary || (x.status === 'done' ? '(đánh dấu xong tay, không có tóm tắt)' : '(chưa xong)')}`).join('\n\n')}\n</step-results>\n\n`
   + 'Các bước đã xong. Đóng task:\n1. Kiểm lại từng tiêu chí "Xong khi" bằng bằng chứng thật (chạy test/lệnh, đọc file). Tiêu chí nào chưa đạt thì nói thẳng, không báo thành công.\n'
   + '2. Dọn dẹp: file tạm, output debug, backup thừa, process chạy cho task. Không chắc thì hỏi trước khi xoá.\n'
   + '3. Kết thúc câu trả lời bằng đúng một khối:\n```task-close\nKết quả: <đạt hết | chưa đạt: …>\nTiêu chí:\n- ✅/❌ <tiêu chí> — <bằng chứng>\nĐã thay đổi: …\nRollback: …\nCòn mở: …\nBài học: <1–2 dòng>\n```';
-// every task run is a fork cut at the plan message
 const taskFork = (t, task, title, prompt) => { const nj = newJob(t.path, null, title);
   Object.assign(nj, { fork: { parent: t.root, at: t.base, base: t.base }, task: { root: t.root, ...task }, reattached: true });
   forkLine(nj, t.root); go({ name: 'detail', job: nj }); run(nj, prompt); };
@@ -1043,9 +1007,8 @@ function renderTask(j) {
     <ol class="tk-steps">${t.steps.map(step).join('')}</ol>${closeCard(t, n, j)}
     ${n ? `<button class="btn tk-root" data-root>${I('task')}Mở session kế hoạch</button>` : ''}`;
 }
-// only the context this step itself piled up counts — the baseline (prompt + tools) rides along in every session
-const ctxBase = {}; // sid → smallest context seen
-const CTX_BIG = 100e3; // past this much growth, forking the next step costs less than carrying on here
+const ctxBase = {};
+const CTX_BIG = 100e3;
 const ctxGrown = j => j.ctx && j.sid ? j.ctx - (ctxBase[j.sid] ?? j.ctx) : 0;
 const ctxCard = (t, n, j) => { const grown = ctxGrown(j); if (grown < CTX_BIG) return '';
   const last = n > 0 && t.steps.every((s, i) => i + 1 === n || s.status === 'done');
@@ -1066,7 +1029,6 @@ $('#taskBtn').onclick = () => setTaskOpen(true);
 $('#taskClose').onclick = () => setTaskOpen(false);
 $('#tkBody').onclick = async e => { const tk = taskOf(view.job), b = e.target.closest('[data-go],[data-open],[data-tick],[data-root],[data-close],[data-next]'); if (!tk || !b) return; const { t } = tk;
   if (b.dataset.root != null) return openSid(t.path, t.root);
-  // context badge: mark the step done, then fork the next one (or the close-out) off the plan message
   if (b.dataset.next != null) { const s = t.steps[tk.n - 1];
     if (s && s.status !== 'done') { s.status = 'done'; render();
       try { Object.assign(t, await api('/tasks/step', 'POST', { root: t.root, step: tk.n, status: 'done' })); } catch (err) { note = err.message; } }
@@ -1078,7 +1040,6 @@ $('#tkBody').onclick = async e => { const tk = taskOf(view.job), b = e.target.cl
   const k = +b.dataset.tick, s = t.steps[k - 1]; s.status = s.status === 'done' ? (s.sid ? 'doing' : 'todo') : 'done'; render();
   try { Object.assign(t, await api('/tasks/step', 'POST', { root: t.root, step: k, status: s.status })); } catch (err) { note = err.message; } render(); };
 const forkLine = (j, par) => { const n = add(j, 'forkline', `${I('fork')}<span>Nhánh tách từ <b>${esc(infoOf(j.path, par)?.title || par.slice(0, 8))}</b> — phía trên là lịch sử kế thừa</span>`, true); n.dataset.sid = par; return n; };
-// ── turns: a prompt opens one; tools + interim notes fold into "steps", the trailing text becomes the final answer
 const ROBOT = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M16 4v4"/><rect x="5" y="8" width="22" height="17" rx="6" fill="currentColor" fill-opacity=".16"/><circle cx="12" cy="16" r="2.4" fill="currentColor" stroke="none"/><circle cx="20" cy="16" r="2.4" fill="currentColor" stroke="none"/></svg>';
 function newTurn(j) {
   endTurn(j);
@@ -1098,15 +1059,13 @@ function turnSum(t) {
 function endTurn(j) {
   const t = j.turn; if (!t || t.done) return;
   t.done = true;
-  const last = t.body.lastElementChild; // answer = trailing text after the last tool
+  const last = t.body.lastElementChild;
   if (last?.classList.contains('ai')) { t.n--; last.classList.add('final'); t.steps.after(last); }
   turnSum(t);
 }
-// user bubble + its fork handle; data-at = the assistant message just before it (fork cut point)
 const SH_RE = /<bash-input>([\s\S]*?)<\/bash-input>\n<bash-stdout>[\s\S]*?<\/bash-stdout>[^\n]*\n*/g;
 const userMsg = (j, text, imgs = []) => { const t = newTurn(j), sh = [];
   const fl = []; text = text?.replace(SH_RE, (_, c) => (sh.push(c), '')).replace(/<attached-files>\n([\s\S]*?)\n<\/attached-files>/g, (_, l) => (fl.push(...l.split('\n')), '')).trim();
-  // task prompts: show the task / step title; the instructions sent along fold into a <details>
   let tag = '', ins = ''; const pm = text?.startsWith(PLAN_TAG) && text.match(/<task>\n([\s\S]*?)\n<\/task>\n*([\s\S]*)$/), sm = !pm && text?.match(STEP_RE);
   if (pm) [tag, text, ins] = [`${I('task')}Task · lập kế hoạch`, pm[1], pm[2]]; else if (sm) [tag, ins, text] = [sm[1] ? `${I('task')}Bước ${sm[1]}/${sm[2]}` : `${I('flag')}Đóng task`, text.slice(sm[0].length), sm[3]];
   const pics = sh.map(c => `<span class="ichip" title="Đã gửi kèm output của command này">$ ${esc(c.slice(0, 60))}</span>`).join('')
@@ -1114,7 +1073,6 @@ const userMsg = (j, text, imgs = []) => { const t = newTurn(j), sh = [];
   const n = add(j, 'user', `${tag ? `<div class="utag">${tag}</div>` : ''}${text ? `<div class="ut">${esc(text)}</div>` : ''}${ins ? `<details class="uins"><summary>Ngữ cảnh gửi kèm cho Claude</summary><div>${esc(ins.trim())}</div></details>` : ''}${pics ? `<div class="uimgs">${pics}</div>` : ''}`, true); t.el.prepend(n); n.dataset.at = j.lastAsst || '';
   n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button><button class="fk" title="Fork từ đây: sửa prompt này & chạy thành nhánh mới">${I('fork')}</button>`); return n; };
 
-// ponytail: map is a transient view; only grid/list persist, so opening a project always lands on sessions
 const savedView = () => ({ list: 'list' })[store.get('tileView')] || 'grid';
 let tileView = savedView();
 $('#vtog').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { tileView = b.dataset.v; if (tileView !== 'map') store.set('tileView', tileView); render(); } };
@@ -1125,7 +1083,7 @@ function renderGrid() {
   const gen = projects.find(x => x.path === path)?.general;
   $('#pAv').innerHTML = gen ? I('globe') : esc(nameOf(path)[0].toUpperCase()); $('#pAv').style.setProperty('--h', gen ? 210 : hue(nameOf(path)));
   $('#pPath').innerHTML = esc(path.replace(/^\/Users\/[^/]+/, '~')) + brTag(path);
-  const live = projJobs(path).filter(j => (j.jobId || j.shells?.length) && (!j.sid || !list?.some(s => s.id === j.sid))).reverse(); // never-sent "Session mới" drafts aren't tiles
+  const live = projJobs(path).filter(j => (j.jobId || j.shells?.length) && (!j.sid || !list?.some(s => s.id === j.sid))).reverse();
   tiles = [...live.map(j => ({ job: j, id: j.sid, title: j.title, updated: Date.now() })),
            ...(list || []).map(s => ({ ...s, job: findJob(path, s.id) }))];
   const g = { running: [], pin: [], active: [], old: [] };
@@ -1141,28 +1099,25 @@ function renderGrid() {
     + sec('', `<div class="sech">${h('done', 'Active · 24h gần đây', g.active.length)}</div>`, [`<button class="tile new" data-new>${I('plus')}<span>Session mới</span></button>`, ...g.active])
     + (g.old.length ? sec('old', `<button class="sech" data-toggle>${h('', `Inactive · cũ hơn 24h ${showOld ? '▾' : '▸'}`, g.old.length)}</button>`, showOld ? g.old : []) : '');
 }
-let mapFocus = null, pins = store.get('pins') || []; // ponytail: pins live in this browser's localStorage
+let mapFocus = null, pins = store.get('pins') || [];
 const MW = 236, MH = 116, GX = 76, GY = 20;
 function mindMap() {
   tiles.forEach((t, i) => t.i = i);
   const ids = new Set(tiles.map(t => t.id).filter(Boolean)), kids = new Map();
   const par = t => { const p = t.parent || t.job?.fork?.parent; return ids.has(p) ? p : null; };
   for (const t of tiles) if (par(t)) kids.set(par(t), [...(kids.get(par(t)) || []), t]);
-  // task mode: steps ordered by number; steps not started yet hang under the plan as dashed placeholders
   const tks = taskLists[view.path] || [], tkRoot = new Map(tks.map(t => [t.root, t]));
   const stepOf = new Map(tks.flatMap(t => [...t.steps.flatMap((s, i) => s.sid ? [[s.sid, { n: i + 1, s }]] : []), ...(t.close?.sid ? [[t.close.sid, { n: 100, s: t.close, close: true }]] : [])]));
   const ghost = (t, g) => kids.set(t.root, [...(kids.get(t.root) || []), { ghost: true, t, updated: Date.now(), ...g }]);
   for (const t of tks) if (ids.has(t.root)) { t.steps.forEach((s, i) => !s.sid && ghost(t, { n: i + 1, title: s.title, detail: s.detail, done: s.status === 'done' }));
     if (!t.close && t.steps.length && doneN(t) === t.steps.length) ghost(t, { n: 100, close: true, title: 'Đóng task', detail: 'Kiểm lại "Xong khi" bằng bằng chứng, dọn dẹp, báo cáo' }); }
   const sno = x => x.ghost ? x.n : stepOf.get(x.id)?.n || x.step || x.job?.task?.step || 99;
-  // hide branches idle > 2 days; an old node stays if a descendant is still fresh, so trees never break apart
   const fresh = t => t.id === mapFocus || t.job?.status === 'running' || Date.now() - t.updated < 2 * 864e5 || (kids.get(t.id) || []).some(fresh);
-  const keep = t => showOld || fresh(t); // showOld = same "show inactive" toggle as grid view
+  const keep = t => showOld || fresh(t);
   const all = tiles.filter(t => t.id && !par(t) && kids.has(t.id)), roots = all.filter(keep).sort((a, b) => b.updated - a.updated), old = all.filter(t => !fresh(t)).length;
   const oldBtn = old ? `<button class="mold" data-toggle>${showOld ? `Ẩn ${old} cây cũ` : `Hiện ${old} cây cũ hơn 2 ngày`}</button>` : '';
   if (!roots.length && old) return `<div class="mempty">${I('fork')}<b>Không có nhánh nào hoạt động trong 2 ngày qua</b>${oldBtn}</div>`;
   if (!roots.length) return `<div class="mempty">${I('fork')}<b>Chưa có nhánh nào</b><span>Mở một session rồi bấm <b>Fork</b> (hoặc nút ⑂ cạnh một prompt) để tách hướng mới; các nhánh sẽ hiện ở đây như sơ đồ brainstorm.</span></div>`;
-  // ponytail: simple tidy tree (leaf slots, parent = mean of children); fine for the tens of nodes a project has
   let row = 0, depth = 0; const nodes = [], edges = [];
   const place = (t, d) => { depth = Math.max(depth, d);
     const ks = t.ghost ? [] : (kids.get(t.id) || []).filter(keep).sort((a, b) => sno(a) - sno(b) || (a.ts || a.updated) - (b.ts || b.updated));
@@ -1205,7 +1160,6 @@ const tileHtml = (t, grp, attrs, sub = '') => {
   </button>`;
 };
 
-// dashboard: every Claude session touched in the last 60 min, grouped by project
 let active = null, dashTiles = [];
 const loadActive = () => api('/active?minutes=60').then(a => { active = a; render(); });
 let recent = [];
@@ -1217,7 +1171,6 @@ function renderDash() {
   dashTiles.forEach((t, i) => (groups[t.project || t.cwd || t.name] ||= []).push(i));
   const running = dashTiles.filter(t => groupOf(t) === 'running').length;
   $('#dCount').textContent = `${running} đang chạy · ${active.length} session · ${Object.keys(groups).length} dự án`;
-  // dense board: one panel per project, sessions as 2-line rows → dozens visible at once
   const live = ix => ix.filter(i => groupOf(dashTiles[i]) === 'running').length;
   const order = Object.values(groups).map(ix => ix.sort((a, b) => (groupOf(dashTiles[b]) === 'running') - (groupOf(dashTiles[a]) === 'running') || dashTiles[b].updated - dashTiles[a].updated))
     .sort((a, b) => live(b) - live(a) || dashTiles[b[0]].updated - dashTiles[a[0]].updated);
@@ -1228,14 +1181,12 @@ function renderDash() {
         <div class="drows">${ix.map(i => { const t = dashTiles[i]; return tileHtml(t, groupOf(t) === 'running' ? 'running' : 'active', `data-d="${i}" ${t.project ? '' : 'disabled'}`); }).join('')}</div></section>`; }).join('')}</div>`;
 }
 
-// công trường: cùng dữ liệu /active?minutes=60 với dashboard, trạng thái chạy lấy từ groupOf như các tile
 let site = null;
 const siteMod = () => site ? Promise.resolve(site) : import('/site.js').then(m => site = m);
 const nightLabel = () => { $('#nightBtn').textContent = site?.isNight() ? '🌙 Đêm' : '☀️ Ngày'; };
 function renderSite() {
   if (!active || !site) return;
   const list = active.map(s => { const job = s.project && findJob(s.project, s.id);
-    // job đang chờ duyệt vẫn mang status running — tách ra để công nhân đứng vẫy thay vì khoan tiếp
     const waiting = !!job?.waiting;
     return { ...s, waiting, running: !waiting && groupOf({ ...s, job }) === 'running' }; });
   const run = list.filter(s => s.running).length, prj = new Set(list.map(s => s.project || s.cwd || s.name)).size;
@@ -1244,20 +1195,17 @@ function renderSite() {
   site.update(list);
 }
 
-// ponytail: "running" outside the hub = jsonl written in the last 90s; thresholds are guesses, tune here
 const RUNNING_MS = 90e3, ACTIVE_MS = 24 * 3600e3;
 let showOld = false;
 const groupOf = t => t.job ? (t.job.status === 'running' ? 'running' : Date.now() - t.updated < ACTIVE_MS ? 'active' : 'old')
   : Date.now() - t.updated < RUNNING_MS ? 'running' : Date.now() - t.updated < ACTIVE_MS ? 'active' : 'old';
-setInterval(() => { // pick up sessions running in other Claude windows
+setInterval(() => {
   if (view.name === 'project') loadSessions(view.path);
   if (view.name === 'dash' || view.name === 'site') loadActive();
   loadRecent();
-  api('/projects').then(d => { projects = d; render(); }).catch(() => {}); // branch may change under us
+  api('/projects').then(d => { projects = d; render(); }).catch(() => {});
 }, 10000);
 
-// navigation: home → project (session grid) → detail (one session)
-// URL hash mirrors the view so reload / browser back keep your place: #/p/<path>[/s/<session id>]
 const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return '#/dash'; if (v.name === 'site') return '#/dash/site';
   return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
 function fromHash() {
@@ -1281,7 +1229,6 @@ function go(v, push = true) {
   $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site';
   if (v.name === 'dash' || v.name === 'site') loadActive();
-  // three.js chỉ tải khi mở công trường lần đầu, và dừng vẽ khi rời view để khỏi tốn CPU/GPU
   if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openSid(s.project, s.id) }); nightLabel(); render(); });
   else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));
@@ -1294,16 +1241,15 @@ async function loadHistory(j) {
   j.loaded = true; j.turn = null;
   const wait = add(j, 'sys', 'Đang tải lịch sử…');
   try {
-    if (!sessionLists[j.path]) await loadSessions(j.path); // fork lineage lives in the list
+    if (!sessionLists[j.path]) await loadSessions(j.path);
     const data = await api(`/session?${qs({ path: j.path, id: j.sid })}`), par = parentOf(j), base = j.fork?.base || infoOf(j.path, j.sid)?.base;
-    // build while detached: add() reads scrollHeight only for the visible thread, so no reflow per message
     j.thread.remove(); j.thread.replaceChildren(); j.files = new Map(); j.fileOps = {}; j.refs = new Set();
     j.lastAsst = null; j.turn = null; let cut = null;
     for (const m of data) { if (m.prompt || m.images) { j.title ||= m.prompt; userMsg(j, m.prompt, m.images); } else onMsg(j, m); if (par && base && m.uuid === base && !cut) cut = forkLine(j, par); }
     if (j.status !== 'running') endTurn(j);
-    if (par && !cut && data.length && !isLink(j, j.path, j.sid)) j.thread.prepend(forkLine(j, par)); // cut point not found → still show where it came from
+    if (par && !cut && data.length && !isLink(j, j.path, j.sid)) j.thread.prepend(forkLine(j, par));
     for (let n = cut?.previousElementSibling; n; n = n.previousElementSibling) n.classList.add('inh');
-    for (const p of Object.values(j.perms || {})) p.node = permCard(j, p.m); // pending approvals survive the rebuild
+    for (const p of Object.values(j.perms || {})) p.node = permCard(j, p.m);
   } catch (e) { add(j, 'err', e.message); }
   j.title = sessionLists[j.path]?.find(s => s.id === j.sid)?.title || j.title;
   wait.remove();
@@ -1324,7 +1270,6 @@ $('#slist').onclick = e => {
   go({ name: 'detail', job: findJob(t.project, t.id) || newJob(t.project, t.id, t.title) });
 };
 $('#backBtn').onclick = () => go({ name: 'project', path: view.job.path });
-// rename: click the detail title, Enter saves, Esc cancels
 $('#dTitle').onclick = () => { const el = $('#dTitle'), j = view.job; if (!j?.sid || el.isContentEditable) return;
   el.contentEditable = 'plaintext-only'; el.focus(); getSelection().selectAllChildren(el);
   const done = async ok => { el.onblur = el.onkeydown = null; el.contentEditable = 'false'; const t = el.textContent.trim();
@@ -1338,7 +1283,7 @@ $('#sgrid').onclick = e => {
   if (e.target.closest('[data-toggle]')) { showOld = !showOld; render(); return; }
   const fk = e.target.closest('[data-fork]');
   if (fk) { const x = tiles[fk.dataset.fork]; mapFocus = x.id; go({ name: 'detail', job: x.job || newJob(view.path, x.id, x.title) }); return startFork(view.job, null, 'toàn bộ lịch sử'); }
-  const gh = e.target.closest('.mnode.ghost'); // step not started: ▶ starts it, the card opens the plan session
+  const gh = e.target.closest('.mnode.ghost');
   if (gh) { const [root, n] = gh.dataset.ghost.split('|'), tk = (taskLists[view.path] || []).find(x => x.root === root); if (!tk) return;
     if (e.target.closest('[data-go]')) return n === 'close' ? startClose(tk) : startStep(tk, +n);
     mapFocus = root; taskOpen = true; return openSid(tk.path, root); }
@@ -1360,9 +1305,7 @@ $('#plist').onclick = e => {
   go({ name: 'project', path: p });
 };
 
-// composer
 const grow = () => { const t = $('#prompt'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
-// ── image attachments: paste (⌘V), drag-drop or pick; downscaled to ≤1568px (API sweet spot, keeps request small)
 let atts = [];
 const MAX_SIDE = 1568;
 const readImg = file => new Promise((ok, fail) => {
@@ -1382,7 +1325,6 @@ const readImg = file => new Promise((ok, fail) => {
   im.onerror = () => { URL.revokeObjectURL(url); fail(new Error('Không đọc được ảnh')); };
   im.src = url;
 });
-// non-image files go to the server as base64; it saves them and hands claude the paths
 const MAX_FILE = 30e6;
 const readFile = f => f.size > MAX_FILE ? Promise.reject(new Error(`${f.name} quá 30 MB`)) : new Promise((ok, fail) => {
   const r = new FileReader(); r.onload = () => ok({ file: true, name: f.name, size: f.size, data: r.result.split(',')[1] }); r.onerror = fail; r.readAsDataURL(f); });
@@ -1405,11 +1347,8 @@ const setPrompt = v => { $('#prompt').value = v; $('#prompt').oninput(); };
 const stop = () => view.job?.jobId && api(`/jobs/${view.job.jobId}/stop`, 'POST').catch(e => add(view.job, 'err', e.message));
 $('#prompt').oninput = () => { note = ''; store.set('draft', $('#prompt').value); grow(); render(); renderSlash(); };
 
-// prompt templates: "/" at the start opens the picker; "/name extra text" also expands on send
 let templates = [], skills = [], slashIdx = 0;
 const loadTemplates = () => { api('/templates').then(t => { templates = t; renderSlash(); }); api('/skills').then(s => { skills = s; }).catch(() => {}); };
-// hub templates first, then claude skills/commands (prefix match first, then substring)
-// "/word" right before the caret (start of prompt or after a space) — so you can go back and add a skill to text already typed
 const slashTok = () => { const p = $('#prompt'), c = p.selectionEnd, m = p.value.slice(0, c).match(/(?:^|\s)\/([\w:.-]*)$/);
   return m && { s: c - m[1].length - 1, c, q: m[1] }; };
 const slashList = () => { const m = slashTok(); if (!m) return [];
@@ -1424,14 +1363,13 @@ function renderSlash() {
       ? `<em class="ssrc">${esc(t.src)}</em>` : `<button type="button" class="icon-btn" data-del title="Xoá mẫu">${I('x')}</button>`}</div>`).join('');
   $('#slash .si.on')?.scrollIntoView({ block: 'nearest' });
 }
-// template → its text; skill → "/name " so you type the args after it
 const pickTpl = name => { const t = templates.find(x => x.name === name), p = $('#prompt'), k = slashTok() || { s: 0, c: p.value.length };
   const ins = t ? t.text : `/${name} `, rest = p.value.slice(k.c).replace(/^[ \t]+/, '');
   setPrompt(p.value.slice(0, k.s) + ins + (t && rest ? ' ' : '') + rest); p.setSelectionRange(k.s + ins.length, k.s + ins.length); slashIdx = 0; p.focus(); renderSlash(); };
-document.addEventListener('selectionchange', () => document.activeElement === $('#prompt') && renderSlash()); // caret moved onto/off a "/word"
+document.addEventListener('selectionchange', () => document.activeElement === $('#prompt') && renderSlash());
 const expandTpl = p => { const m = p.match(/^\/([\w-]+)(?:\s+([\s\S]*))?$/), t = m && templates.find(x => x.name === m[1].toLowerCase());
-  return t ? t.text + (m[2] ? `\n\n${m[2]}` : '') : p; }; // unknown "/cmd" goes to claude as-is (its own slash commands)
-$('#slash').onmousedown = e => { // mousedown + preventDefault keeps focus in the textarea
+  return t ? t.text + (m[2] ? `\n\n${m[2]}` : '') : p; };
+$('#slash').onmousedown = e => {
   e.preventDefault(); const it = e.target.closest('.si'); if (!it) return;
   if (e.target.closest('[data-del]')) { if (confirm(`Xoá mẫu /${it.dataset.n}?`)) api('/templates', 'DELETE', { name: it.dataset.n }).then(t => { templates = t; renderSlash(); }); return; }
   pickTpl(it.dataset.n);
@@ -1443,7 +1381,6 @@ $('#tplForm').onsubmit = async e => {
   catch (err) { $('#tplHint').className = 'hint err'; $('#tplHint').textContent = err.message; }
 };
 
-// use if/else: an on* handler returning false cancels the key (that broke ⌘A / ⌘⌫ before)
 $('#prompt').onkeydown = e => {
   const list = $('#slash').hidden ? [] : slashList();
   if (list.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); slashIdx = (slashIdx + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length; renderSlash(); }
@@ -1455,7 +1392,7 @@ $('#prompt').onkeydown = e => {
 };
 document.addEventListener('keydown', e => {
   if (e.key === '/' && !e.target.closest('input, textarea, select, dialog')) {
-    if ($('#prompt').value) e.preventDefault(); // empty prompt: let the "/" land in it → opens templates
+    if ($('#prompt').value) e.preventDefault();
     $('#prompt').focus();
   }
 });
@@ -1472,7 +1409,6 @@ const cfgOpen = open => { $('#cfgPop').hidden = !open; $('#cfgBtn').classList.to
 $('#cfgBtn').onclick = () => cfgOpen($('#cfgPop').hidden);
 $('#cfgPop').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return;
   const sel = $(`#${b.dataset.k}`); sel.value = b.dataset.v; sel.onchange({ target: sel }); };
-// ── context panel: the CLI's /context for this session (fetched on open, ~5s)
 const ctxCache = {}, CTX_C = { 'Messages': '#60a5fa', 'System tools': '#f97316', 'MCP tools': '#2dd4bf', 'Free space': 'transparent' };
 const ctxHtml = c => { const cat = c.secs.find(s => /categor/i.test(s.h))?.rows || [], pc = r => parseFloat(r[2]) || 0;
   const inCtx = cat.filter(r => !/deferred|free space/i.test(r[0])), col = n => CTX_C[n] || 'rgb(255 255 255/.32)';
@@ -1508,15 +1444,13 @@ $('#composer').onsubmit = async e => {
     setPrompt(''); if (view.job !== j) go({ name: 'detail', job: j });
     return runSh(j, cmd);
   }
-  // /task <việc> → new planning session (task root); the panel then drives one fork per step
   const tm = prompt.match(/^\/task\s+([\s\S]+)/), task = tm && { plan: tm[1].trim() }; if (task) prompt = task.plan;
   if (task && view.name === 'detail') { const nj = newJob(view.job.path, null, prompt); nj.task = task; forkDraft = null; setPrompt(''); take();
     go({ name: 'detail', job: nj }); return run(nj, planPrompt(prompt), imgs); }
   if (view.name === 'detail') {
-    // /btw is interactive-only in the CLI ("isn't available in this environment" under -p); hub emulates it as a fork so the main session stays clean
     const btw = prompt.match(/^\/btw\s+([\s\S]+)/); if (btw && view.job.sid && !forkDraft) { forkDraft = { from: view.job, at: null, label: 'btw' }; prompt = btw[1]; }
     store.set('lastPrompt', prompt);
-    if (forkDraft) { // new job seeded from the parent; on finish it reloads history so the inherited part shows above the cut
+    if (forkDraft) {
       const forkDraft0 = forkDraft, { from, at } = forkDraft, nj = newJob(from.path, null, prompt); forkDraft = null; setPrompt(''); take();
       if (forkDraft0.link) nj.fork = { parent: from.sid, link: true };
       else if (at !== '') { nj.fork = { parent: from.sid, at, base: at || from.lastAsst }; nj.reattached = true; forkLine(nj, from.sid); }
@@ -1527,10 +1461,10 @@ $('#composer').onsubmit = async e => {
     return run(view.job, prompt, imgs);
   }
   let tgt = view.name === 'project' ? [view.path] : sel.size ? [...sel] : autoMatch(prompt);
-  if (!tgt.length && !prompt) tgt = projects.filter(p => p.general).map(p => p.path); // image only, nothing to route on
+  if (!tgt.length && !prompt) tgt = projects.filter(p => p.general).map(p => p.path);
   if (!tgt.length) {
     routing = true; render();
-    try { tgt = await api('/route', 'POST', { prompt }); } catch { tgt = projects.filter(p => p.general).map(p => p.path); } // router down → general workspace
+    try { tgt = await api('/route', 'POST', { prompt }); } catch { tgt = projects.filter(p => p.general).map(p => p.path); }
     routing = false;
   }
   if (!tgt.length) { note ||= 'Không xác định được project — hãy tick chọn bên trái.'; return render(); }
@@ -1539,7 +1473,6 @@ $('#composer').onsubmit = async e => {
   go({ name: 'detail', job: started[0] });
 };
 
-// add project
 $('#addBtn').onclick = async () => {
   $('#addPath').value = ''; $('#addHint').className = 'hint'; $('#addHint').textContent = 'Đường dẫn tuyệt đối tới folder project.';
   $('#suggest').innerHTML = (await api('/suggest')).map(p => `<option value="${esc(p)}">`).join('');
@@ -1551,8 +1484,7 @@ $('#addForm').onsubmit = async e => {
   catch (err) { $('#addHint').className = 'hint err'; $('#addHint').textContent = err.message; }
 };
 
-// thread
-const toBottom = j => { if (view.job === j) $('#thread').scrollTop = 1e9; }; // sending always jumps to the newest message (add() only sticks when already near the bottom)
+const toBottom = j => { if (view.job === j) $('#thread').scrollTop = 1e9; };
 function add(j, cls, content = '', html = false) {
   const t = $('#thread'), visible = t.firstChild === j.thread;
   const atBottom = visible && t.scrollHeight - t.scrollTop - t.clientHeight < 120;
@@ -1570,7 +1502,6 @@ const toolArg = (c, path) => { const i = c.input || {};
 async function run(j, prompt, imgs = []) {
   j.tools = {}; j.perms = {};
   Object.assign(j, { status: 'running', preview: 'Đang chạy…', title: j.title || prompt || '🖼 Ảnh' });
-  // `!cmd` outputs not yet seen by claude ride along (same tags Claude Code uses for its own ! mode)
   const ctx = (j.shells || []).filter(s => !s.sent).map(s => (s.sent = true, `<bash-input>${s.cmd}</bash-input>\n<bash-stdout>${s.out.slice(-20000)}</bash-stdout>${s.code === null ? ' (vẫn đang chạy)' : ` (exit ${s.code})`}`));
   if (ctx.length) prompt = `${ctx.join('\n')}\n\n${prompt}`;
   const files = imgs.filter(a => a.file), pics = imgs.filter(a => !a.file);
@@ -1580,7 +1511,6 @@ async function run(j, prompt, imgs = []) {
     j.jobId = r.id; await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }
-// follow a server-side job: replay from event `from` (-1 = only new), then live. Closing the tab only detaches.
 async function attach(j, from) {
   render();
   try {
@@ -1588,20 +1518,17 @@ async function attach(j, from) {
     if (j.status === 'running') j.status = 'done';
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); }
   j.waiting = false;
-  if (j.reattached) { j.reattached = false; j.loaded = false; if (view.job === j) await loadHistory(j); } // re-read file to fill any gap
+  if (j.reattached) { j.reattached = false; j.loaded = false; if (view.job === j) await loadHistory(j); }
   render(); loadSessions(j.path); drainQ(j);
 }
-// queued messages survive a reload in localStorage, keyed by server job id
-// ponytail: localStorage ~5MB; a queue with big attachments just won't persist (store.set swallows the error)
 const saveQ = () => store.set('queues', Object.fromEntries([...jobs].filter(j => j.jobId && j.queue?.length).map(j => [j.jobId, j.queue])));
 function drainQ(j) {
   const q = j.queue || []; if (!q.length) return; j.queue = []; saveQ();
-  const prompt = q.map(x => x.prompt).filter(Boolean).join('\n\n'), imgs = q.flatMap(x => x.imgs); // ponytail: queued msgs go as one turn, like Claude Code
+  const prompt = q.map(x => x.prompt).filter(Boolean).join('\n\n'), imgs = q.flatMap(x => x.imgs);
   if (j.status === 'done') return run(j, prompt, imgs);
-  if (view.job === j && !$('#prompt').value) { setPrompt(prompt); atts = imgs; renderAtts(); } else { j.queue = q; saveQ(); } // stopped/error → back into the composer (or keep for next turn)
+  if (view.job === j && !$('#prompt').value) { setPrompt(prompt); atts = imgs; renderAtts(); } else { j.queue = q; saveQ(); }
 }
 async function follow(id, from, fn, bad) {
-  // dropped connection ("network error") → reconnect and resume after the last event seen; 404 = job gone (server restarted)
   for (let n = from, tries = 0; ;) {
     let res;
     try { res = await fetch(`/jobs/${id}/stream?from=${n}`); } catch (e) { if (++tries > 20) throw e; await new Promise(r => setTimeout(r, Math.min(500 * tries, 3000))); continue; }
@@ -1618,7 +1545,6 @@ async function follow(id, from, fn, bad) {
     } catch (e) { if (++tries > 20) throw e; await new Promise(r => setTimeout(r, Math.min(500 * tries, 3000))); }
   }
 }
-// `!cmd`: run in the project dir, stream output into a terminal block; output is handed to claude on the next prompt
 const CHECK = 'Kiểm tra kết quả command ở trên: chạy ổn không, có lỗi/cảnh báo gì; nếu lỗi thì nêu nguyên nhân và cách sửa.';
 async function runSh(j, cmd, auto = false) {
   const s = { cmd, out: '', code: null, t0: Date.now() }; (j.shells ||= []).push(s);
@@ -1640,25 +1566,21 @@ async function runSh(j, cmd, auto = false) {
     });
   } catch (e) { s.out += e.message; pre.textContent = s.out; }
   if (s.code === null) end(-1);
-  if (auto && j.status !== 'running' && !s.sent) run(j, CHECK); // ponytail: Claude busy → skip; output still rides on the next prompt
+  if (auto && j.status !== 'running' && !s.sent) run(j, CHECK);
 }
-// after a reload: pick up runs still going on the server
 async function restoreJobs() {
   const saved = store.get('queues') || {};
   for (const r of await api('/jobs')) {
-    if (r.status === 'done' && r.sid && saved[r.id]) { const j = findJob(r.path, r.sid) || newJob(r.path, r.sid, r.prompt); Object.assign(j, { status: 'done', queue: saved[r.id] }); drainQ(j); continue; } // finished during the reload → send the queue now
-    if (r.status !== 'running' || r.kind === 'sh') continue; // ponytail: shell blocks don't survive a reload (command keeps running)
+    if (r.status === 'done' && r.sid && saved[r.id]) { const j = findJob(r.path, r.sid) || newJob(r.path, r.sid, r.prompt); Object.assign(j, { status: 'done', queue: saved[r.id] }); drainQ(j); continue; }
+    if (r.status !== 'running' || r.kind === 'sh') continue;
     const j = (r.sid && findJob(r.path, r.sid)) || newJob(r.path, r.sid, r.prompt);
     if (r.parent) j.fork ||= { parent: r.parent, link: r.link };
     Object.assign(j, { jobId: r.id, status: 'running', preview: 'Đang chạy…', tools: {}, perms: {}, reattached: !!r.sid, loaded: !r.sid, queue: saved[r.id] });
-    attach(j, r.sid ? -1 : 0); // with a session id the history comes from the file, so only follow new events
+    attach(j, r.sid ? -1 : 0);
   }
-  saveQ(); // drop queues of jobs that are gone
+  saveQ();
 }
 const permArg = m => { const i = m.input || {}; return i.command || i.file_path || i.url || JSON.stringify(i, null, 2); };
-// AskUserQuestion reaches the hub as a permission prompt, but allowing it only makes the CLI report "the user did not
-// answer" — headless `claude -p` has nowhere to render the question. So the hub renders it and sends the pick back as
-// the deny message, which the model reads as the answer (same wording the real UI uses).
 const ASK_TAIL = 'Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.';
 const askCard = (j, m) => {
   const qs = m.input.questions.filter(q => q?.question), picks = qs.map(() => new Set());
@@ -1687,7 +1609,7 @@ const askCard = (j, m) => {
 };
 function permCard(j, m) {
   if (m.tool_name === 'AskUserQuestion' && m.input?.questions?.length) return askCard(j, m);
-  const plan = m.tool_name === 'ExitPlanMode' && m.input?.plan; // plan mode: show the plan as markdown, approve = start doing it
+  const plan = m.tool_name === 'ExitPlanMode' && m.input?.plan;
   const n = add(j, 'perm', `<div class="ph">${I('shield')}<span>${plan ? 'Kế hoạch chờ duyệt' : `Claude muốn dùng <b>${esc(m.tool_name)}</b>`}</span></div>
     ${plan ? `<div class="ai plan">${md(plan)}</div>` : `<pre>${esc(String(permArg(m)).slice(0, 3000))}</pre>`}${m.input?.description ? `<div class="pd">${esc(m.input.description)}</div>` : ''}
     <div class="pa"><button class="btn" data-a="0">${plan ? 'Chưa, sửa tiếp' : 'Từ chối'}</button><button class="btn primary" data-a="1">${plan ? 'Duyệt & thực hiện' : 'Cho phép'}</button></div>`, true);
@@ -1699,7 +1621,6 @@ function permCard(j, m) {
   return n;
 }
 
-// files a session created / edited (Write, Edit, NotebookEdit tool calls that succeeded)
 const FILE_TOOLS = { Write: 'new', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit' };
 let openFile = null, fileText = '', filesOpen = store.get('filesOpen') ?? true;
 const absPath = (j, f) => /^[~/]/.test(f) ? f : `${j.path}/${f.replace(/^\.\//, '')}`;
@@ -1711,7 +1632,6 @@ const renderFiles = j => {
   $('#flist').innerHTML = (j.files.size ? `<div class="fgrp">Tạo / sửa (${j.files.size})</div>` + [...j.files].map(([f, op]) => fileRow(j, f, op)).join('') : '')
     + (refs.length ? `<div class="fgrp" title="Đường dẫn Claude nhắc tới trong câu trả lời — gồm file tạo bằng Bash">Nhắc tới (${refs.length})</div>` + refs.map(f => fileRow(j, f, 'ref')).join('') : '');
 };
-// right sidebar: every prompt the user sent in this session; click = jump to it, ↩ = reuse in the composer
 let histOpen = store.get('histOpen') ?? false;
 const renderHist = us => { $('#hCount').textContent = us.length;
   $('#hlist').innerHTML = [...us].map((u, i) => { const t = u.querySelector('.ut')?.textContent || '📎 đính kèm';
@@ -1727,7 +1647,6 @@ const setFilesOpen = v => { filesOpen = v; store.set('filesOpen', v); render(); 
 const closeFile = () => { openFile = null; $('#files').classList.remove('viewing'); $('#fview').replaceChildren(); };
 $('#filesBtn').onclick = () => setFilesOpen(true);
 $('#filesClose').onclick = () => { closeFile(); setFilesOpen(false); };
-// ponytail: execCommand fallback for webviews that deny clipboard-write
 const copyText = async t => { await navigator.clipboard.writeText(t).catch(() => {
   const a = Object.assign(document.createElement('textarea'), { value: t }); document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); if (!ok) throw 0; }); };
 const flash = (b, msg) => { const o = b.innerHTML; b.textContent = msg; setTimeout(() => b.innerHTML = o, 1200); };
@@ -1738,13 +1657,10 @@ $('#flist').onclick = async e => {
   if (act === 'reveal') return api('/file/reveal', 'POST', { path: j.path, f }).catch(err => { note = err.message; render(); });
   f === openFile ? (closeFile(), renderFiles(j)) : showFile(j, f);
 };
-// `path/to/file.ext` in Claude's replies → clickable + listed under "Nhắc tới" (covers files made via Bash, which the tool list can't see)
 const PATH_RE = /^(~|\.{1,2})?\/?[\w.+-]+(\/[\w.@+-]+)*(:\d+)?$/;
-// ponytail: extension allow-list, else every email / domain / `Foo.bar` call in a reply lands in the file list and 404s
 const EXT_RE = /\.(m?[jt]sx?|cjs|rb|erb|rake|py|php|go|rs|java|kt|swift|cc?|cpp|hh?|cs|sh|bash|zsh|fish|sql|html?|css|s[ca]ss|vue|svelte|json|ya?ml|toml|ini|env|lock|xml|gradle|tf|tfvars|conf|cfg|properties|md|mdx|txt|csv|tsv|log|ipynb|plist|gemspec|dockerfile)$/i;
 const isPath = s => PATH_RE.test(s) && EXT_RE.test(s.replace(/:\d+$/, ''));
 const markPaths = (j, n) => n.querySelectorAll('code').forEach(c => { if (!c.closest('pre') && isPath(c.textContent)) { c.classList.add('fpath'); j.refs.add(absPath(j, c.textContent.replace(/:\d+$/, ''))); } });
-// links in answers / file viewer open in a new tab, never replace the hub (in-app #routes excepted)
 document.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || a.getAttribute('href').startsWith('#')) return;
   e.preventDefault(); window.open(a.href, '_blank', 'noopener'); });
 $('#thread').onclick = e => {
@@ -1758,7 +1674,7 @@ $('#thread').onclick = e => {
   const c = e.target.closest('code.fpath'); if (c && view.job) showFile(view.job, absPath(view.job, c.textContent.replace(/:\d+$/, ''))); };
 const tsvTable = t => `<table class="tsv">${t.replace(/\n$/, '').split('\n').map((r, i) =>
   `<tr><td class="ln">${i + 1}</td>${r.split('\t').map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
-document.addEventListener('click', e => { const b = e.target.closest('[data-pcopy]'); // code-block Copy, anywhere md() renders
+document.addEventListener('click', e => { const b = e.target.closest('[data-pcopy]');
   if (b) copyText(b.closest('.cbw').querySelector('code').textContent).then(() => flash(b, '✓ Đã copy'), () => flash(b, 'Lỗi copy')); });
 $('#fview').onclick = e => { const b = e.target.closest('.fcopy'); if (b) copyText(fileText).then(() => flash(b, 'Đã copy'), () => flash(b, 'Lỗi copy'));
   if (e.target.closest('.fclose')) { closeFile(); render(); } };
@@ -1768,7 +1684,7 @@ async function showFile(j, f) {
   try {
     const r = await api(`/file?${qs({ path: j.path, f })}`); if (openFile !== f) return;
     fileText = r.text;
-    const rf = r.real || f; // server may have resolved a tail-only path (`foo.rb`) to its real spot in the repo
+    const rf = r.real || f;
     const meta = `<div class="fmeta"><span title="${esc(rf)}">${esc(rf)} · ${r.size < 1024 ? r.size + ' B' : (r.size / 1024).toFixed(1) + ' KB'} · sửa ${ago(r.mtime)}${r.truncated ? ' · chỉ hiện 500 KB đầu' : ''}</span>${r.binary ? '' : `<button class="btn fcopy">${I('copy')}Copy</button>`}<button class="icon-btn fclose" title="Đóng file">${I('x')}</button></div>`;
     v.innerHTML = meta + (r.binary ? '<div class="empty">File nhị phân, không hiển thị.</div>'
       : /\.md$/i.test(f) ? `<div class="ai">${md(r.text)}</div>` : /\.tsv$/i.test(f) ? tsvTable(r.text) : `<pre>${esc(r.text)}</pre>`);
@@ -1782,11 +1698,8 @@ function onMsg(j, m) {
   if (m.type === 'system' && m.subtype === 'init') {
     j.sid = m.session_id; if (view.job === j) history.replaceState(null, '', hashOf(view)); }
   if (m.type === 'assistant' && m.uuid) j.lastAsst = m.uuid;
-  // input of the latest API call = context the next turn re-reads
   if (m.type === 'assistant' && m.message?.usage) { const u = m.message.usage;
     j.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
-    // baseline = smallest context seen in this session (system prompt + tools + skills, ~100k before any work);
-    // kept per sid so a resume of the same session doesn't take its own first turn as the baseline
     if (j.sid) ctxBase[j.sid] = Math.min(ctxBase[j.sid] ?? j.ctx, j.ctx); }
   if (m.type === 'assistant') for (const c of m.message?.content || []) {
     if (c.type === 'text' && c.text.trim()) { const n = add(j, 'ai', md(c.text), true); n.dataset.md = c.text; n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button>`); markPaths(j, n); j.preview = c.text; }
@@ -1799,7 +1712,7 @@ function onMsg(j, m) {
   }
   if (m.type === 'user' && Array.isArray(m.message?.content)) for (const c of m.message.content) {
     const fo = c.type === 'tool_result' && !c.is_error && j.fileOps[c.tool_use_id];
-    if (fo && !j.files.has(fo[0])) j.files.set(fo[0], fo[1]); // first successful op decides new vs edit
+    if (fo && !j.files.has(fo[0])) j.files.set(fo[0], fo[1]);
     const d = c.type === 'tool_result' && j.tools[c.tool_use_id]; if (!d) continue;
     const txt = typeof c.content === 'string' ? c.content : (c.content || []).map(x => x.text || `[${x.type}]`).join('\n');
     d.querySelector('.tdot').className = `tdot ${c.is_error ? 'err' : 'ok'}`;
