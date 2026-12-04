@@ -8,7 +8,7 @@ import * as THREE from '/vendor/three.module.js';
 import createActions from '/site-actions.js';
 import createRoads from '/site-road.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
-  assignCells, columnsFor } from '/site-street.js';
+  assignCells, assignSeats, columnsFor } from '/site-street.js';
 
 // bản Gemini viết cho r128: màu hex coi là linear và đèn kiểu legacy — giữ y như vậy
 // để ra đúng tông pastel của bản gốc thay vì màu đậm hơn của color management r152+
@@ -39,6 +39,9 @@ const CELL_X = 3.3, CELL_Z = 2.9, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZO
 const RUN_ACT = { edit: 'plaster', write: 'brick', shell: 'mortar', ship: 'barrow', read: 'plan' };
 // giữ mỗi việc tối thiểu từng này để công nhân không đổi liên tục theo từng tool
 const HOLD = 20e3, held = new Map(); // id → { mode, at, running }
+// ngừng làm quá HUT_AFTER thì vào chòi ngồi, quá SLEEP_AFTER thì ngủ gật
+const HUT_AFTER = 30 * 60e3, SLEEP_AFTER = 35 * 60e3;
+const wantsHut = s => !s.demo && !s.running && !s.waiting && Date.now() - s.updated >= HUT_AFTER;
 // chờ duyệt → vẫy tay gọi · vừa xong (<15') → xúc đất và quét dọn luân phiên · còn lại → nghỉ
 function modeOf(s) {
   if (s.demo) return s.demo;
@@ -50,6 +53,7 @@ function modeOf(s) {
 }
 // ?demo trên URL: bỏ qua session thật, mỗi hành động một công nhân (?demo=mortar,plaster để chọn).
 // ?demo=lots dựng 6 project giả; ?demo=lots:1,6,2 chọn số session của từng project
+// ?demo=hut: session ngừng làm lâu mau khác nhau để xem chòi nghỉ, một người sắp tròn 30' sẽ tự đi vào
 const DEMO = new URLSearchParams(location.search).get('demo');
 const DEMO_NAMES = ['demo-shop', 'demo-api', 'demo-web', 'demo-app', 'demo-docs', 'demo-data', 'demo-ops', 'demo-lab'];
 function demoLots(counts) {
@@ -59,7 +63,11 @@ function demoLots(counts) {
     return { id: `${DEMO_NAMES[p]}-${i}`, title: ACTIONS[k].title, cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: Date.now(), running: true, demo: k };
   }));
 }
-const demoSessions = () => DEMO.startsWith('lots') ? demoLots((DEMO.split(':')[1] || '3,2,4,1,2,3').split(',').slice(0, DEMO_NAMES.length).map(Number))
+const T0 = Date.now();
+// số phút đã ngừng làm của từng session; 0 = đang chạy
+const demoHut = () => [[0, 20, 29.75, 33, 40], [31, 32, 38, 45, 50, 52], [0, 34]].flatMap((list, p) => list.map((min, i) => ({
+  id: `${DEMO_NAMES[p]}-${i}`, title: min ? `nghỉ ${Math.round(min)}'` : 'đang chạy', cwd: DEMO_NAMES[p], name: DEMO_NAMES[p], updated: T0 - min * 60e3, running: !min })));
+const demoSessions = () => DEMO === 'hut' ? demoHut() : DEMO.startsWith('lots') ? demoLots((DEMO.split(':')[1] || '3,2,4,1,2,3').split(',').slice(0, DEMO_NAMES.length).map(Number))
   : (DEMO || Object.keys(ACTIONS).join(',')).split(',').filter(k => ACTIONS[k])
   .map(k => ({ id: 'demo-' + k, title: ACTIONS[k].title, cwd: 'demo', name: 'demo', updated: Date.now(), running: true, demo: k }));
 
@@ -500,6 +508,26 @@ function houseOf(key, roll) {
   return HOUSES[seen[key]];
 }
 
+// chòi nghỉ: bốn cột tre, mái lá, một ghế dài; để hở bốn phía nên xoay camera kiểu gì cũng thấy người ngồi
+const HUT_SEATS = 4, SEAT_GAP = .75, HUT_W = HUT_SEATS * SEAT_GAP + .35;
+const seatX = i => (i - (HUT_SEATS - 1) / 2) * SEAT_GAP;
+function restHut() {
+  const g = new THREE.Group(), w = HUT_W / 2;
+  g.add(box(HUT_W + .1, .02, .95, M.plank, 0, .008, 0, false));
+  // mái chỉ che từ sau lưng tới quá đầu một chút và hếch lên phía trước, nhìn chếch từ trên vẫn thấy mặt
+  for (const x of [-w, w]) g.add(rod([x, 0, -.5], [x, 1.34, -.5], .03, M.wood), rod([x, 0, .2], [x, 1.56, .2], .03, M.wood),
+    rod([x, 1.34, -.5], [x, 1.56, .2], .022, M.wood, false));
+  const roof = new THREE.Group(); roof.position.set(0, 1.5, -.2); roof.rotation.x = -Math.atan2(.22, .7); g.add(roof);
+  roof.add(box(HUT_W + .24, .05, .82, M.sand, 0, 0, 0));
+  for (let i = 0; i < 4; i++) roof.add(box(HUT_W + .28, .025, .07, M.wood, 0, .035, -.34 + i * .22, false));
+  g.add(box(HUT_W - .12, .05, .3, M.crate, 0, .115, -.04));
+  for (const x of [-w + .2, 0, w - .2]) g.add(box(.07, .1, .26, M.wood, x, .05, -.04));
+  g.add(rod([-w, .62, -.5], [w, .62, -.5], .018, M.wood, false));
+  // bình trà dùng chung ở đầu ghế
+  g.add(mesh(new THREE.CylinderGeometry(.05, .05, .18, 12), M.flask, w - .14, .23, -.04), mesh(new THREE.CylinderGeometry(.04, .05, .04, 12), M.white, w - .14, .34, -.04, false));
+  return g;
+}
+
 // bày sân sau của một lô; side = phía đặt nhà (+1 phải, -1 trái)
 function addYard(g, w, d, key, side) {
   const { dir } = g.userData, rnd = seeded(key), s = side || (rnd() < .5 ? -1 : 1);
@@ -516,8 +544,11 @@ function addYard(g, w, d, key, side) {
   const cr = put(crane(), s * (w / 2 - 3.1), -.5);
   const base = Math.atan2(-.55, s * .8); cr.userData.set(base, .45);
   const mx = put(mixer(), -s * (w / 2 - 1.5), .15, s > 0 ? Math.PI + .35 : -.35);
-  put(brickStack(), -s * .62, -.38, rnd() - .5);
-  put(wheelbarrow(), -s * .12, .46, rnd() * 5);
+  const spare = [put(brickStack(), -s * .62, -.38, rnd() - .5), put(wheelbarrow(), -s * .12, .46, rnd() * 5)];
+  // chòi nghỉ dựng sẵn ở giữa sân, chỉ hiện khi có người vào; lúc đó dọn gạch và xe rùa đi lấy chỗ
+  const hut = put(restHut(), -s * .75, 0);
+  hut.position.z = dir * (d / 2 - 1.45); hut.visible = false;
+  g.userData.hut = { g: hut, spare };
   g.userData.works = { crane: cr, drum: mx.userData.drum, base, t: rnd() * 9 };
 }
 
@@ -630,7 +661,7 @@ function buildStation(s) {
   const hit = new THREE.Mesh(new THREE.BoxGeometry(ZONE_W, 1.4, ZONE_D), M.hit); hit.position.set(ZONE_X, .7, ZONE_Z); st.add(hit);
   hit.userData.station = st;
 
-  st.userData = { s, c, hit, mode: '', t: Math.random() * 40, blinkTimer: Math.random() * 2, blinking: false,
+  st.userData = { s, c, hit, seat: null, mode: '', t: Math.random() * 40, blinkTimer: Math.random() * 2, blinking: false,
     lastSweat: -1, lastPuff: -1, act: '', particles: [], pit: [pit, pile], kits: {} };
   return st;
 }
@@ -673,6 +704,31 @@ function route(fromStance, pos, stance) {
   return p;
 }
 
+// chỗ ngồi trong chòi, toạ độ trong hệ của ô
+function seatSpot(st) {
+  const h = st.parent.userData.hut.g.position;
+  return [h.x + seatX(st.userData.seat) - st.position.x, h.z - st.position.z + .04];
+}
+// đường từ góc nghỉ của ô vào ghế trong chòi: ra khe giữa hai ô, đi dọc khe tới sân sau, rồi vào từ phía trước ghế
+function hutPath(st) {
+  const { hut, dir, d } = st.parent.userData, [x, z] = seatSpot(st), hx = hut.g.position.x - st.position.x;
+  const gap = ZONE_X + (hx > ZONE_X ? 1 : -1) * CELL_X / 2, aisle = dir * (d / 2 - 2.4) - st.position.z, front = z + .42;
+  const p = [FRONT, [gap, FRONT[1]], [gap, aisle]];
+  // lô phía nam: mặt chòi quay ra sau lô, phải vòng qua đầu chòi
+  if (dir > 0) { const end = hx + (gap > hx ? 1 : -1) * (HUT_W / 2 + .25); p.push([end, aisle], [end, front]); }
+  p.push([x, front], [x, z]);
+  return p;
+}
+// đoạn đường còn lại để vào chòi (hoặc đã đi để ra), tính từ chỗ đang đứng
+const nearest = (p, a) => p.reduce((best, q, i) => Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(p[best][0] - a[0], p[best][1] - a[1]) ? i : best, 0);
+function pathTo(st, from, stance) {
+  const a = [from.pos.x, from.pos.z], p = hutPath(st);
+  // đang ở ngoài ô của mình (trong chòi hoặc giữa đường) thì đi tiếp / quay lại theo đúng lối đó
+  const out = from.hut, i = out ? nearest(p, a) : 0;
+  if (stance === 'hut') return [a, ...p.slice(i)];
+  return [a, ...p.slice(0, i + 1).reverse(), ...route('hut', { x: FRONT[0], z: FRONT[1] }, stance).slice(1)];
+}
+
 // bộ đạo cụ của một việc, dựng lần đầu công nhân làm tới rồi giữ lại
 function kitOf(st, mode) {
   const u = st.userData; if (u.kits[mode]) return u.kits[mode];
@@ -702,19 +758,26 @@ function settle(st) {
   c.cup.visible = false; c.mug.visible = true; c.body.scale.set(1, 1, 1); c.eyeL.scale.y = c.eyeR.scale.y = 1;
   c.root.scale.setScalar(WORKER_K); c.body.position.set(0, .25, 0); c.body.rotation.set(0, 0, 0); c.head.rotation.set(0, 0, 0);
   for (const p of [c.armL, c.armR, c.elbowL, c.elbowR, c.legL, c.legR]) p.rotation.set(0, 0, 0);
-  const [x, z] = u.stance === 'wait' ? SPOT.wait : A?.at || SPOT.rest; c.root.position.set(x, .1, z);
+  const [x, z] = u.stance === 'wait' ? SPOT.wait : u.stance === 'hut' ? seatSpot(st) : A?.at || SPOT.rest; c.root.position.set(x, .1, z);
   c.root.rotation.y = A ? A.yaw : .42; c.mouth.scale.set(...(A?.mouth || [1.25, 1.25]), 1);
   for (const o of kit?.held || []) o.visible = true;
 }
 
+// chỗ và tư thế hiện tại; hut = đang ngồi trong chòi hoặc đang trên đường ra vào chòi
+const whereIs = st => { const u = st.userData; return { stance: u.stance, pos: u.c.root.position.clone(), yaw: u.c.root.rotation.y, hut: u.stance === 'hut' || !!u.go?.hut }; };
+
 // đổi việc thì đi bộ tới chỗ mới thay vì nhảy cóc. u.from là chỗ cũ khi cảnh vừa được dựng lại
 function setMode(st, mode) {
   const u = st.userData, c = u.c, stance = u.s.waiting ? 'wait' : mode; if (u.stance === stance) return;
-  const from = u.from || (u.stance && { stance: u.stance, pos: c.root.position.clone(), yaw: c.root.rotation.y });
+  const from = u.from || (u.stance && whereIs(st));
   u.from = null; u.mode = mode; u.stance = stance; u.act = '';
   settle(st);
   if (!from) return;
-  if (from.stance !== stance) u.go = { path: route(from.stance, from.pos, stance), s: 0 };
+  // đang đi dính tới chòi mà cảnh dựng lại thì tính lại đường: sân sau có thể đã lùi ra xa
+  if (from.stance !== stance || (u.go && (u.go.hut || stance === 'hut'))) {
+    const hut = from.hut || stance === 'hut';
+    u.go = { path: hut ? pathTo(st, from, stance) : route(from.stance, from.pos, stance), s: 0, hut };
+  }
   if (!u.go) return;
   hideTools(st); c.root.position.copy(from.pos); c.root.rotation.y = from.yaw;
 }
@@ -885,12 +948,13 @@ function stroll(st, time, dt) {
 const STROLL_TIME = STROLL.reduce((sum, l) => sum + (l.pause || pathLen(l.path) / STROLL_SPEED), 0);
 
 function idle(st, t, dt) {
-  const u = st.userData, c = u.c, asleep = Date.now() - u.s.updated > 35 * 60e3, now = t % (16 + STROLL_TIME);
+  const u = st.userData, c = u.c, inHut = u.stance === 'hut', asleep = Date.now() - u.s.updated > SLEEP_AFTER, now = t % (inHut ? 16 : 16 + STROLL_TIME);
+  const [sx, sz] = inHut ? seatSpot(st) : SEAT;
   c.sweat.visible = false;
   if (!asleep && now >= 16 && stroll(st, now - 16, dt)) return;
   const act = u.act = asleep ? 'sleep' : now < 9 ? 'tea' : 'sit';
   c.cup.visible = act === 'tea'; c.mug.visible = act !== 'tea'; c.body.scale.set(1, 1, 1);
-  c.root.position.set(SEAT_X, .06, SEAT_Z); c.root.rotation.y = .55;
+  c.root.position.set(sx, .06, sz); c.root.rotation.y = inHut ? .2 : .55;
   c.body.rotation.set(-.08, 0, 0); c.armL.rotation.set(-.75, 0, .12);
   c.elbowL.rotation.set(-.4, 0, 0); c.elbowR.rotation.set(-.4, 0, 0);
 
@@ -1147,7 +1211,8 @@ export function update(sessions) {
   const sig = groups.map(g => g.key + ':' + g.items.map(s => s.id).sort().join(',')).sort().join('|');
   if (sig !== S.sig) { S.sig = sig; build(groups); }
   else for (const st of S.stations) st.userData.s = list.find(s => s.id === st.userData.s.id) || st.userData.s;
-  for (const st of S.stations) { const u = st.userData, txt = u.s.title || 'Session'; setMode(st, modeOf(u.s)); if (u.tag.textContent !== txt) u.tag.textContent = txt;
+  seatHuts();
+  for (const st of S.stations) { const u = st.userData, txt = u.s.title || 'Session'; setMode(st, stanceMode(st)); if (u.tag.textContent !== txt) u.tag.textContent = txt;
     u.tag.classList.toggle('run', !!u.s.running); u.tag.classList.toggle('wait', !!u.s.waiting); }
   for (const isl of S.islands) {
     isl.items = isl.items.map(s => list.find(x => x.id === s.id) || s);
@@ -1160,6 +1225,18 @@ export function update(sessions) {
   S.road.traffic.setBusy(S.islands.filter(isl => isl.items.some(s => s.running)).map(isl => isl.slot));
   S.empty = !list.length; S.seen = true;
 }
+
+// chia ghế chòi của từng lô, ai ngừng lâu hơn được vào trước; hết ghế thì nghỉ tại ô
+function seatHuts() {
+  for (const isl of S.islands) {
+    const mine = S.stations.filter(st => st.parent === isl.g), by = new Map(mine.map(st => [st.userData.s.id, st.userData]));
+    const ids = mine.map(st => st.userData.s).filter(wantsHut).sort((a, b) => a.updated - b.updated).map(s => s.id);
+    const seats = assignSeats(ids, Object.fromEntries(ids.map(id => [id, by.get(id).seat])), HUT_SEATS);
+    for (const [id, u] of by) { u.inHut = id in seats; u.seat = seats[id] ?? u.seat; }
+  }
+}
+// ghế cũ (u.seat) còn giữ sau khi rời chòi để tính đường đi ra
+const stanceMode = st => st.userData.inHut ? 'hut' : modeOf(st.userData.s);
 
 // project nào ở lô nào, session nào ở ô nào: nhớ trong trình duyệt để tải lại trang vẫn y chỗ cũ
 let plan = null; const here = new Set();
@@ -1215,9 +1292,9 @@ function build(groups) {
       // hàng 0 sát mặt đường, hàng sau nối dần ra phía sau; chừa dải bên cổng cho xe
       st.position.set((cx - (COLS - 1) / 2) * CELL_X - dir * (DRIVE_W - .2) / 2 - ZONE_X, 0, g.userData.front + dir * (APRON + CELL_Z * (row + .5)) - ZONE_Z);
       const u = st.userData, old = before.get(s.id);
-      if (old) { u.t = old.t; u.go = old.go; u.from = { stance: old.stance, pos: old.c.root.position.clone(), yaw: old.c.root.rotation.y }; }
+      if (old) { u.t = old.t; u.go = old.go; u.seat = old.seat; u.from = whereIs({ userData: old }); }
       else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };   // session mới: đi vào ô
-      setMode(st, modeOf(s)); g.add(st); S.stations.push(st);
+      g.add(st); S.stations.push(st);
       // biển tên trên đầu, viền trái cùng màu áo
       const tag = st.userData.tag = Object.assign(document.createElement('div'), { className: 'site-name', textContent: s.title || 'Session' });
       tag.style.setProperty('--c', `hsl(${hue(s.id || s.title)} 72% 58%)`); S.labels.append(tag);
@@ -1229,6 +1306,8 @@ function build(groups) {
     t.label = Object.assign(document.createElement('div'), { className: 'site-lab' }); S.labels.append(t.label);
     S.islands.push(t);
   });
+  // xếp chỗ khi cả lô đã dựng xong: ghế chòi chia theo lô
+  seatHuts(); for (const st of S.stations) setMode(st, stanceMode(st));
   theme(); frame();
 }
 
@@ -1307,6 +1386,12 @@ function resize() {
 }
 
 // ───────────── hover → tooltip, click → mở session ─────────────
+// vùng bấm là cả ô; công nhân rời ô vào chòi thì vùng bấm thu lại đi theo người
+function follow(st) {
+  const { hit, c, stance, go } = st.userData, away = stance === 'hut' || !!go?.hut;
+  hit.position.set(away ? c.root.position.x : ZONE_X, .7, away ? c.root.position.z : ZONE_Z);
+  hit.scale.set(away ? SEAT_GAP / ZONE_W : 1, 1, away ? .8 / ZONE_D : 1);
+}
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const hitAt = (x, y) => { ndc.set(x / S.stage.clientWidth * 2 - 1, -(y / S.stage.clientHeight) * 2 + 1); ray.setFromCamera(ndc, S.camera);
   return ray.intersectObjects(S.stations.map(st => st.userData.hit), false)[0]?.object.userData.station || null; };
@@ -1319,9 +1404,11 @@ function pick() {
   }
   S.renderer.domElement.style.cursor = st?.userData.s.project ? 'pointer' : '';
   const tip = S.tip; if (!st) return tip.hidden = true;
-  const s = st.userData.s, A = ACTIONS[st.userData.mode];
+  const s = st.userData.s, A = ACTIONS[st.userData.mode], { stance, go, act } = st.userData;
+  const doing = { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[act] || 'đang nghỉ';
+  const rest = go?.hut ? (stance === 'hut' ? 'đang đi vào chòi nghỉ' : 'đang từ chòi quay về') : stance === 'hut' ? `trong chòi · ${doing}` : doing;
   tip.innerHTML = `<b>${esc(s.title || 'Session')}</b>`
-    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.waiting ? 'đang vẫy — cần duyệt' : A ? `${s.running ? '● ' : ''}${A.label} — ${s.running ? A.why : 'vừa xong'}` : { stroll: 'đang đi dạo — rảnh', tea: 'đang uống trà nóng — rảnh', sit: 'đang ngồi nghỉ — rảnh', sleep: 'đang ngủ gật — rảnh lâu' }[st.userData.act] || 'đang nghỉ'}</span>`
+    + `<span class="${s.running ? 'live' : s.waiting ? 'warn' : ''}">${s.waiting ? 'đang vẫy — cần duyệt' : go?.hut ? rest : A ? `${s.running ? '● ' : ''}${A.label} — ${s.running ? A.why : 'vừa xong'}` : rest}</span>`
     + (s.last ? `<p>${esc(s.last.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</p>` : '')
     + `<div class="m">${esc(s.name)} · ${ago(s.updated)}${s.model ? ` · ${esc(s.model)}` : ''}${s.cost ? ` · $${s.cost.toFixed(2)}` : ''}</div>`
     + (s.project ? '<div class="m">bấm để mở session</div>' : '');
@@ -1345,6 +1432,8 @@ function loop(now) {
   for (const isl of S.islands) {
     swing(isl.g, t); fireflies(isl.g, dt, isl.w, isl.d);
     work(isl.g, dt, isl.items.some(s => s.running));
+    const { hut } = isl.g.userData, used = S.stations.some(st => st.parent === isl.g && (st.userData.stance === 'hut' || st.userData.go?.hut));
+    hut.g.visible = used; for (const o of hut.spare) o.visible = !used;
     // biển trạng thái treo dưới mép lô phía camera — không đè lên đầu công nhân
     _p.set(isl.g.position.x, -.3, isl.g.position.z + isl.d / 2).project(S.camera);
     isl.label.style.display = _p.z < 1 && !isl.empty ? '' : 'none';
@@ -1353,13 +1442,16 @@ function loop(now) {
   S.road?.update(dt, t, S.night);
   for (const st of S.stations) {
     animate(st, dt);
+    follow(st);
     // tên bám theo đầu (kể cả khi ngồi / gục ngủ); gần camera hơn thì nằm trên
     // neo được làm mượt trong toạ độ thế giới để tên không rung theo nhịp khoan; xoay camera vẫn bám tức thì
     const u = st.userData, tag = u.tag; u.c.head.getWorldPosition(_p);
     if (u.anchor) u.anchor.lerp(_p, 1 - Math.exp(-dt * 5)); else u.anchor = _p.clone();
     _p.copy(u.anchor); _p.y += .95; _p.project(S.camera);
+    // ghế trong chòi sát nhau: biển tên xếp bậc theo pixel nên zoom xa tới đâu cũng không đè lên nhau
+    const lift = u.stance === 'hut' && !u.go ? u.seat * 26 : 0;
     tag.style.display = _p.z < 1 ? '' : 'none'; tag.style.zIndex = st === S.hovered ? 3000 : Math.round((1 - _p.z) * 1000) + (st.userData.s.waiting ? 1000 : 0);
-    tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H}px) translate(-50%, -100%)`;
+    tag.style.transform = `translate(${(_p.x * .5 + .5) * W}px, ${(-_p.y * .5 + .5) * H - lift}px) translate(-50%, -100%)`;
   }
   pick();
   S.renderer.render(S.scene, S.camera);

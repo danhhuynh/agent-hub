@@ -44,10 +44,13 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 - **Shoveling and sweeping**: it finished in the last 15 minutes. Workers alternate between the two.
 - **Waving**: it is waiting for your approval, pacing along the front of the zone.
 - **On a break**: idle workers sit in their zone's break corner, sipping hot tea, swinging their legs, or getting up for a stroll and a stretch. After 35 minutes idle they doze off, with a few `Z`s floating up.
+- **In the rest hut**: after 30 minutes idle a worker walks to a thatched hut in the lot's back yard and sits there until the session runs again, needs approval, or drops out of the 60-minute window. The hut seats four, longest idle first; anyone else stays in their own zone.
 
-To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
+To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=hut` shows the rest hut, with one worker who walks in a few seconds after loading. `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
-When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Workers never leave their own zone.
+When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Apart from trips to the rest hut, workers stay in their own zone.
+
+![Idle workers resting in the hut at the back of their lot](docs/site-hut/close.jpg)
 
 #### The street
 

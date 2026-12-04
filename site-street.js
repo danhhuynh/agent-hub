@@ -52,6 +52,12 @@ export function assignCells(ids, prev = {}) {
   return out;
 }
 
+// ghế trong chòi nghỉ: ai đang ngồi thì giữ ghế, ghế trống chia cho người đứng đầu ids; hết ghế thì không có mặt trong kết quả
+export function assignSeats(ids, prev, n) {
+  const kept = Object.fromEntries(ids.filter(id => prev[id] < n).map(id => [id, prev[id]]));
+  return Object.fromEntries(Object.entries(assignCells(ids, kept)).filter(([, seat]) => seat < n));
+}
+
 // ───────────── giao lộ ─────────────
 // khe giữa hai cột lô: ngã tư, ngã ba nhánh bắc, ngã ba nhánh nam rồi lặp lại
 const ARMS = [[-1, 1], [-1], [1]];
