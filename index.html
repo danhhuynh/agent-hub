@@ -1333,6 +1333,9 @@ function openPeek(s) {
   if (!j.loaded) loadHistory(j); $('#peekBody').scrollTop = 1e9; $('#peekIn').focus();
 }
 $('#peekDlg').onclose = () => { peek = null; };
+let peekOut = false;
+$('#peekDlg').onpointerdown = e => { peekOut = e.target === $('#peekDlg'); };
+$('#peekDlg').onclick = e => { if (peekOut && e.target === $('#peekDlg')) $('#peekDlg').close(); };
 $('#peekGo').onclick = () => { const j = peek; go({ name: 'detail', job: j }); };
 $('#peekStop').innerHTML = I('stop'); $('#peekSend').innerHTML = I('send');
 $('#peekStop').onclick = () => peek?.jobId && api(`/jobs/${peek.jobId}/stop`, 'POST').catch(e => add(peek, 'err', e.message));
