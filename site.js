@@ -1099,8 +1099,8 @@ export function mount(stage, { onOpen, onWeather } = {}) {
     const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
     if (dy < 0 && S.cam.dist <= 1.5) {
       const r = el.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, S.camera);
-      S.cam.target.addScaledVector(ray.ray.direction, Math.min(.25, -dy * .0025)).clamp(minPan, maxPan);
-    } else S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * Math.exp(Math.max(-.3, Math.min(.3, dy * .0015)))));
+      S.cam.target.addScaledVector(ray.ray.direction, Math.min(.5, -dy * .006)).clamp(minPan, maxPan);
+    } else S.cam.dist = Math.min(S.home ? S.home.dist * 2.5 : 80, Math.max(1.35, S.cam.dist * Math.exp(Math.max(-.5, Math.min(.5, dy * .004)))));
   }, { passive: false });
   S.ac = new AbortController();
   addEventListener('keydown', e => {
