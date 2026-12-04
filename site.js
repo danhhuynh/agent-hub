@@ -1219,12 +1219,12 @@ function weather(dt, t) {
 }
 function light() {
   const n = S.night, { dim } = S.wx, flash = S.flash;
-  S.hemi.color.setHex(n ? 0x3b82f6 : 0xffffff); S.hemi.groundColor.setHex(n ? 0x1e293b : 0xfde68a);
+  S.hemi.color.setHex(n ? 0x3b82f6 : 0xffffff); S.hemi.groundColor.setHex(n ? 0x1e293b : 0xd6c7a1);
   if (!n) { S.hemi.color.lerp(GREY.sky, dim); S.hemi.groundColor.lerp(GREY.ground, dim); }
-  S.hemi.intensity = (n ? .38 : .85) * (1 - dim * (n ? .2 : .46)) + flash * .6;
-  S.sun.color.setHex(n ? 0x93c5fd : 0xfffbeb); if (!n) S.sun.color.lerp(GREY.sun, dim);
-  S.sun.intensity = (n ? .32 : .95) * (1 - dim * .8) + flash * .2;
-  S.fill.intensity = (n ? .18 : .45) * (1 - dim * .5);
+  S.hemi.intensity = (n ? .38 : .62) * (1 - dim * (n ? .2 : .46)) + flash * .6;
+  S.sun.color.setHex(n ? 0x93c5fd : 0xfff4e0); if (!n) S.sun.color.lerp(GREY.sun, dim);
+  S.sun.intensity = (n ? .32 : .8) * (1 - dim * .8) + flash * .2;
+  S.fill.intensity = (n ? .18 : .28) * (1 - dim * .5);
   sky.clear.copy(n ? SKY.night : SKY.day).lerp(SKY.flash, flash * .4);
   S.renderer.setClearColor(sky.clear, Math.min(1, dim * (n ? .7 : .95) + flash * .15));
   S.stage.classList.toggle('gloomy', !n && dim > DARK_SKY_DIM);
