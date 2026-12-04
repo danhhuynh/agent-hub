@@ -5,9 +5,13 @@
 
 export const MAIN_W = 2.6, SIDE_W = 2, WALK = .45, SIDE_WALK = .35;
 export const LANE = .62, SIDE_LANE = .48;
-export const LOT_W = 9.6, LOT_GAP = SIDE_W + SIDE_WALK * 2, PITCH = LOT_W + LOT_GAP;
 export const LOT_FRONT = MAIN_W / 2 + WALK;           // mép trước lô cách tim đường
 export const GATE_IN = .8, DRIVE_W = 1.5;             // cổng xe cách mép lô, bề ngang chừa cho lối xe vào
+// lô rộng đúng bằng một hàng ô công nhân cộng lối xe: nới ô thì lô tự nới theo, ô không đè lối xe hay tràn khỏi lô
+export const COLS = 3, CELL_X = 3.3, ZONE_W = CELL_X - .3;
+export const LOT_W = COLS * CELL_X + DRIVE_W, LOT_GAP = SIDE_W + SIDE_WALK * 2, PITCH = LOT_W + LOT_GAP;
+// tâm ô ở cột cx tính từ giữa lô, cả hàng dạt sang phía không có cổng
+export const cellX = (cx, dir) => (cx - (COLS - 1) / 2) * CELL_X - dir * DRIVE_W / 2;
 export const CORE_COLS = 3;                           // đường luôn đủ chỗ cho 6 công trình
 export const ARM_SOLID = 10, FADE = 6.5, END_PAD = 1.2;
 

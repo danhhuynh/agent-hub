@@ -8,7 +8,7 @@ import * as THREE from '/vendor/three.module.js';
 import createActions from '/site-actions.js';
 import createRoads from '/site-road.js';
 import { LOT_W, LOT_FRONT, GATE_IN, DRIVE_W, ARM_SOLID, FADE, colX, slotCol, slotDir, slotAt, roadSpan, assignSlots,
-  assignCells, assignSeats, columnsFor } from '/site-street.js';
+  assignCells, assignSeats, columnsFor, COLS, CELL_X, ZONE_W, cellX } from '/site-street.js';
 
 // bản Gemini viết cho r128: màu hex coi là linear và đèn kiểu legacy — giữ y như vậy
 // để ra đúng tông pastel của bản gốc thay vì màu đậm hơn của color management r152+
@@ -25,12 +25,12 @@ const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 // ô của một công nhân trong lô, và giới hạn để cảnh không quá nặng
 // công nhân thu nhỏ cho cân với đồ vật xung quanh; mọi chỗ đặt root.scale phải dùng hằng này
 const WORKER_K = .8;
-const CELL_X = 3.3, CELL_Z = 2.9, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
+const CELL_Z = 2.9, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
   SEAT_X = -.4, SEAT_Z = .5,
   // dải sân phía sau mỗi lô, chừa chỗ cho nhà đang xây và máy móc
   YARD = 2.1,
-  // lô: bề ngang cố định COLS công nhân một hàng, đông thêm thì nối hàng ra phía sau
-  COLS = 3, APRON = .9, BACK = YARD + .55,
+  // lô: bề ngang cố định COLS công nhân một hàng (site-street.js), đông thêm thì nối hàng ra phía sau
+  APRON = .9, BACK = YARD + .55,
   // xúc đất: đứng giữa hố (.38, .14) và đống đất (.82, -.52)
   SHOVEL_AT = { x: .02, z: -.12 },
   // máy khoan đứng trong tầm với của công nhân đứng ở (-.18, .14), vẫn nằm trong lòng hố
@@ -1290,7 +1290,7 @@ function build(groups) {
     t.items.forEach(s => {
       const st = buildStation(s), cell = cells[s.id], cx = cell % COLS, row = (cell / COLS) | 0;
       // hàng 0 sát mặt đường, hàng sau nối dần ra phía sau; chừa dải bên cổng cho xe
-      st.position.set((cx - (COLS - 1) / 2) * CELL_X - dir * (DRIVE_W - .2) / 2 - ZONE_X, 0, g.userData.front + dir * (APRON + CELL_Z * (row + .5)) - ZONE_Z);
+      st.position.set(cellX(cx, dir) - ZONE_X, 0, g.userData.front + dir * (APRON + CELL_Z * (row + .5)) - ZONE_Z);
       const u = st.userData, old = before.get(s.id);
       if (old) { u.t = old.t; u.go = old.go; u.seat = old.seat; u.from = whereIs({ userData: old }); }
       else if (S.seen) u.from = { stance: 'new', pos: ENTRY, yaw: Math.PI / 2 };   // session mới: đi vào ô
