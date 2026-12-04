@@ -176,7 +176,7 @@ function buildLot(d, dir, vacant) {
 }
 function paintName(g, text) {
   const { dir, front } = g.userData, n = nameSign(text, NAME_MAX_W);
-  n.position.set(-dir * (DRIVE_W / 2), .1, front + dir * APRON / 2); n.rotation.y = dir > 0 ? Math.PI : 0; g.add(n);
+  n.position.set(dir * 1.4, .12, front - dir * WALK_HALF); g.add(n); S.signs.push(n);
 }
 const TASK_W = 1.6, TASK_H = 1.1, TASK_LIFT = .5, TASK_R = .22;
 let taskFace = null;
@@ -246,7 +246,6 @@ function buildVacant(slot) {
   park(g, d, slotDir(slot), seeded('vườn' + slot));
   for (const [x, z] of PARK_BEDS) { const bed = new THREE.Group(); bed.position.set(x, .11, slotDir(slot) * z); bed.scale.setScalar(.65); TOWN.flowers(bed, rnd); g.add(bed); }
   parkLife(g, slot);
-  paintName(g, 'đất trống');
   return g;
 }
 
@@ -800,33 +799,29 @@ const leafGeo = new THREE.SphereGeometry(.055, 8, 6), leafMats = [std(0xf59e0b),
 const V = (x, y, z) => new THREE.Vector3(x, y, z), R = () => Math.random() - .5;
 const DROPS = { water: [sweatGeo, sweatDropMat, 2, -.3, 1], grit: [cubeGeo, M.stone, 3, .5, .55],
   plaster: [cubeGeo, M.plaster, 2, .15, .45], sand: [cubeGeo, M.sand, 4, .35, .75] };
-const NAME_H = 1.15, NAME_MAX_W = 5.6, NAME_LIFT = .75;
+const NAME_H = .9, NAME_MAX_W = 5, NAME_LIFT = .5, NAME_TILT = .32, WALK_HALF = (LOT_FRONT - MAIN_W / 2) / 2;
 const nameSign = (name, maxW) => {
-  const PX = 200, LINE = 14, BOLT = 22, PAD = 80, ink = '#4a2c17', h = hue(name), cv = document.createElement('canvas'), x = cv.getContext('2d');
+  const PX = 200, LINE = 14, BOLT = 22, PAD = 76, ink = '#4a2c17', h = hue(name), cv = document.createElement('canvas'), x = cv.getContext('2d');
   const f = px => `900 ${px}px ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif`;
-  let px = 124; x.font = f(px);
+  let px = 136; x.font = f(px);
   const room = maxW / NAME_H * PX - PAD * 2, tw0 = x.measureText(name).width; if (tw0 > room) { px = Math.floor(px * room / tw0); x.font = f(px); }
   const cw = Math.max(PX * 2, Math.ceil(x.measureText(name).width) + PAD * 2), r = PX / 2 - LINE / 2;
   cv.width = cw; cv.height = PX; x.font = f(px); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineCap = 'round';
   roundRect(x, LINE / 2, LINE / 2, cw - LINE, PX - LINE, r); x.fillStyle = `hsl(${h} 90% 74%)`; x.fill(); x.lineWidth = LINE; x.strokeStyle = ink; x.stroke();
   x.save(); x.clip(); x.fillStyle = 'rgba(255,255,255,.45)'; roundRect(x, PX * .3, LINE + 10, cw - PX * .6, 16, 8); x.fill(); x.restore();
-  for (const bx of [PX * .3, cw - PX * .3]) { x.beginPath(); x.arc(bx, PX / 2, BOLT / 2, 0, Math.PI * 2); x.fillStyle = '#fbbf24'; x.fill(); x.lineWidth = 6; x.stroke(); }
-  x.lineWidth = 16; x.strokeText(name, cw / 2, PX / 2 + 4); x.fillStyle = '#fff'; x.fillText(name, cw / 2, PX / 2 + 4);
+  for (const bx of [PX * .26, cw - PX * .26]) { x.beginPath(); x.arc(bx, PX / 2, BOLT / 2, 0, Math.PI * 2); x.fillStyle = '#fbbf24'; x.fill(); x.lineWidth = 6; x.stroke(); }
+  x.lineWidth = 18; x.strokeText(name, cw / 2, PX / 2 + 4); x.fillStyle = '#fff'; x.fillText(name, cw / 2, PX / 2 + 4);
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
-  const w = cw / PX * NAME_H, mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5 }), sign = new THREE.Group(), mid = NAME_LIFT + NAME_H / 2;
-  for (const k of [-1, 1]) {
-    const px = k * (w / 2 - NAME_H * .45);
-    sign.add(mesh(new THREE.CylinderGeometry(.08, .1, mid, 12), M.crate, px, mid / 2, -.07),
-      mesh(new THREE.CylinderGeometry(.17, .2, .1, 14), M.concrete, px, .05, -.07));
-  }
-  sign.add(mesh(roundFrame(w + .14, NAME_H + .14, NAME_H / 2 + .07), M.wood, 0, mid, 0));
-  for (const side of [1, -1]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, NAME_H), mat);
-    face.position.set(0, mid, side * .075); face.rotation.y = side > 0 ? 0 : Math.PI; face.userData.gname = true; sign.add(face);
-  }
-  const hat = new THREE.Group(); hat.position.set(-w / 2 + NAME_H * .55, mid + NAME_H / 2 + .14, 0); hat.rotation.z = .25; hat.scale.setScalar(1.6);
+  const w = cw / PX * NAME_H, mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5 }), sign = new THREE.Group(), board = new THREE.Group();
+  sign.userData.mat = mat; sign.rotation.order = 'YXZ';
+  board.position.y = NAME_LIFT + NAME_H / 2; board.rotation.x = -NAME_TILT;
+  board.add(mesh(roundFrame(w + .14, NAME_H + .14, NAME_H / 2 + .07), M.wood, 0, 0, 0));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, NAME_H), mat); face.position.z = .075; face.userData.gname = true; board.add(face);
+  const hat = new THREE.Group(); hat.position.set(-w / 2 + NAME_H * .55, NAME_H / 2 + .14, 0); hat.rotation.z = .25; hat.scale.setScalar(1.6);
   hat.add(mesh(new THREE.SphereGeometry(.16, 18, 12, 0, Math.PI * 2, 0, Math.PI * .52), M.hat), mesh(new THREE.BoxGeometry(.04, .035, .22), M.hat, 0, .145, 0));
-  const brim = mesh(new THREE.CylinderGeometry(.17, .18, .022, 18), M.hat, 0, .01, .02); brim.scale.z = 1.15; hat.add(brim); sign.add(hat);
+  const brim = mesh(new THREE.CylinderGeometry(.17, .18, .022, 18), M.hat, 0, .01, .02); brim.scale.z = 1.15; hat.add(brim); board.add(hat);
+  sign.add(mesh(new THREE.CylinderGeometry(.08, .1, NAME_LIFT + .2, 12), M.crate, 0, (NAME_LIFT + .2) / 2, -.05),
+    mesh(new THREE.CylinderGeometry(.17, .2, .1, 16), M.concrete, 0, .05, -.05), board);
   return sign;
 };
 let zMat = null;
@@ -1110,7 +1105,7 @@ export function mount(stage, { onOpen, onAssign, onWeather } = {}) {
   const wx = { ...kind }, wet = pick ? Math.min(1, kind.rain * 2) : wetAt(now);
   Object.assign(sky, { rain: wx.rain, wind: wx.wind, wet });
 
-  S = { stage, board, today: {}, running: 0, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, onAssign, lots: [], islands: [], stations: [], tasks: [], sig: null, quiet: null, road: null, town: null, view: null, raf: 0,
+  S = { stage, board, today: {}, running: 0, rain, birds, pick, kind, wx, onWeather, flash: 0, lit: false, renderer, scene, camera, world, hemi, sun, fill, onOpen, onAssign, lots: [], signs: [], islands: [], stations: [], tasks: [], sig: null, quiet: null, road: null, town: null, view: null, raf: 0,
     night: (() => { try { return localStorage.getItem('siteNight') !== '0'; } catch { return true; } })(),
     cam: { yaw: .78, pitch: .62, dist: 12, target: new THREE.Vector3() }, eye: null, keys: new Set(), home: null,
     mouse: { x: 0, y: 0, moved: false, inside: false }, hovered: null, last: performance.now(),
@@ -1244,6 +1239,7 @@ function light() {
   S.sun.color.setHex(n ? 0x93c5fd : 0xfff4e0); if (!n) S.sun.color.lerp(GREY.sun, dim);
   S.sun.intensity = (n ? .32 : .8) * (1 - dim * .8) + flash * .2;
   S.fill.intensity = (n ? .18 : .28) * (1 - dim * .5);
+  const tint = n ? .62 : 1 - dim * .28; for (const sg of S.signs) sg.userData.mat.color.setScalar(tint);
   sky.clear.copy(n ? SKY.night : SKY.day).lerp(SKY.flash, flash * .4);
   S.renderer.setClearColor(sky.clear, Math.min(1, dim * (n ? .7 : .95) + flash * .15));
   S.stage.classList.toggle('gloomy', !n && dim > DARK_SKY_DIM);
@@ -1328,7 +1324,7 @@ function build(groups) {
   for (const g of S.lots) S.world.remove(g);
   for (const isl of S.islands) if (isl.lamp) S.scene.remove(isl.lamp);
   if (S.quiet) S.scene.remove(S.quiet.userData.lamp);
-  S.quiet = null; S.lots = []; S.islands = []; S.stations = []; S.tasks = []; S.hoverTask = null; S.labels.replaceChildren(); S.hovered = null;
+  S.quiet = null; S.lots = []; S.signs = []; S.islands = []; S.stations = []; S.tasks = []; S.hoverTask = null; S.labels.replaceChildren(); S.hovered = null;
 
   const slots = planFor(groups), taken = new Set(slots.values()), cols = columnsFor(taken);
   const deepest = dir => lotDepth(Math.max(1, ...groups.filter(g => slotDir(slots.get(g.key)) === dir).map(g => rowsOf(g, plan.cells[g.key]))));
@@ -1533,6 +1529,7 @@ function loop(now) {
   for (const g of S.lots) if (!g.userData.works && g.userData.particles.length) stepParticles(g, dt);
   if (S.town) GARDEN.sway(S.town.g, t, sky.wind);
   S.birds.update(dt, t, air);
+  if (S.eye) for (const n of S.signs) n.rotation.y = S.eye.yaw;
   S.board.update(t);
   S.road?.update(dt, t, S.lit, sky);
   for (const st of S.stations) {
