@@ -109,7 +109,7 @@ When a session changes state, its worker walks over to the new spot, and a new s
 
 Each lot has a rest hut and its own half-built house (each project gets a random style and keeps it), with scaffolding, a mini crane, a cement mixer, a wheelbarrow, bricks and a crowbar. The crane and mixer only move while a session in that project is running.
 
-Hover a worker to see the session's title, last answer, model and cost. Click a worker to open the session, if it belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
+Hover a worker to see the session's title, last answer, model and cost. Click a worker to open a popup with the session's conversation and a chat box to message it right there; **Mở chi tiết** jumps to the full session view. This works for workers whose session belongs to a project you added to the hub. Drag to rotate, scroll to zoom, double-click to reset the camera, and toggle day or night in the header. Rendering uses a vendored copy of [three.js](https://threejs.org) r160, served from `vendor/`. The page only loads it when you open this view, and stops drawing when you leave.
 
 ![Construction site](docs/site.png)
 
