@@ -1024,7 +1024,7 @@ export function mount(stage, { onOpen } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.useLegacyLights = true;          // xem ghi chú ColorManagement ở đầu file
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   stage.prepend(renderer.domElement);
 
@@ -1302,6 +1302,7 @@ function resize() {
   if (!S) return;
   const w = S.stage.clientWidth, h = S.stage.clientHeight; if (!w || !h) return;
   S.camera.aspect = w / h; S.camera.updateProjectionMatrix(); S.renderer.setSize(w, h);
+  S.last = 0; // setSize xoá canvas: vẽ lại ngay frame kế, không chờ trần FPS
   if (S.road) frame(true);
 }
 
@@ -1330,9 +1331,13 @@ function pick() {
 }
 
 const _p = new THREE.Vector3();
+// trần FPS cho đỡ nóng máy: 30 khi cửa sổ đang focus, 10 khi không
+const FPS = 30, FPS_BLUR = 10;
 function loop(now) {
   if (!S) return;
-  const dt = Math.min((now - S.last) / 1000, .05), t = now / 1000; S.last = now;
+  // trừ hao 4ms: rAF lệch nhịp một chút thì không bị rớt sang frame sau
+  if (now - S.last < 1000 / (document.hasFocus() ? FPS : FPS_BLUR) - 4) { S.raf = requestAnimationFrame(loop); return; }
+  const dt = Math.min((now - S.last) / 1000, .1), t = now / 1000; S.last = now;
   const glow = .5 + .5 * Math.sin(t * 6);
   M.beacon.emissiveIntensity = (S.night ? .8 : .35) + glow * 1.5;
   const W = S.stage.clientWidth, H = S.stage.clientHeight;
