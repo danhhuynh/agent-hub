@@ -1,5 +1,5 @@
 import { MAIN_W, SIDE_W, WALK, SIDE_WALK, LOT_FRONT, DRIVE_W, ARM_SOLID, FADE, STOP_BACK, POOL, colX, slotDir, gateX,
-  ARMS, junctionsFor, roadSpan, lightAt, createTraffic, visibility } from '/site-street.js';
+  ARMS, junctionsFor, roadSpan, lightAt, createTraffic, paceIn, visibility } from '/site-street.js';
 
 export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, stepParticles, streetLamp, beamMat, glowing }) {
   const ROAD_Y = .06, WALK_Y = .12, CAR_SCALE = 1.35;
@@ -95,7 +95,8 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
     const p = geo.attributes.position, c = new Float32Array(p.count * 4);
     for (let i = 0; i < p.count; i++) c.set([1, 1, 1, Math.max(0, Math.min(1, alpha(p.getX(i), p.getZ(i))))], i * 4);
     geo.setAttribute('color', new THREE.BufferAttribute(c, 4));
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: mat.color, roughness: mat.roughness, vertexColors: true, transparent: true, depthWrite: false }));
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ roughness: mat.roughness, vertexColors: true, transparent: true, depthWrite: false }));
+    m.material.color = mat.color;
     m.renderOrder = order; m.userData.own = true; g.add(m);
   }
   const slab = (batch, mat, x0, x1, z0, z1, top, thick) => {
@@ -212,7 +213,7 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
     for (const kind of ['car', 'truck']) free[kind] = Array.from({ length: POOL[kind] }, () => { const c = pooled(kind); g.add(c); return c; });
     g.userData = { particles: [] };
 
-    function sync(dt, t, night) {
+    function sync(dt, t, lit, wet) {
       for (const [id, m] of used) if (!traffic.cars.some(c => c.id === id)) { used.delete(id); m.visible = false; free[m.userData.kind].push(m); }
       for (const c of traffic.cars) {
         let m = used.get(c.id);
@@ -228,21 +229,21 @@ export default function createRoads({ THREE, M, std, mesh, box, rod, V, spawn, s
         u.id = c.id; m.rotation.y = Math.atan2(c.hx, c.hz);
         for (const [src, copy] of u.copies) { copy.opacity = k; if (copy.emissive && src !== u.paint) copy.emissiveIntensity = src.emissiveIntensity; }
         for (const o of u.meshes) o.castShadow = k > .6;
-        for (const b of u.beams) b.visible = night && k > .85;
+        for (const b of u.beams) b.visible = lit && k > .85;
         const moving = Math.min(1, Math.abs(c.v));
         u.chassis.position.y = Math.abs(Math.sin(t * 17 + u.ph)) * .015 * moving;
         u.chassis.rotation.set(Math.cos(t * 11 + u.ph) * .015 * moving, 0, Math.sin(t * 8.5 + u.ph) * .022 * moving);
         for (const w of u.wheels) w.rotation.z -= c.v / u.radius * dt;
         if (u.drum) u.drum.rotation.x += (c.state === 'park' ? 6.5 : 2.6) * dt;
         if (k > .9 && c.v > .5 && (u.puffT += dt) > .8 && g.userData.particles.length < 24) {
-          u.puffT = 0; spawn(g, V(c.x - c.hx * (c.half + .05), ROAD_Y + .16, c.z - c.hz * (c.half + .05)), 'puff');
+          u.puffT = 0; spawn(g, V(c.x - c.hx * (c.half + .05), ROAD_Y + .16, c.z - c.hz * (c.half + .05)), wet > .4 ? 'water' : 'puff');
         }
       }
     }
     for (let i = 0; i < 400; i++) traffic.update(.05);
 
     return { g, cols, traffic,
-      update(dt, t, night) { traffic.update(dt); setLights(lights, traffic.t); sync(dt, t, night); stepParticles(g, dt); },
+      update(dt, t, lit, weather) { traffic.pace = paceIn(weather.rain); traffic.update(dt); setLights(lights, traffic.t); sync(dt, t, lit, weather.wet); stepParticles(g, dt); },
       dispose() { g.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.userData.own) o.material.dispose(); o.userData.copies?.forEach(m => m.dispose()); }); for (const s of lights) for (const a of Object.values(s.mats)) for (const m of Object.values(a)) { m.lens.dispose(); m.halo.dispose(); } } };
   }
   return { build };

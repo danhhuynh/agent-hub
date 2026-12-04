@@ -126,10 +126,12 @@ export function visitPlan(slot, cols) {
 const SPEED = { car: 2, truck: 1.5 }, ACCEL = 2.4, BRAKE = 5, BACK_SPEED = .7, PARK_TIME = 6;
 const LOOK = 1.7, GAP = .22, NEAR = .3, MAX_CARS = 9, MAX_VISITS = 2;
 export const POOL = { car: MAX_CARS, truck: MAX_VISITS + 1 };
+const RAIN_DRAG = .45;
+export const paceIn = rain => 1 - rain * RAIN_DRAG;
 
 export function createTraffic(cols, rnd = Math.random) {
   const routes = throughRoutes(cols);
-  const T = { t: 0, cars: [], inside: junctionsFor(cols).map(() => new Map()), busy: new Map(), spawnIn: 0, nextId: 1 };
+  const T = { t: 0, pace: 1, cars: [], inside: junctionsFor(cols).map(() => new Map()), busy: new Map(), spawnIn: 0, nextId: 1 };
   const place = c => Object.assign(c, pointAt(c.route, c.s));
   const clearAt = (x, z, d) => !T.cars.some(c => c.state !== 'park' && Math.hypot(c.x - x, c.z - z) < d);
   const add = (kind, route, extra) => {
@@ -205,12 +207,13 @@ export function createTraffic(cols, rnd = Math.random) {
     if (c.state === 'park') { if ((c.wait += dt) >= PARK_TIME) { c.state = 'wait'; c.v = 0; } return true; }
     if (c.state === 'wait') { if (laneClear(c, c.plan.zone)) c.state = 'back'; return true; }
     if (c.state === 'back') {
-      c.v = -BACK_SPEED; c.s -= BACK_SPEED * dt;
+      const back = BACK_SPEED * T.pace;
+      c.v = -back; c.s -= back * dt;
       if (c.s <= c.plan.sBack) { release(c); c.route = c.plan.exit; c.s = 0; c.v = 0; c.state = 'drive'; c.done = true; }
       place(c); return true;
     }
     const free = room(c);
-    c.v = Math.max(0, Math.min(c.v + ACCEL * dt, SPEED[c.kind], Math.sqrt(2 * BRAKE * free)));
+    c.v = Math.max(0, Math.min(c.v + ACCEL * dt, SPEED[c.kind] * T.pace, Math.sqrt(2 * BRAKE * free)));
     const move = Math.min(c.v * dt, free);
     c.s += move; place(c);
     if (c.s < c.route.len - .001) return true;

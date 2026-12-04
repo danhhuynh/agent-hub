@@ -47,6 +47,25 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 
 To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=hut` shows the rest hut, with one worker who walks in a few seconds after loading. `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
+#### Weather
+The sky changes every five minutes. The kind is derived from the clock, so reloading or opening a second tab shows the same weather.
+
+| Weather | Chance | What you see |
+|---|---|---|
+| ☀️ Clear (`clear`) | 55% | The plain day or night scene |
+| ☁️ Overcast (`overcast`) | 15% | A grey sky and weak sun |
+| 🌦️ Drizzle (`drizzle`) | 10% | Thin, sparse rain |
+| 🌧️ Rain (`rain`) | 9% | Steady rain, splashes, the ground darkens and puddles form |
+| ⛈️ Downpour (`heavy`) | 6% | Dense slanting rain under a dark sky; lamps and headlights come on |
+| 🌩️ Thunderstorm (`thunder`) | 4% | Downpour with lightning |
+| 🌀 Storm (`storm`) | 1% | Near-sideways rain, lightning, flying leaves, swinging signs and workers leaning into the wind |
+
+Work carries on in any weather: each worker keeps the same job and puts on a raincoat, and only those sitting in the rest hut, under its roof, take it off. In heavy weather they drip, dust turns to mud and traffic slows down. Rain stops gradually and the ground takes a couple of minutes to dry. Lightning flashes are several seconds apart, and are switched off when your system asks for reduced motion. There is no sound.
+
+![Workers in raincoats during a downpour](docs/site-weather/raincoats.jpg)
+
+The **Trời** menu next to the day/night button pins one kind of weather, or goes back to automatic. For a preview, add `weather=` to the URL, for example http://localhost:4777/?demo&weather=storm#/dash/site.
+
 When a session changes state, its worker walks over to the new spot, and a new session walks into its zone. Apart from trips to the rest hut, workers stay in their own zone.
 
 ![Idle workers resting in the hut at the back of their lot](docs/site-hut/close.jpg)
@@ -119,6 +138,8 @@ Open http://localhost:4777 and add a project with **＋**.
 | `site-road.js` | The street in that view: road, junctions, traffic lights and vehicles |
 | `site-street.js` | Street logic with no rendering: lot layout, light timing and traffic simulation |
 | `site-actions.js` | What the workers do: one animation per job |
+| `site-weather.js` | Weather logic with no rendering: kinds, odds, the five-minute schedule and how wet the ground is |
+| `site-rain.js` | Rain, splashes, puddles, flying leaves and lightning |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is still nothing to install |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`. Forwards approval requests to the UI and blocks until you answer. |
 
