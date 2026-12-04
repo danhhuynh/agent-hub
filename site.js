@@ -25,7 +25,8 @@ const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, ...o });
 // ô của một công nhân trong lô, và giới hạn để cảnh không quá nặng
 // công nhân thu nhỏ cho cân với đồ vật xung quanh; mọi chỗ đặt root.scale phải dùng hằng này
 const WORKER_K = .8;
-const CELL_X = 3.3, CELL_Z = 2.9, ZONE_W = CELL_X - .3, ZONE_D = CELL_Z - .3, ZONE_X = .1, ZONE_Z = -.1,
+// ô rộng hơn vùng làm việc (ZONE) để các session trong lô có khoảng thở
+const CELL_X = 4.1, CELL_Z = 3.5, ZONE_W = 3, ZONE_D = 2.6, ZONE_X = .1, ZONE_Z = -.1,
   SEAT_X = -.4, SEAT_Z = .5,
   // dải sân phía sau mỗi lô, chừa chỗ cho nhà đang xây và máy móc
   YARD = 2.1,

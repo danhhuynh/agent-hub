@@ -5,7 +5,7 @@
 
 export const MAIN_W = 2.6, SIDE_W = 2, WALK = .45, SIDE_WALK = .35;
 export const LANE = .62, SIDE_LANE = .48;
-export const LOT_W = 9.6, LOT_GAP = SIDE_W + SIDE_WALK * 2, PITCH = LOT_W + LOT_GAP;
+export const LOT_W = 12, LOT_GAP = SIDE_W + SIDE_WALK * 2, PITCH = LOT_W + LOT_GAP;
 export const LOT_FRONT = MAIN_W / 2 + WALK;           // mép trước lô cách tim đường
 export const GATE_IN = .8, DRIVE_W = 1.5;             // cổng xe cách mép lô, bề ngang chừa cho lối xe vào
 export const CORE_COLS = 3;                           // đường luôn đủ chỗ cho 6 công trình
