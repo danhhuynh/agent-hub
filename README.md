@@ -47,6 +47,11 @@ A worker keeps a job for at least 20 seconds, and the view refreshes every 10, s
 
 To preview every job without waiting for real sessions, open http://localhost:4777/?demo#/dash/site (or pick some, for example `?demo=mortar,plaster`). `?demo=hut` shows the rest hut, with one worker who walks in a few seconds after loading. `?demo=lots` fills the street with six fake projects, and `?demo=lots:9,1,3` sets the number of sessions in each.
 
+#### Greenery
+Round-crowned trees, pines, flame trees and coconut palms grow around the site: small ones along both pavements of the main road, two in the back corners of each building lot beside a hedge of flowering shrubs, and a little park with a bench on every vacant lot. Each spot keeps the same plant across reloads. The crowns sway gently, bend harder as the wind picks up and darken in the rain.
+
+![Trees along the street and parks on vacant lots](docs/site-trees/day.jpg)
+
 #### Weather
 The sky changes every five minutes. The kind is derived from the clock, so reloading or opening a second tab shows the same weather.
 
@@ -139,6 +144,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
 | `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
 | `site-rig.js` | The tower crane and scaffolding in that view |
+| `site-garden.js` | Trees, shrubs, benches and how they sway in the wind |
 | `site-road.js` | The street in that view: road, junctions, traffic lights and vehicles |
 | `site-street.js` | Street logic with no rendering: lot layout, light timing and traffic simulation |
 | `site-actions.js` | What the workers do: one animation per job |
