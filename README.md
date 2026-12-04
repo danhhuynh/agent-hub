@@ -52,6 +52,11 @@ Round-crowned trees, pines, flame trees and coconut palms grow around the site: 
 
 ![Trees along the street and parks on vacant lots](docs/site-trees/day.jpg)
 
+#### Animals
+Every vacant lot has a dog and a cat, each with a kennel, and every building lot has one of the two roaming between the work zones and the back yard. They wander, sit looking around and doze off with floating `Z`s, cats more often than dogs. When it rains they run for cover: into the kennel, or under the rest hut's roof. The empty site keeps a single cat. Butterflies flutter over the parks and hedges and two flocks of birds cross the sky; both stay away at night and in the rain.
+
+![Dogs, cats, butterflies and birds on the site](docs/site-critters/day.jpg)
+
 #### Weather
 The sky changes every five minutes. The kind is derived from the clock, so reloading or opening a second tab shows the same weather.
 
@@ -145,6 +150,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
 | `site-rig.js` | The tower crane and scaffolding in that view |
 | `site-garden.js` | Trees, shrubs, benches and how they sway in the wind |
+| `site-critters.js` | Dogs, cats, kennels, butterflies and birds |
 | `site-road.js` | The street in that view: road, junctions, traffic lights and vehicles |
 | `site-street.js` | Street logic with no rendering: lot layout, light timing and traffic simulation |
 | `site-actions.js` | What the workers do: one animation per job |
