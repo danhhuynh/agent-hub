@@ -114,6 +114,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | `server.mjs` | Node stdlib HTTP server: project list, spawns `claude -p --output-format stream-json`, streams events to the browser as NDJSON, reads session history from `~/.claude/projects/*.jsonl` |
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
 | `site.js` | The construction site view: a native ES module, lazy-loaded by `index.html` |
+| `site-rig.js` | The tower crane and scaffolding in that view |
 | `site-road.js` | The street in that view: road, junctions, traffic lights and vehicles |
 | `site-street.js` | Street logic with no rendering: lot layout, light timing and traffic simulation |
 | `site-actions.js` | What the workers do: one animation per job |
