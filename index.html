@@ -1861,12 +1861,12 @@ function onMsg(j, m) {
     if (m.result) j.preview = m.result;
     endTurn(j);
     add(j, 'tfoot', `<span class="${m.is_error ? 'no' : 'ok'}">${m.is_error ? '✗ lỗi' : '✓ xong'}</span><span>${Math.round((m.duration_ms || 0) / 1000)}s</span><span>$${(m.total_cost_usd || 0).toFixed(3)}</span><span>${m.num_turns} lượt</span>`, true);
-    const denied = [...new Set((m.permission_denials || []).map(d => d.tool_name))];
-    if (denied.length) add(j, 'warn', `⚠ Bị chặn quyền: ${denied.join(', ')} — chạy server với PERM=bypassPermissions để cho phép.`);
+    const denied = [...new Set((m.permission_denials || []).filter(d => !j.asked?.has(d.tool_use_id)).map(d => d.tool_name))];
+    if (denied.length) add(j, 'warn', `⚠ Bị chặn quyền: ${denied.join(', ')} — đổi chế độ quyền (ví dụ Bypass) để cho phép.`);
   }
   if (m.type === 'stderr') add(j, 'err', m.text);
   if (m.type === 'stderr' && /EPERM/.test(m.text)) add(j, 'warn', '⚠ macOS chặn server đọc thư mục project (quyền Desktop). Khởi động lại server từ Terminal: cd ~/Desktop/agent-hub && node --watch server.mjs');
-  if (m.type === 'perm_request') { (j.perms ||= {})[m.id] = { m, node: permCard(j, m) }; j.waiting = true; j.preview = m.tool_name === 'AskUserQuestion' ? 'Claude đang hỏi' : `Chờ duyệt: ${m.tool_name}`; }
+  if (m.type === 'perm_request') { (j.perms ||= {})[m.id] = { m, node: permCard(j, m) }; (j.asked ||= new Set()).add(m.tool_use_id); j.waiting = true; j.preview = m.tool_name === 'AskUserQuestion' ? 'Claude đang hỏi' : `Chờ duyệt: ${m.tool_name}`; }
   if (m.type === 'perm_answer') {
     const p = j.perms?.[m.id];
     if (p) { p.node.classList.add('done'); p.node.querySelector('.pa').innerHTML = p.node.dataset.ask ? '<span class="ok">✓ Đã trả lời</span>' : m.allow ? '<span class="ok">✓ Đã cho phép</span>' : '<span class="no">✗ Đã từ chối</span>'; delete j.perms[m.id]; }
