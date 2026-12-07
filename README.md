@@ -26,7 +26,7 @@ The dashboard shows every Claude Code session touched in the last 60 minutes, in
 ![Dashboard](docs/dashboard.png)
 
 ### Construction site view
-**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a building lot fronting a main road, and each session is a chibi worker in their own zone, colored to match the session's avatar. The dot on each name tag shows the state at a glance: blue is running, grey is idle, and a pulsing amber `!` needs your approval.
+**Dashboard → Công trường** shows the same sessions as a little 3D construction site. Each project is a building lot fronting a main road, framed in its own pastel color with a candy-striped gate (smiley lamp tops and a string of bunting) and a pennant pole, and each session is a chibi worker in their own zone, colored to match the session's avatar. The dot on each name tag shows the state at a glance: blue is running, grey is idle, and a pulsing amber `!` needs your approval.
 
 While a session is running, the worker's job follows the latest tool it used since your last prompt:
 

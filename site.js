@@ -94,7 +94,13 @@ const M = {
   bulb: std(0xfef3c7, { emissive: 0xfbbf24, emissiveIntensity: .08, roughness: .15 }),
   head: std(0xfef9c3, { emissive: 0xfef08a, emissiveIntensity: .15, roughness: .1 }),
   cap: std(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: .15, roughness: .25 }),
+  ink: std(0x4a2c17, { roughness: .7 }),
 };
+const lotMats = new Map();
+const lotMatOf = h => lotMats.get(h) || lotMats.set(h, {
+  band: std(new THREE.Color().setHSL(h / 360, .85, .74), { emissive: new THREE.Color().setHSL(h / 360, .85, .5), emissiveIntensity: .18, roughness: .55 }),
+  deep: std(new THREE.Color().setHSL(h / 360, .72, .58), { roughness: .5, side: THREE.DoubleSide }) }).get(h);
+const BUNTING = [0xff8fab, 0xfde047, 0x86efac, 0x7dd3fc, 0xc4b5fd, 0xfdba74].map(c => std(c, { emissive: c, emissiveIntensity: .65, roughness: .6, side: THREE.DoubleSide }));
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 const beamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 const glowing = m => (m.userData.glow = true, m);
@@ -145,23 +151,34 @@ function roundedTile(w, d, thick, r) {
 }
 
 const lotDepth = rows => APRON + rows * CELL_Z + BACK;
-function buildLot(d, dir, vacant) {
+function buildLot(d, dir, vacant, h) {
   const w = LOT_W, g = new THREE.Group(), front = -dir * d / 2, back = dir * d / 2;
-  const gate = dir * (w / 2 - GATE_IN);
+  const gate = dir * (w / 2 - GATE_IN), lm = h == null ? null : lotMatOf(h);
   g.add(mesh(roundedTile(w, d, .12, .22), vacant ? M.meadow : M.ground, 0, .05, 0));
+  if (lm) g.add(mesh(roundedTile(w + .5, d + .5, .08, .45), M.ink, 0, .03, 0), mesh(roundedTile(w + .32, d + .32, .08, .36), lm.band, 0, .045, 0));
 
   g.add(box(w - .16, .012, APRON - .1, M.apron, 0, .104, front + dir * APRON / 2));
   g.add(box(DRIVE_W - .2, .014, 2.7, M.drive, gate, .106, front + dir * 1.37));
   for (const k of [-.24, .24]) g.add(box(.09, .016, 2.5, M.apron, gate + k, .107, front + dir * 1.3, false));
 
+  const fz = front + dir * .08;
   const rail = (a, b) => {
-    for (let i = 0, n = Math.ceil((b - a) / .9); i <= n; i++) g.add(mesh(new THREE.CylinderGeometry(.028, .032, .26, 8), M.white, a + (b - a) * i / n, .23, front + dir * .08));
-    for (const y of [.22, .32]) g.add(box(b - a, .028, .022, M.orange, (a + b) / 2, y, front + dir * .08, false));
+    if (!lm) {
+      for (let i = 0, n = Math.ceil((b - a) / .9); i <= n; i++) g.add(mesh(new THREE.CylinderGeometry(.028, .032, .26, 8), M.white, a + (b - a) * i / n, .23, fz));
+      for (const y of [.22, .32]) g.add(box(b - a, .028, .022, M.orange, (a + b) / 2, y, fz, false));
+      return;
+    }
+    for (let i = 0, n = Math.ceil((b - a) / .6); i <= n; i++) {
+      const x = a + (b - a) * i / n;
+      g.add(mesh(new THREE.CapsuleGeometry(.07, .2, 4, 12), i % 2 ? M.white : lm.band, x, .27, fz), ball(.045, M.yellow, x, .44, fz, false));
+    }
+    for (const y of [.22, .32]) g.add(mesh(new THREE.CylinderGeometry(.03, .03, b - a, 10).rotateZ(Math.PI / 2), lm.deep, (a + b) / 2, y, fz, false));
   };
   for (const [a, b] of [[-w / 2 + .14, gate - DRIVE_W / 2], [gate + DRIVE_W / 2, w / 2 - .14]]) if (b - a > .3) rail(a, b);
   for (const k of [-1, 1]) {
     const x = gate + k * (DRIVE_W / 2 + .02);
-    g.add(mesh(new THREE.CylinderGeometry(.055, .065, .56, 10), M.orange, x, .38, front + dir * .1), ball(.066, M.beacon, x, .71, front + dir * .1, false));
+    if (lm) g.add(gatePost(lm, dir, x, front + dir * .1));
+    else g.add(mesh(new THREE.CylinderGeometry(.055, .065, .56, 10), M.orange, x, .38, front + dir * .1), ball(.066, M.beacon, x, .71, front + dir * .1, false));
   }
 
   const bz = back - dir * .36;
@@ -172,7 +189,34 @@ function buildLot(d, dir, vacant) {
   g.add(cone(gate - dir * (DRIVE_W / 2 + .35), front + dir * 1.2, .2));
 
   g.userData = { w, d, dir, front, bar, particles: [], flyT: 0 };
+  if (lm) { flagPole(g, lm, -dir * (w / 2 - .22), fz); bunting(g, gate - DRIVE_W / 2 - .02, gate + DRIVE_W / 2 + .02, POST_H + .5, front + dir * .1); }
   return g;
+}
+const POST_H = 1.7, POLE_H = 2.6;
+function gatePost(lm, dir, x, z) {
+  const p = new THREE.Group(), out = -dir; p.position.set(x, .1, z);
+  p.add(mesh(new THREE.CylinderGeometry(.3, .34, .16, 20), M.ink, 0, .08, 0), mesh(new THREE.CapsuleGeometry(.2, POST_H - .2, 6, 20), lm.band, 0, POST_H / 2, 0));
+  for (const y of [.45, .85, 1.25]) p.add(mesh(new THREE.CylinderGeometry(.208, .208, .16, 20), M.white, 0, y, 0, false));
+  p.add(mesh(new THREE.CylinderGeometry(.28, .22, .12, 20), M.ink, 0, POST_H + .05, 0), ball(.26, M.beacon, 0, POST_H + .3, 0, false));
+  for (const k of [-1, 1]) p.add(ball(.04, M.eye, k * .09, POST_H + .34, out * .235, false), ball(.045, M.blush, k * .16, POST_H + .25, out * .2, false));
+  p.add(mesh(new THREE.TorusGeometry(.05, .016, 6, 12, Math.PI), M.mouth, 0, POST_H + .27, out * .25, false).rotateZ(Math.PI));
+  return p;
+}
+function flagPole(g, lm, x, z) {
+  g.add(mesh(new THREE.CylinderGeometry(.06, .075, POLE_H, 12), M.white, x, .1 + POLE_H / 2, z), mesh(new THREE.CylinderGeometry(.16, .18, .12, 14), M.ink, x, .16, z),
+    ball(.11, M.yellow, x, POLE_H + .2, z, false));
+  const pen = new THREE.Group(), tri = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(.75, -.2), new THREE.Vector2(0, -.42)]);
+  pen.position.set(x, POLE_H + .05, z); pen.scale.x = -Math.sign(x); pen.add(mesh(new THREE.ShapeGeometry(tri), lm.deep, .06, 0, 0, false)); g.add(pen);
+  (g.userData.sway ||= []).push({ crown: pen, ph: x });
+}
+function bunting(g, xa, xb, y, z) {
+  const at = t => V(lerp(xa, xb, t), y - .28 * 4 * t * (1 - t), z), n = 5, sway = g.userData.sway ||= [];
+  const flagGeo = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-.13, 0), new THREE.Vector2(.13, 0), new THREE.Vector2(0, -.3)]));
+  g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => at(i / 8))), 24, .022, 6), M.ink, 0, 0, 0, false));
+  for (let i = 0; i < n; i++) {
+    const f = new THREE.Group(); f.position.copy(at((i + .5) / n)); f.add(mesh(flagGeo, BUNTING[i % BUNTING.length], 0, 0, 0, false));
+    g.add(f); sway.push({ crown: f, ph: i * .9 });
+  }
 }
 function paintName(g, text) {
   const { dir, front } = g.userData, n = nameSign(text, NAME_MAX_W);
@@ -1343,7 +1387,7 @@ function build(groups) {
   groups.forEach((group, i) => {
     const slot = slots.get(group.key), cells = plan.cells[group.key], dir = slotDir(slot);
     const rows = rowsOf(group, cells), d = lotDepth(rows);
-    const t = { ...group, slot, w: LOT_W, d }, g = buildLot(d, dir);
+    const t = { ...group, slot, w: LOT_W, d }, g = buildLot(d, dir, false, hue(group.name));
     addYard(g, LOT_W, d, t.key);
     lotLife(g, t.key, slot, rows);
     paintName(g, t.name);
