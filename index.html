@@ -136,6 +136,7 @@
   #flist { flex:1; overflow:auto; padding:4px 6px 10px; }
   .fside.viewing #flist { flex:none; max-height:34%; border-bottom:1px solid var(--line); }
   .fside:not(.viewing) #fview { display:none; }
+  .fside.nolist .dh, .fside.nolist #flist { display:none; }
   .fgrp { padding:10px 10px 4px; font-size:10.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
   .fi { display:flex; align-items:center; gap:8px; padding:5px 4px 5px 8px; border-radius:7px; color:var(--mut); font:12px var(--mono); cursor:pointer; min-width:0; }
   .fi:hover { background:var(--hover); color:var(--fg); } .fi.on { background:var(--elev); color:var(--fg); }
@@ -979,7 +980,7 @@ function render() {
     renderLineage(j); renderTask(j); if (j.turn) turnSum(j.turn);
     const nf = j.files.size + j.refs.size;
     $('#filesBtn').hidden = !nf || filesOpen; $('#filesBtn').innerHTML = `${I('file')}Files <span class="cnt">${nf}</span>`;
-    $('#files').hidden = !nf || !filesOpen; if (nf && filesOpen) renderFiles(j);
+    $('#files').hidden = !(nf && filesOpen || openFile); $('#files').classList.toggle('nolist', !filesOpen); if (nf && filesOpen) renderFiles(j);
     const us = j.thread.querySelectorAll('.user'); $('#histBtn').hidden = !us.length || histOpen; $('#histBtn').innerHTML = `${I('list')}Lịch sử <span class="cnt">${us.length}</span>`;
     $('#hist').hidden = !us.length || !histOpen; if (us.length && histOpen) renderHist(us);
   }
@@ -1833,7 +1834,7 @@ $('#hlist').onclick = e => { const h = e.target.closest('[data-h]'); if (!h) ret
 const setFilesOpen = v => { filesOpen = v; store.set('filesOpen', v); render(); };
 const closeFile = () => { openFile = null; $('#files').classList.remove('viewing'); $('#fview').replaceChildren(); };
 $('#filesBtn').onclick = () => setFilesOpen(true);
-$('#filesClose').onclick = () => { closeFile(); setFilesOpen(false); };
+$('#filesClose').onclick = () => setFilesOpen(false);
 const copyText = async t => { await navigator.clipboard.writeText(t).catch(() => {
   const a = Object.assign(document.createElement('textarea'), { value: t }); document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); if (!ok) throw 0; }); };
 const flash = (b, msg) => { const o = b.innerHTML; b.textContent = msg; setTimeout(() => b.innerHTML = o, 1200); };
@@ -1867,7 +1868,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-pcop
 $('#fview').onclick = e => { const b = e.target.closest('.fcopy'); if (b) copyText(fileText).then(() => flash(b, 'Đã copy'), () => flash(b, 'Lỗi copy'));
   if (e.target.closest('.fclose')) { closeFile(); render(); } };
 async function showFile(j, f) {
-  openFile = f; filesOpen || setFilesOpen(true); $('#files').classList.add('viewing'); render();
+  openFile = f; $('#files').classList.add('viewing'); render();
   const v = $('#fview'); v.innerHTML = '<div class="empty">Đang tải…</div>';
   try {
     const r = await api(`/file?${qs({ path: j.path, f })}`); if (openFile !== f) return;
