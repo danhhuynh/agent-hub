@@ -22,7 +22,7 @@ const norm = k => { const s = String(k).toLowerCase().replace(/[^a-z0-9]/g, ''),
 const metaOf = (t, raw) => TYPES[t] || { label: raw, abbr: String(raw).replace(/[^a-z0-9]/gi, '').slice(0, 3).toUpperCase(), cat: 'other' };
 const str = v => v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
 
-function layout(env) {
+function parse(env) {
   const vpcs = new Map(), subnets = new Map(), all = [], byKey = new Map();
   for (const [raw, list] of Object.entries(env.resources || {})) {
     const t = norm(raw);
@@ -34,7 +34,7 @@ function layout(env) {
       for (const k of [`${raw}/${id}`, `${t}/${id}`, id, n.name, str(r.arn)]) if (k && !byKey.has(k)) byKey.set(k, n);
     }
   }
-  const nodes = all.filter(n => !HIDE.has(n.t)), boxes = [];
+  const nodes = all.filter(n => !HIDE.has(n.t));
   for (const n of nodes) {
     const sn = subnets.get(str(n.r.subnet)), az = Array.isArray(n.r.az) || n.r.multiAz ? '' : str(n.r.az || sn?.az);
     n.az = az; n.vpc = str(n.r.vpc || sn?.vpc); n.inVpc = !!(n.vpc || n.r.subnet || az);
@@ -43,7 +43,19 @@ function layout(env) {
       : n.inVpc ? ['VPC', '#c4b5fd', 'rgba(140,79,255,.22)'] : [EDGE_LANE.has(n.meta.cat) ? 'GLOBAL EDGE' : 'REGIONAL', '#a3b3c9', '#2c3b52'];
     n.azShort = az ? az.slice(-2) : Array.isArray(n.r.az) || n.r.multiAz ? 'Multi-AZ' : '';
   }
-  let y = 0;
+  const shown = new Set(nodes), edges = [];
+  const find = ref => { const s = str(ref); return byKey.get(s) || byKey.get(s.slice(s.indexOf('/') + 1)); };
+  for (const e of env.edges || []) { const a = find(e.from), b = find(e.to); if (a && b && a !== b && shown.has(a) && shown.has(b)) edges.push({ a, b, label: str(e.label) }); }
+  const routes = (env.routes || []).map((rt, i) => {
+    const steps = (Array.isArray(rt.hops) ? rt.hops : []).map(h => [h].flat().map(x => typeof x === 'string' ? { ref: x } : x && typeof x === 'object' ? x : {}))
+      .map(hs => { const ns = hs.map(h => find(h.ref)); return { nodes: ns.filter(n => n && shown.has(n)), labels: hs.map((h, k) => ns[k]?.name || str(h.ref)), note: hs.map(h => str(h.note)).filter(Boolean).join(' · ') }; });
+    return { name: str(rt.name) || `Request ${i + 1}`, desc: str(rt.desc), color: ROUTE_COLORS[i % ROUTE_COLORS.length], steps, path: steps.filter(st => st.nodes.length) };
+  }).filter(rt => rt.steps.length);
+  return { all, nodes, edges, routes, vpcs };
+}
+
+function place(nodes, vpcs) {
+  const boxes = []; let y = 0;
   const lane = (title, list) => { if (!list.length) return;
     list.forEach((n, i) => { n.x = (i % WRAP) * (W + GX); n.y = y + Math.floor(i / WRAP) * (H + GY); });
     const rows = Math.ceil(list.length / WRAP), cols = Math.min(list.length, WRAP);
@@ -67,21 +79,7 @@ function layout(env) {
     y = ty - GY + 120;
   }
   lane('Dịch vụ ngoài VPC', out.filter(n => !EDGE_LANE.has(n.meta.cat)));
-  const shown = new Set(nodes), edges = [];
-  const find = ref => { const s = str(ref); return byKey.get(s) || byKey.get(s.slice(s.indexOf('/') + 1)); };
-  for (const e of env.edges || []) { const a = find(e.from), b = find(e.to); if (a && b && a !== b && shown.has(a) && shown.has(b)) edges.push({ a, b, label: str(e.label) }); }
-  for (const e of edges) e.p = curve(e.a, e.b);
-  const routes = (env.routes || []).map((rt, i) => {
-    const steps = (Array.isArray(rt.hops) ? rt.hops : []).map(h => [h].flat().map(x => typeof x === 'string' ? { ref: x } : x && typeof x === 'object' ? x : {}))
-      .map(hs => { const ns = hs.map(h => find(h.ref)); return { nodes: ns.filter(n => n && shown.has(n)), labels: hs.map((h, k) => ns[k]?.name || str(h.ref)), note: hs.map(h => str(h.note)).filter(Boolean).join(' · ') }; });
-    return { name: str(rt.name) || `Request ${i + 1}`, desc: str(rt.desc), color: ROUTE_COLORS[i % ROUTE_COLORS.length], steps, path: steps.filter(st => st.nodes.length) };
-  }).filter(rt => rt.steps.length);
-  if (routes.length && nodes.length) {
-    const x1 = Math.min(...nodes.map(n => n.x)), x2 = Math.max(...nodes.map(n => n.x + W)), y1 = Math.min(...nodes.map(n => n.y), ...boxes.map(b => b.y));
-    nodes.unshift({ user: true, meta: { label: 'Request từ Internet', abbr: 'WWW', cat: 'user' }, name: 'Request vào', sub: '', azShort: '', pill: ['INTERNET', '#c7d2fe', 'rgba(59,72,204,.35)'],
-      x: (x1 + x2 - W) / 2, y: y1 - H - 70, r: {} });
-  }
-  return { all, nodes, boxes, edges, routes };
+  return boxes;
 }
 
 function curve(a, b) {
@@ -97,11 +95,19 @@ const fit = (c, s, max) => { if (c.measureText(s).width <= max) return s; while 
 
 export function mapView(host, env, esc) {
   host.innerHTML = `<canvas></canvas><div class="am-tools"><button type="button" data-z="1.25" title="Phóng to">+</button><button type="button" data-z="0.8" title="Thu nhỏ">−</button><button type="button" data-z="0" title="Vừa khung">⤢</button><button type="button" data-play title="Dừng / chạy minh hoạ traffic">⏸</button></div>
-    <div class="am-legend"><span><i class="pk"></i>Request đang đi</span><span>① ② ③ thứ tự chặng</span><span>ĐÍCH: nơi request dừng</span><span>Tài nguyên không thuộc luồng được làm mờ</span></div><aside class="am-drawer" hidden></aside>`;
+    <div class="am-legend"><span><i class="pk"></i>Request đang đi</span><span>① ② ③ thứ tự chặng</span><span>ĐÍCH: nơi request dừng</span><span>Chỉ hiện tài nguyên request đi qua</span></div><aside class="am-drawer" hidden></aside>`;
   const cv = host.querySelector('canvas'), c = cv.getContext('2d'), drawer = host.querySelector('.am-drawer');
-  const { all, nodes, boxes, edges, routes } = layout(env), user = nodes.find(n => n.user);
+  const { all, nodes: base, edges: links, routes, vpcs } = parse(env);
+  const user = { user: true, meta: { label: 'Request từ Internet', abbr: 'WWW', cat: 'user' }, name: 'Request vào', sub: '', azShort: '', pill: ['INTERNET', '#c7d2fe', 'rgba(59,72,204,.35)'], r: {} };
+  let nodes = base, boxes = [], edges = [];
+  const arrange = keep => {
+    nodes = keep ? base.filter(n => keep.has(n)).sort((a, b) => keep.get(a) - keep.get(b)) : base.slice(); boxes = place(nodes, vpcs);
+    const on = new Set(nodes); edges = links.filter(e => on.has(e.a) && on.has(e.b)); for (const e of edges) e.p = curve(e.a, e.b);
+    if (!keep || !nodes.length) return;
+    const x1 = Math.min(...nodes.map(n => n.x)), x2 = Math.max(...nodes.map(n => n.x + W)), y1 = Math.min(...nodes.map(n => n.y), ...boxes.map(b => b.y));
+    Object.assign(user, { x: (x1 + x2 - W) / 2, y: y1 - H - 70 }); nodes.unshift(user);
+  };
   let cam = { x: 0, y: 0, k: 1 }, sel = null, hover = null, drag = null, play = routes.length > 0, raf = 0, last = 0, spawn = 0, packets = [], route = null, segs = [], step = new Map();
-  if (!routes.length) host.querySelector('[data-play]').hidden = host.querySelector('.am-legend').hidden = true;
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const tick = ts => {
     raf = 0; if (!host.isConnected) return;
@@ -114,9 +120,11 @@ export function mapView(host, env, esc) {
     if (play && !raf) { last = 0; raf = requestAnimationFrame(tick); } if (!play) { cancelAnimationFrame(raf); raf = 0; packets = []; draw(); } };
   const setRoute = i => {
     route = routes[i] || null; packets = []; segs = []; step = new Map();
+    arrange(route && new Map(route.path.flatMap((st, k) => st.nodes.map(n => [n, k])).reverse())); if (sel && !nodes.includes(sel)) select(null);
+    host.querySelector('.am-legend').hidden = host.querySelector('[data-play]').hidden = !route;
     if (route) { user.sub = route.name; let prev = [user];
       route.path.forEach((st, k) => { st.nodes.forEach(n => step.set(n, k)); prev.forEach(a => st.nodes.forEach(b => segs.push({ a, b, p: curve(a, b) }))); prev = st.nodes; }); }
-    run(true); draw();
+    fitView(); run(true);
   };
   const fitView = () => {
     if (!nodes.length) return draw();
@@ -157,7 +165,6 @@ export function mapView(host, env, esc) {
       c.restore(); }
     for (const n of nodes) {
       const s = n === sel, hv = n === hover, col = COLOR[n.meta.cat] || COLOR.other;
-      c.globalAlpha = route && !n.user && !step.has(n) ? 0.28 : 1;
       c.save(); c.fillStyle = '#1b2534'; c.strokeStyle = route && step.has(n) && !s ? route.color : s ? '#ff9900' : hv ? '#6882a6' : '#324158'; c.lineWidth = s ? 2.5 : hv ? 1.8 : 1.4;
       if (s) { c.shadowColor = 'rgba(255,153,0,.35)'; c.shadowBlur = 14; }
       rr(c, n.x, n.y, W, H, 10); c.fill(); c.stroke(); c.restore();
@@ -168,7 +175,6 @@ export function mapView(host, env, esc) {
       c.fillStyle = '#8b9bb4'; c.font = '10.5px ui-monospace, monospace'; c.fillText(fit(c, n.sub || n.meta.label, W - 64), n.x + 54, n.y + 46);
       if (route && step.has(n)) { const k = step.get(n), t = `${k + 1}${k === route.path.length - 1 ? ' · ĐÍCH' : ''}`, f = '800 10px Inter, sans-serif'; c.font = f;
         badge(n.x + W - c.measureText(t).width - 28, n.y - 10, t, route.color, '#0f1622', f); }
-      c.globalAlpha = 1;
     }
   }
 
@@ -199,6 +205,6 @@ export function mapView(host, env, esc) {
   cv.onwheel = e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); };
   cv.ondblclick = fitView;
   const ro = new ResizeObserver(() => draw()); ro.observe(host);
-  fitView(); setRoute(routes.length ? 0 : -1);
+  setRoute(routes.length ? 0 : -1);
   return { destroy: () => { ro.disconnect(); play = false; cancelAnimationFrame(raf); }, showList, setRoute, routes };
 }
