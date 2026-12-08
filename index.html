@@ -973,6 +973,7 @@ function render() {
 }
 
 let forkDraft = null;
+const setTitle = (j, t) => { j.title = t; for (const s of [infoOf(j.path, j.sid), recent.find(x => x.id === j.sid)]) if (s) s.title = t; };
 const infoOf = (path, sid) => sessionLists[path]?.find(s => s.id === sid);
 const parentOf = j => j.fork?.parent || infoOf(j.path, j.sid)?.parent;
 const kidsOf = (path, sid) => { const m = new Map((sessionLists[path] || []).filter(s => s.parent === sid).map(s => [s.id, [s.title, s.kind === 'link']]));
@@ -1386,7 +1387,7 @@ $('#backBtn').onclick = () => go({ name: 'project', path: view.job.path });
 $('#dTitle').onclick = () => { const el = $('#dTitle'), j = view.job; if (!j?.sid || el.isContentEditable) return;
   el.contentEditable = 'plaintext-only'; el.focus(); getSelection().selectAllChildren(el);
   const done = async ok => { el.onblur = el.onkeydown = null; el.contentEditable = 'false'; const t = el.textContent.trim();
-    if (ok && t && t !== j.title) { const r = await api('/title', 'POST', { sid: j.sid, title: t }); j.title = r.title; const s = sessionLists[j.path]?.find(x => x.id === j.sid); if (s) s.title = r.title; }
+    if (ok && t && t !== j.title) { const r = await api('/title', 'POST', { sid: j.sid, title: t }); setTitle(j, r.title); }
     render(); };
   el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } else if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
   el.onblur = () => done(true); };
@@ -1830,7 +1831,7 @@ async function showFile(j, f) {
 }
 
 function onMsg(j, m) {
-  if (m.type === 'title') { j.title = m.title; const s = sessionLists[j.path]?.find(x => x.id === j.sid); if (s) s.title = m.title; return render(); }
+  if (m.type === 'title') { setTitle(j, m.title); return render(); }
   const model = m.subtype === 'init' ? m.model : m.type === 'assistant' && m.message?.model;
   if (model && j.turn && !model.startsWith('<')) j.turn.steps.querySelector('.smodel').textContent = model.replace(/^claude-/, '');
   if (m.type === 'system' && m.subtype === 'init') {
