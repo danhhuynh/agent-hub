@@ -400,7 +400,7 @@ const handle = async (req, res) => {
   if (route === 'POST /perm') {
     const b = await body(req), j = jobs.get(b.job);
     if (!j || j.status !== 'running') return json(res, { allow: false, message: 'Unknown job' });
-    const id = randomUUID(), m = { type: 'perm_request', id, tool_name: b.tool_name, input: b.input };
+    const id = randomUUID(), m = { type: 'perm_request', id, tool_name: b.tool_name, input: b.input, tool_use_id: b.tool_use_id };
     perms.set(id, { job: j, res, m }); emit(j, m);
     return;
   }

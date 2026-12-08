@@ -18,8 +18,8 @@ createInterface({ input: process.stdin }).on('line', async line => {
     name: 'approve', description: 'Ask the Agent Hub user to allow or deny a tool call',
     inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] } }] } });
   if (m.method === 'tools/call') {
-    const { tool_name, input } = m.params.arguments;
-    let d; try { d = await ask({ job: process.env.HUB_JOB, tool_name, input }); } catch (e) { d = { allow: false, message: `Agent Hub unreachable: ${e.message}` }; }
+    const { tool_name, input, tool_use_id } = m.params.arguments;
+    let d; try { d = await ask({ job: process.env.HUB_JOB, tool_name, input, tool_use_id }); } catch (e) { d = { allow: false, message: `Agent Hub unreachable: ${e.message}` }; }
     const out = d.allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: d.message || 'Denied by the user in Agent Hub' };
     return send({ id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } });
   }
