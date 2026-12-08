@@ -155,7 +155,6 @@ Open http://localhost:4777 and add a project with **＋**.
 | --- | --- | --- |
 | `PORT` | `4777` | HTTP port |
 | `ROOT` | `~/Desktop` | Folder whose subfolders are suggested when adding a project |
-| `AWS_READ_PROFILE_RE` | `-read$` | Pattern an AWS profile must match to be saved for an environment, so only read-only profiles are used |
 | `PERM` | `acceptEdits` | Claude permission mode. Edits are auto-allowed and everything else asks in the UI. `bypassPermissions` skips asking. |
 
 ## How it works
@@ -175,13 +174,13 @@ Open http://localhost:4777 and add a project with **＋**.
 | `site-actions.js` | What the workers do: one animation per job |
 | `site-weather.js` | Weather logic with no rendering: kinds, odds, the five-minute schedule and how wet the ground is |
 | `site-rain.js` | Rain, splashes, puddles, flying leaves and lightning |
-| `aws.js` | The AWS view of a project (**AWS** button in the project header): one tab per environment, a banner with the snapshot's age, and a form to add or edit an environment (name, git branch, read-only profile suggested from `~/.aws/config`, account, regions, tag filter) |
+| `aws.js` | The AWS view of a project (**AWS** button in the project header): one tab per environment, a banner with the snapshot's age, and a form to add or edit an environment (name and git branch; profile, account and regions are filled in by Claude when it syncs) |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is still nothing to install |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`. Forwards approval requests to the UI and blocks until you answer. |
 
 Agent Hub keeps its local state in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `uploads/`, `workspace/`, `aws-infra/`.
 
-`aws-infra/<project>.json` is a local snapshot of a project's AWS infrastructure, split by environment (`staging`, `production`, …). Each environment has its own git branch, account, read-only profile, regions, tag filter, resources, links between them, notes and `lastSync`. It stays on your machine because it describes your own accounts. `GET /aws?path=<project>&env=<name>` lists the environments and returns one of them (by default the one whose branch matches the project's current branch) with `ageDays` and `stale` (no sync yet, or older than `meta.staleAfterDays`, default 7). `POST /aws/env` adds or edits an environment, `DELETE /aws/env` removes one, and `GET /aws/profiles` lists the read-only profile names found in `~/.aws/config`.
+`aws-infra/<project>.json` is a local snapshot of a project's AWS infrastructure, split by environment (`staging`, `production`, …). Each environment has its own git branch, account, read-only profile, regions, tag filter, resources, links between them, notes and `lastSync`. It stays on your machine because it describes your own accounts. `GET /aws?path=<project>&env=<name>` lists the environments and returns one of them (by default the one whose branch matches the project's current branch) with `ageDays` and `stale` (no sync yet, or older than `meta.staleAfterDays`, default 7). `POST /aws/env` adds or edits an environment (name and branch) and `DELETE /aws/env` removes one.
 
 ## Security notes
 

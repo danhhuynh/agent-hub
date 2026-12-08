@@ -115,7 +115,6 @@ const TASKS = new URL('./tasks.json', import.meta.url).pathname;
 const loadTasks = () => existsSync(TASKS) ? JSON.parse(readFileSync(TASKS)) : {};
 const saveTasks = t => writeFileSync(TASKS, JSON.stringify(t, null, 1));
 const AWS_DIR = new URL('./aws-infra', import.meta.url).pathname;
-const AWS_READ_RE = new RegExp(process.env.AWS_READ_PROFILE_RE || '-read$');
 const awsFile = p => join(AWS_DIR, `${p.replace(/[^a-zA-Z0-9]/g, '-')}.json`);
 const loadAws = p => rjson(awsFile(p)).envs || {};
 const saveAws = (p, envs) => (mkdirSync(AWS_DIR, { recursive: true }), writeFileSync(awsFile(p), JSON.stringify({ envs }, null, 1)), envs);
@@ -127,19 +126,10 @@ const awsView = (p, want) => { const envs = loadAws(p), names = Object.keys(envs
   return { branch, env, envs: names.map(name => { const e = awsEnv(envs[name]);
       return { name, branch: e.branch, account: e.meta.account, profile: e.meta.profile, regions: e.meta.regions, lastSync: e.meta.lastSync, ageDays: e.ageDays, stale: e.stale }; }),
     data: env && awsEnv(envs[env]) }; };
-const awsProfiles = () => { let t = ''; try { t = readFileSync(join(homedir(), '.aws', 'config'), 'utf8'); } catch {}
-  return [...t.matchAll(/^\[(?:profile\s+)?([^\]\s]+)\]/gm)].map(m => m[1]).filter(n => n !== 'sso-session' && AWS_READ_RE.test(n)); };
-const awsEnvInput = b => { const name = String(b.name || '').trim().toLowerCase(), profile = String(b.profile || '').trim(), branch = String(b.branch || '').trim(),
-    account = String(b.account || '').trim(), tag = String(b.filter?.tag || '').trim(), stale = Number(b.staleAfterDays ?? 7),
-    regions = (Array.isArray(b.regions) ? b.regions : String(b.regions || '').split(/[\s,]+/)).map(r => String(r).trim()).filter(Boolean);
+const awsEnvInput = b => { const name = String(b.name || '').trim().toLowerCase(), branch = String(b.branch || '').trim();
   if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(name)) return { error: 'Tên môi trường chỉ gồm a-z, 0-9, dấu gạch (tối đa 31 ký tự)' };
-  if (!/^[\w.+-]{1,64}$/.test(profile) || !AWS_READ_RE.test(profile)) return { error: `Profile phải là profile chỉ đọc (khớp ${AWS_READ_RE.source})` };
   if (branch && !/^[\w./-]{1,100}$/.test(branch)) return { error: 'Tên nhánh không hợp lệ' };
-  if (account && !/^\d{12}$/.test(account)) return { error: 'Account ID gồm 12 chữ số' };
-  if (!regions.length || regions.some(r => !/^[a-z]{2}(-[a-z]+)+-\d$/.test(r))) return { error: 'Cần ít nhất một region hợp lệ, ví dụ ap-northeast-1' };
-  if (tag && !/^[^=\s]{1,128}=[^\n]{0,256}$/.test(tag)) return { error: 'Tag lọc theo dạng Key=Value' };
-  if (!Number.isInteger(stale) || stale < 1 || stale > 365) return { error: 'Số ngày coi là cũ từ 1 đến 365' };
-  return { name, branch, meta: { account, profile, regions, filter: tag ? { tag } : {}, staleAfterDays: stale } }; };
+  return { name, branch }; };
 const lastBlock = (file, tag) => { try { for (const m of jl(slice(file, 512e3, true)).reverse()) {
   if (m.type !== 'assistant' || m.isSidechain || !Array.isArray(m.message?.content)) continue;
   const b = m.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').match(new RegExp('```' + tag + '[ \\t]*\\n([\\s\\S]*?)```'));
@@ -336,7 +326,6 @@ const handle = async (req, res) => {
   if (route === 'GET /projects') return json(res, load().map(p => ({ ...p, branch: branchOf(p.path) })));
   if (route === 'GET /dirs') { const q = url.searchParams.get('q'); let dir = null; try { dir = q?.trim() && realpathSync(expand(q)); } catch {}
     return json(res, { dir: dir && isDir(dir) ? dir : null, subs: subdirs(q) }); }
-  if (route === 'GET /aws/profiles') return json(res, { profiles: awsProfiles(), pattern: AWS_READ_RE.source });
   if (route === 'GET /suggest') return json(res, suggest().filter(p => !load().some(x => x.path === p)));
 
   if (route === 'POST /projects') {
@@ -386,7 +375,7 @@ const handle = async (req, res) => {
     const v = awsEnvInput(b); if (v.error) return json(res, v, 400);
     const rn = Object.hasOwn(envs, b.rename ?? '') ? b.rename : null, old = envs[rn ?? v.name] || {};
     if (rn && rn !== v.name) { if (Object.hasOwn(envs, v.name)) return json(res, { error: 'Tên môi trường đã có' }, 409); delete envs[rn]; }
-    envs[v.name] = { ...old, branch: v.branch, meta: { ...old.meta, ...v.meta } };
+    envs[v.name] = { ...old, branch: v.branch };
     saveAws(b.path, envs); return json(res, awsView(b.path, v.name));
   }
 
