@@ -177,7 +177,9 @@ Open http://localhost:4777 and add a project with **＋**.
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is still nothing to install |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`. Forwards approval requests to the UI and blocks until you answer. |
 
-Agent Hub keeps its local state in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `uploads/`, `workspace/`.
+Agent Hub keeps its local state in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `uploads/`, `workspace/`, `aws-infra/`.
+
+`aws-infra/<project>.json` is a local snapshot of a project's AWS infrastructure (account, read-only profile, regions, resources, links between them, notes and `lastSync`). It stays on your machine because it describes your own accounts. `GET /aws?path=<project>` returns it with `exists`, `ageDays` and `stale` (no sync yet, or older than `meta.staleAfterDays`, default 7).
 
 ## Security notes
 

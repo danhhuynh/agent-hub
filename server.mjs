@@ -114,6 +114,11 @@ const loadForks = () => existsSync(FORKS) ? JSON.parse(readFileSync(FORKS)) : {}
 const TASKS = new URL('./tasks.json', import.meta.url).pathname;
 const loadTasks = () => existsSync(TASKS) ? JSON.parse(readFileSync(TASKS)) : {};
 const saveTasks = t => writeFileSync(TASKS, JSON.stringify(t, null, 1));
+const AWS_DIR = new URL('./aws-infra', import.meta.url).pathname;
+const awsEmpty = () => ({ meta: { account: '', profile: '', regions: [], filter: {}, lastSync: null, staleAfterDays: 7 }, resources: {}, edges: [], notes: [], layout: {} });
+const loadAws = p => { const e = awsEmpty(), f = join(AWS_DIR, `${p.replace(/[^a-zA-Z0-9]/g, '-')}.json`), exists = existsSync(f), d = exists ? rjson(f) : {}, meta = { ...e.meta, ...d.meta };
+  const ageDays = meta.lastSync ? (Date.now() - Date.parse(meta.lastSync)) / 864e5 : null;
+  return { ...e, ...d, meta, exists, ageDays, stale: ageDays === null || ageDays > meta.staleAfterDays }; };
 const lastBlock = (file, tag) => { try { for (const m of jl(slice(file, 512e3, true)).reverse()) {
   if (m.type !== 'assistant' || m.isSidechain || !Array.isArray(m.message?.content)) continue;
   const b = m.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').match(new RegExp('```' + tag + '[ \\t]*\\n([\\s\\S]*?)```'));
@@ -341,8 +346,9 @@ const handle = async (req, res) => {
     if (!s || !['todo', 'doing', 'done'].includes(b.status)) return json(res, { error: 'Không tìm thấy bước' }, 404);
     s.status = b.status; saveTasks(ts); return json(res, { root: b.root, ...ts[b.root] });
   }
-  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks') {
+  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /aws') {
     if (!load().some(p => p.path === q.path)) return json(res, { error: 'unknown project' }, 400);
+    if (route === 'GET /aws') return json(res, loadAws(q.path));
     if (route === 'GET /sessions') return json(res, listSessions(q.path));
     if (route === 'GET /tasks') return json(res, Object.entries(loadTasks()).filter(([, t]) => t.path === q.path).map(([root, t]) => ({ root, ...t })));
     if (!/^[\w-]+$/.test(q.id || '')) return json(res, { error: 'bad id' }, 400);
