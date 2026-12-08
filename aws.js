@@ -103,8 +103,7 @@ function flows() {
   if (!rs.length) return box.innerHTML = '<p class="hint">Snapshot chưa có luồng request. Bấm Đồng bộ để Claude tách luồng theo từng domain/path đầu vào.</p>';
   const i = Math.min(st.route ?? 0, rs.length - 1), r = rs[i];
   map.setRoute(i);
-  box.innerHTML = `<div class="af-list">${rs.map((x, k) => `<button type="button" data-route="${k}" class="${k === i ? 'on' : ''}" style="--c:${x.color}"><i></i><b>${esc(x.name)}</b>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</button>`).join('')}<button type="button" data-route="-1" class="${r ? '' : 'on'}" style="--c:#8b9bb4"><i></i><b>Toàn bộ hạ tầng</b></button></div>
-    ${r ? `<ol class="af-steps" style="--c:${r.color}"><li><span>VÀO</span><b>${esc(r.name)}</b></li>${r.steps.map((s, k) => `<li class="${s.nodes.length ? '' : 'miss'}"><span>${k + 1}${k === r.steps.length - 1 ? ' · ĐÍCH' : ''}</span><b>${s.labels.map(esc).join(' / ')}</b>${s.note ? `<small>${esc(s.note)}</small>` : ''}</li>`).join('')}</ol>` : ''}`;
+  box.innerHTML = `<div class="af-list">${rs.map((x, k) => `<button type="button" data-route="${k}" class="${k === i ? 'on' : ''}" style="--c:${x.color}"><i></i><b>${esc(x.name)}</b>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</button>`).join('')}<button type="button" data-route="-1" class="${r ? '' : 'on'}" style="--c:#8b9bb4"><i></i><b>Toàn bộ hạ tầng</b></button></div>`;
 }
 
 const syncPrompt = (env, e) => `Đồng bộ snapshot hạ tầng AWS cho môi trường "${env}"${e.branch ? ` (nhánh git "${e.branch}")` : ''} của project này.
