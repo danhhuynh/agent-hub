@@ -126,6 +126,18 @@ const awsView = (p, want) => { const envs = loadAws(p), names = Object.keys(envs
   return { branch, env, envs: names.map(name => { const e = awsEnv(envs[name]);
       return { name, branch: e.branch, account: e.meta.account, profile: e.meta.profile, regions: e.meta.regions, lastSync: e.meta.lastSync, ageDays: e.ageDays, stale: e.stale }; }),
     data: env && awsEnv(envs[env]) }; };
+const syncAws = job => { const text = [...job.events].reverse().find(m => m.type === 'result')?.result || '',
+    blk = [...text.matchAll(/```aws-snapshot[^\n]*\n([\s\S]*?)\n```/g)].pop(), envs = loadAws(job.path), old = envs[job.aws];
+  if (!blk || !old) return { type: 'aws_sync', ok: false, text: 'Không thấy block aws-snapshot trong câu trả lời, snapshot chưa được cập nhật' };
+  let d; try { d = JSON.parse(blk[1]); } catch (e) { return { type: 'aws_sync', ok: false, text: `Block aws-snapshot không phải JSON hợp lệ: ${e.message}` }; }
+  const objs = (v, n) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, n) : [], m = d?.meta || {};
+  const resources = Object.fromEntries(Object.entries(d?.resources || {}).filter(([k, v]) => /^[a-z0-9-]{1,32}$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, objs(v, 500)]));
+  envs[job.aws] = { ...old, resources, edges: objs(d.edges, 2000), notes: objs(d.notes, 50), meta: { ...old.meta, lastSync: new Date().toISOString(),
+    account: /^\d{12}$/.test(m.account) ? m.account : old.meta?.account || '', profile: typeof m.profile === 'string' ? m.profile.slice(0, 64) : old.meta?.profile || '',
+    regions: (Array.isArray(m.regions) ? m.regions : []).filter(x => /^[a-z]{2}(-[a-z]+)+-\d$/.test(x)).slice(0, 20),
+    filter: m.filter && typeof m.filter === 'object' && !Array.isArray(m.filter) ? m.filter : {} } };
+  saveAws(job.path, envs);
+  return { type: 'aws_sync', ok: true, text: `Đã lưu snapshot AWS môi trường ${job.aws}: ${Object.values(resources).reduce((n, l) => n + l.length, 0)} tài nguyên` }; };
 const awsEnvInput = b => { const name = String(b.name || '').trim().toLowerCase(), branch = String(b.branch || '').trim();
   if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(name)) return { error: 'Tên môi trường chỉ gồm a-z, 0-9, dấu gạch (tối đa 31 ký tự)' };
   if (branch && !/^[\w./-]{1,100}$/.test(branch)) return { error: 'Tên nhánh không hợp lệ' };
@@ -225,7 +237,7 @@ const UP = new URL('./uploads', import.meta.url).pathname;
 const pruneUploads = () => { let ds = []; try { ds = readdirSync(UP); } catch {}
   for (const d of ds) try { if (Date.now() - statSync(join(UP, d)).mtimeMs > 7 * 864e5) rmSync(join(UP, d), { recursive: true, force: true }); } catch {} };
 pruneUploads(); setInterval(pruneUploads, 864e5).unref();
-const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link }) => {
+const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link, aws }) => {
   const imgs = (Array.isArray(images) ? images : []).filter(i => IMG.test(i?.media_type) && typeof i.data === 'string').slice(0, 10);
   const id = randomUUID();
   const fl = (Array.isArray(files) ? files : []).filter(f => typeof f?.name === 'string' && typeof f.data === 'string').slice(0, 10);
@@ -244,13 +256,14 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
   task = fork && /^[\w-]+$/.test(task?.root || '') && (Number.isInteger(task.step) && task.step > 0 || task.close === true) ? { root: task.root, ...(task.close === true ? { close: true } : { step: task.step }) }
     : !resume && typeof task?.plan === 'string' && task.plan.trim() ? { plan: task.plan.trim().slice(0, 200) } : null;
+  aws = typeof aws === 'string' && Object.hasOwn(loadAws(path), aws) ? aws : null;
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
   if (!imgs.length) args.push('--', prompt);
   const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, AGENT_HUB: '1' } });
   if (imgs.length) child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [
     ...(prompt.trim() ? [{ type: 'text', text: prompt }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
-  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
+  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, aws, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
   jobs.set(id, job);
   let buf = '';
   child.stdout.on('data', d => { buf += d; const ls = buf.split('\n'); buf = ls.pop();
@@ -263,6 +276,7 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
 const finish = (job, code) => {
   for (const [pid, p] of perms) if (p.job === job) answer(pid, false, 'Run ended');
   try { syncTask(job); } catch (e) { emit(job, { type: 'stderr', text: `task sync: ${e.message}` }); }
+  if (job.aws && !job.stopped) emit(job, syncAws(job));
   job.status = job.stopped ? 'stopped' : code ? 'error' : 'done'; job.ended = Date.now();
   emit(job, { type: 'exit', code, stopped: !!job.stopped });
   job.subs.forEach(r => r.end()); job.subs.clear();

@@ -1323,7 +1323,8 @@ function go(v, push = true) {
   $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
   $('#aws').hidden = v.name !== 'aws';
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site' || v.name === 'aws';
-  if (v.name === 'aws') { $('#awsBack').innerHTML = `${I('back')}${esc(nameOf(v.path))}`; awsMod().then(m => view === v && m.mount($('#awsBody'), { path: v.path, api, esc, I })); }
+  if (v.name === 'aws') { $('#awsBack').innerHTML = `${I('back')}${esc(nameOf(v.path))}`; awsMod().then(m => view === v && m.mount($('#awsBody'), { path: v.path, api, esc, I,
+    sync: (env, prompt) => { const nj = newJob(v.path, null, `Đồng bộ AWS · ${env}`); nj.aws = env; go({ name: 'detail', job: nj }); run(nj, prompt); } })); }
   if (v.name === 'dash' || v.name === 'site') loadActive();
   if (v.name === 'site') loadToday();
   if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openPeek(s), onAssign: s => openAssign(s.project), onWeather: weatherLabel }); nightLabel(); render(); });
@@ -1674,7 +1675,7 @@ async function run(j, prompt, imgs = []) {
   const files = imgs.filter(a => a.file), dirs = imgs.filter(a => a.dir).map(a => a.name), pics = imgs.filter(a => !a.file && !a.dir), names = [...dirs, ...files.map(f => f.name)];
   userMsg(j, names.length ? `${prompt}\n\n<attached-files>\n${names.join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
   try {
-    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), dirs, model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
+    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, aws: j.aws, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), dirs, model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
     j.jobId = r.id; await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }
@@ -1895,6 +1896,7 @@ function onMsg(j, m) {
     if (denied.length) add(j, 'warn', `⚠ Bị chặn quyền: ${denied.join(', ')} — chạy server với PERM=bypassPermissions để cho phép.`);
   }
   if (m.type === 'stderr') add(j, 'err', m.text);
+  if (m.type === 'aws_sync') add(j, m.ok ? 'sys' : 'err', m.text);
   if (m.type === 'stderr' && /EPERM/.test(m.text)) add(j, 'warn', '⚠ macOS chặn server đọc thư mục project (quyền Desktop). Khởi động lại server từ Terminal: cd ~/Desktop/agent-hub && node --watch server.mjs');
   if (m.type === 'perm_request') { (j.perms ||= {})[m.id] = { m, node: permCard(j, m) }; j.waiting = true; j.preview = m.tool_name === 'AskUserQuestion' ? 'Claude đang hỏi' : `Chờ duyệt: ${m.tool_name}`; }
   if (m.type === 'perm_answer') {

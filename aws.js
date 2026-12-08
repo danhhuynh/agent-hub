@@ -34,7 +34,7 @@ function render() {
     <div class="aws-card">
       <dl class="aws-meta">${row('Nhánh git', e.branch && `<code>${esc(e.branch)}</code>`)}${row('Account', m.account && `<code>${esc(m.account)}</code>`)}${row('Profile', m.profile && `<code>${esc(m.profile)}</code>`)}
         ${row('Region', m.regions.map(r => `<code>${esc(r)}</code>`).join(' '))}${row('Tag lọc', m.filter?.tag && `<code>${esc(m.filter.tag)}</code>`)}${row('Coi là cũ sau', `${m.staleAfterDays} ngày`)}</dl>
-      <div class="aws-acts"><button class="btn" disabled title="Sắp có: đồng bộ bằng profile chỉ đọc">${I('cloud')}Đồng bộ</button><button class="btn" data-act="edit">${I('edit')}Sửa</button><button class="btn stop" data-act="del">Xoá</button></div>
+      <div class="aws-acts"><button class="btn primary" data-act="sync" title="Mở session Claude để lấy hạ tầng mới nhất bằng profile chỉ đọc">${I('cloud')}Đồng bộ</button><button class="btn" data-act="edit">${I('edit')}Sửa</button><button class="btn stop" data-act="del">Xoá</button></div>
     </div>
     <div class="aws-card"><b>Tài nguyên</b>${res.length ? `<div class="aws-res">${res.map(([k, l]) => `<span class="chip">${esc(k)} <b>${l.length}</b></span>`).join('')}</div>` : '<p class="hint">Chưa có tài nguyên. Đồng bộ để lấy dữ liệu từ AWS.</p>'}</div>
     ${e.notes.length ? `<div class="aws-card"><b>Ghi chú</b><ul>${e.notes.map(n => `<li><code>${esc(n.date || '')}</code> ${esc(n.text || '')}</li>`).join('')}</ul></div>` : ''}`;
@@ -53,6 +53,21 @@ function formHtml() {
   </form>`;
 }
 
+const syncPrompt = (env, e) => `Đồng bộ snapshot hạ tầng AWS cho môi trường "${env}"${e.branch ? ` (nhánh git "${e.branch}")` : ''} của project này.
+
+- Tự xác định profile AWS chỉ đọc, account và region của môi trường này theo cấu hình và skill AWS sẵn có. Chỉ dùng thao tác đọc (describe/list/get), không thay đổi tài nguyên nào.
+- Thông tin đã biết từ lần trước (có thể trống): ${JSON.stringify({ account: e.meta.account, profile: e.meta.profile, regions: e.meta.regions, filter: e.meta.filter })}
+- Lấy các tài nguyên thuộc môi trường này: VPC, subnet, internet/NAT gateway, security group, ALB/NLB và target group, ECS cluster/service, EC2, Auto Scaling, Lambda, RDS/Aurora, ElastiCache, S3, CloudFront, WAF, Route 53, ACM, SQS, SNS, Secrets Manager (chỉ tên), Reserved Instances. Loại nào không có thì bỏ qua.
+- Không ghi secret, giá trị biến môi trường hay nội dung parameter.
+- \`edges\` nối tài nguyên theo luồng traffic và phụ thuộc (CloudFront → ALB → ECS → RDS…), id dạng \`<loại>/<id>\`.
+- \`notes\` ghi điểm đáng chú ý (rủi ro, cấu hình lệch, chi phí).
+
+Kết thúc câu trả lời bằng đúng một block theo mẫu sau, JSON hợp lệ:
+
+\`\`\`aws-snapshot
+{"meta":{"account":"","profile":"","regions":[],"filter":{}},"resources":{"<loại>":[{"id":"","name":"","az":"","vpc":"","subnet":"","info":""}]},"edges":[{"from":"<loại>/<id>","to":"<loại>/<id>"}],"notes":[{"date":"YYYY-MM-DD","text":""}]}
+\`\`\``;
+
 const formValues = () => Object.fromEntries(new FormData(st.el.querySelector('form')));
 
 function onClick(ev) {
@@ -63,6 +78,7 @@ function onClick(ev) {
   const act = b.dataset.act;
   if (act === 'new') { st.form = { v: {} }; st.err = ''; return render(); }
   if (act === 'edit') { st.form = { rename: st.env, v: { name: st.env, branch: data.data.branch } }; st.err = ''; return render(); }
+  if (act === 'sync') return ctx.sync(st.env, syncPrompt(st.env, data.data));
   if (act === 'cancel') { st.form = null; return render(); }
   if (act === 'del' && confirm(`Xoá môi trường "${st.env}" cùng snapshot của nó?`))
     ctx.api('/aws/env', 'DELETE', { path: ctx.path, name: st.env }).then(d => { st.data = d; st.env = d.env; render(); }).catch(e => alert(e.message));
