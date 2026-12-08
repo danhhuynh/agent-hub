@@ -23,7 +23,7 @@ const DEMO = {
         { id: 'subnet-pri-a', name: 'private-a', vpc: 'vpc-0a1', az: 'ap-northeast-1a' }, { id: 'subnet-pri-c', name: 'private-c', vpc: 'vpc-0a1', az: 'ap-northeast-1c' }],
       nat: [{ id: 'nat-a', name: 'nat-a', subnet: 'subnet-pub-a' }, { id: 'nat-c', name: 'nat-c', subnet: 'subnet-pub-c' }],
       alb: [{ id: 'app/demo-alb', name: 'demo-alb', vpc: 'vpc-0a1', az: ['ap-northeast-1a', 'ap-northeast-1c'], info: 'HTTPS :443' }],
-      ecs: [{ id: 'web-a', name: 'web (task 1)', subnet: 'subnet-pri-a', info: '1 vCPU · 2 GB' }, { id: 'web-c', name: 'web (task 2)', subnet: 'subnet-pri-c', info: '1 vCPU · 2 GB' }],
+      ecs: [{ id: 'web-a', name: 'api (task 1)', subnet: 'subnet-pri-a', info: '1 vCPU · 2 GB' }, { id: 'web-c', name: 'api (task 2)', subnet: 'subnet-pri-c', info: '1 vCPU · 2 GB' }, { id: 'admin', name: 'admin', subnet: 'subnet-pri-c', info: '0.5 vCPU · 1 GB' }],
       rds: [{ id: 'demo-db-writer', name: 'demo-db (writer)', subnet: 'subnet-pri-a', class: 'db.t4g.medium' }, { id: 'demo-db-reader', name: 'demo-db (reader)', subnet: 'subnet-pri-c', class: 'db.t4g.medium' }],
       elasticache: [{ id: 'demo-redis', name: 'demo-redis', subnet: 'subnet-pri-a', class: 'cache.t4g.small' }],
       s3: [{ id: 'demo-assets', name: 'demo-assets', info: 'OAC · private' }, { id: 'demo-logs', name: 'demo-logs' }],
@@ -32,11 +32,16 @@ const DEMO = {
       reservedinstance: [{ id: 'ri-1', name: 'db.t4g.medium × 2', info: 'còn 8 tháng' }] },
     edges: [['route53/Z0DEMO', 'cloudfront/E2DEMO123'], ['waf/demo-webacl', 'cloudfront/E2DEMO123'], ['cloudfront/E2DEMO123', 'alb/app/demo-alb'], ['cloudfront/E2DEMO123', 's3/demo-assets'],
       ['alb/app/demo-alb', 'ecs/web-a'], ['alb/app/demo-alb', 'ecs/web-c'], ['ecs/web-a', 'rds/demo-db-writer'], ['ecs/web-c', 'rds/demo-db-writer'], ['ecs/web-a', 'elasticache/demo-redis'],
-      ['ecs/web-c', 'sqs/demo-jobs'], ['rds/demo-db-writer', 'rds/demo-db-reader']].map(([from, to]) => ({ from, to })),
+      ['ecs/web-c', 'sqs/demo-jobs'], ['alb/app/demo-alb', 'ecs/admin'], ['ecs/admin', 'rds/demo-db-reader'], ['rds/demo-db-writer', 'rds/demo-db-reader']].map(([from, to]) => ({ from, to })),
+    routes: [
+      { name: 'api.example.com', desc: 'API cho app', hops: [{ ref: 'route53/Z0DEMO', note: 'A alias → CloudFront' }, { ref: 'cloudfront/E2DEMO123', note: 'behavior /* → ALB' }, { ref: 'waf/demo-webacl' },
+        { ref: 'alb/app/demo-alb', note: 'rule host=api.*' }, [{ ref: 'ecs/web-a' }, { ref: 'ecs/web-c' }], [{ ref: 'rds/demo-db-writer' }, { ref: 'elasticache/demo-redis' }, { ref: 'sqs/demo-jobs' }]] },
+      { name: 'admin.example.com', desc: 'Trang quản trị', hops: [{ ref: 'route53/Z0DEMO', note: 'A alias → ALB' }, { ref: 'alb/app/demo-alb', note: 'rule host=admin.* · chỉ IP văn phòng' }, { ref: 'ecs/admin' }, { ref: 'rds/demo-db-reader', note: 'chỉ đọc' }] },
+      { name: 'cdn.example.com/assets/*', desc: 'File tĩnh', hops: [{ ref: 'route53/Z0DEMO' }, { ref: 'cloudfront/E2DEMO123', note: 'behavior /assets/* → S3 (OAC)' }, { ref: 's3/demo-assets' }] }],
     notes: [{ date: '2026-12-01', text: 'Ví dụ: RDS reader ít truy vấn, cân nhắc gỡ' }] },
 };
 const demoView = env => { const name = DEMO[env] ? env : 'production', e = DEMO[name], ageDays = (Date.now() - Date.parse(e.meta.lastSync)) / 864e5;
-  const full = n => { const d = DEMO[n], a = (Date.now() - Date.parse(d.meta.lastSync)) / 864e5; return { resources: {}, edges: [], notes: [], layout: {}, ...d, ageDays: a, stale: a > d.meta.staleAfterDays }; };
+  const full = n => { const d = DEMO[n], a = (Date.now() - Date.parse(d.meta.lastSync)) / 864e5; return { resources: {}, edges: [], routes: [], notes: [], layout: {}, ...d, ageDays: a, stale: a > d.meta.staleAfterDays }; };
   return { branch: 'master', env: name, envs: Object.keys(DEMO).map(n => ({ name: n, branch: DEMO[n].branch, stale: full(n).stale })), data: { ...full(name), ageDays } }; };
 
 function load(env) {
@@ -67,9 +72,9 @@ function render() {
         ${row('Region', m.regions.map(r => `<code>${esc(r)}</code>`).join(' '))}${row('Tag lọc', m.filter?.tag && `<code>${esc(m.filter.tag)}</code>`)}${row('Coi là cũ sau', `${m.staleAfterDays} ngày`)}</dl>
       <div class="aws-acts"><button class="btn primary" data-act="sync" title="Mở session Claude để lấy hạ tầng mới nhất bằng profile chỉ đọc">${I('cloud')}Đồng bộ</button><button class="btn" data-act="edit">${I('edit')}Sửa</button><button class="btn stop" data-act="del">Xoá</button></div>
     </div>
-    <div class="aws-card aws-wide"><div class="aws-res"><b>Tài nguyên</b>${res.map(([k, l]) => `<button type="button" class="chip" data-type="${esc(k)}" title="Xem danh sách">${esc(k)} <b>${l.length}</b></button>`).join('')}</div>${res.length ? '<div class="aws-map"></div><p class="hint">Kéo để di chuyển · lăn để zoom · nhấp đúp để vừa khung · bấm vào tài nguyên để xem chi tiết</p>' : '<p class="hint">Chưa có tài nguyên. Đồng bộ để lấy dữ liệu từ AWS.</p>'}</div>
+    <div class="aws-card aws-wide"><div class="aws-res"><b>Tài nguyên</b>${res.map(([k, l]) => `<button type="button" class="chip" data-type="${esc(k)}" title="Xem danh sách">${esc(k)} <b>${l.length}</b></button>`).join('')}</div>${res.length ? '<div class="aws-flows"></div><div class="aws-map"></div><p class="hint">Kéo để di chuyển · lăn để zoom · nhấp đúp để vừa khung · bấm vào tài nguyên để xem chi tiết</p>' : '<p class="hint">Chưa có tài nguyên. Đồng bộ để lấy dữ liệu từ AWS.</p>'}</div>
     ${e.notes.length ? `<div class="aws-card"><b>Ghi chú</b><ul>${e.notes.map(n => `<li><code>${esc(n.date || '')}</code> ${esc(n.text || '')}</li>`).join('')}</ul></div>` : ''}`;
-  const host = st.el.querySelector('.aws-map'); if (host) st.map = mapView(host, e, esc);
+  const host = st.el.querySelector('.aws-map'); if (host) { st.map = mapView(host, e, esc); flows(); }
 }
 
 function formHtml() {
@@ -85,6 +90,15 @@ function formHtml() {
   </form>`;
 }
 
+function flows() {
+  const { map, ctx: { esc } } = st, box = st.el.querySelector('.aws-flows'), rs = map.routes;
+  if (!rs.length) return box.innerHTML = '<p class="hint">Snapshot chưa có luồng request. Bấm Đồng bộ để Claude tách luồng theo từng domain/path đầu vào.</p>';
+  const i = Math.min(st.route || 0, rs.length - 1), r = rs[i], n = r.steps.length;
+  map.setRoute(i);
+  box.innerHTML = `<div class="af-list">${rs.map((x, k) => `<button type="button" data-route="${k}" class="${k === i ? 'on' : ''}" style="--c:${x.color}"><i></i><b>${esc(x.name)}</b>${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</button>`).join('')}</div>
+    <ol class="af-steps" style="--c:${r.color}"><li><span>VÀO</span><b>${esc(r.name)}</b></li>${r.steps.map((s, k) => `<li class="${s.nodes.length ? '' : 'miss'}"><span>${k + 1}${k === n - 1 ? ' · ĐÍCH' : ''}</span><b>${s.labels.map(esc).join(' / ')}</b>${s.note ? `<small>${esc(s.note)}</small>` : ''}</li>`).join('')}</ol>`;
+}
+
 const syncPrompt = (env, e) => `Đồng bộ snapshot hạ tầng AWS cho môi trường "${env}"${e.branch ? ` (nhánh git "${e.branch}")` : ''} của project này.
 
 - Tự xác định profile AWS chỉ đọc, account và region của môi trường này theo cấu hình và skill AWS sẵn có. Chỉ dùng thao tác đọc (describe/list/get), không thay đổi tài nguyên nào.
@@ -92,12 +106,13 @@ const syncPrompt = (env, e) => `Đồng bộ snapshot hạ tầng AWS cho môi t
 - Lấy các tài nguyên thuộc môi trường này: VPC, subnet, internet/NAT gateway, security group, ALB/NLB và target group, ECS cluster/service, EC2, Auto Scaling, Lambda, RDS/Aurora, ElastiCache, S3, CloudFront, WAF, Route 53, ACM, SQS, SNS, Secrets Manager (chỉ tên), Reserved Instances. Loại nào không có thì bỏ qua.
 - Không ghi secret, giá trị biến môi trường hay nội dung parameter.
 - \`edges\` nối tài nguyên theo luồng traffic và phụ thuộc (CloudFront → ALB → ECS → RDS…), id dạng \`<loại>/<id>\`.
+- \`routes\`: mỗi request đầu vào là một luồng riêng, tách theo domain/path (ví dụ api.stg…, admin.stg…, cdn…), lấy từ Route 53 record, CloudFront behavior, ALB listener rule. \`hops\` liệt kê lần lượt các chặng từ DNS tới đích cuối (Route 53 → CloudFront → WAF → ALB → service → DB/cache/queue…), mỗi chặng \`{"ref":"<loại>/<id>","note":"rule/điều kiện ở chặng này"}\`; chặng có nhiều tài nguyên song song (nhiều task, nhiều đích) thì dùng mảng các chặng.
 - \`notes\` ghi điểm đáng chú ý (rủi ro, cấu hình lệch, chi phí).
 
 Kết thúc câu trả lời bằng đúng một block theo mẫu sau, JSON hợp lệ:
 
 \`\`\`aws-snapshot
-{"meta":{"account":"","profile":"","regions":[],"filter":{}},"resources":{"<loại>":[{"id":"","name":"","az":"","vpc":"","subnet":"","info":""}]},"edges":[{"from":"<loại>/<id>","to":"<loại>/<id>"}],"notes":[{"date":"YYYY-MM-DD","text":""}]}
+{"meta":{"account":"","profile":"","regions":[],"filter":{}},"resources":{"<loại>":[{"id":"","name":"","az":"","vpc":"","subnet":"","info":""}]},"edges":[{"from":"<loại>/<id>","to":"<loại>/<id>"}],"routes":[{"name":"api.stg.example.com","desc":"API","hops":[{"ref":"route53/<id>"},{"ref":"alb/<id>","note":"rule host=api.*"},[{"ref":"ecs/<id>"}],[{"ref":"rds/<id>"},{"ref":"elasticache/<id>"}]]}],"notes":[{"date":"YYYY-MM-DD","text":""}]}
 \`\`\``;
 
 const formValues = () => Object.fromEntries(new FormData(st.el.querySelector('form')));
@@ -107,6 +122,7 @@ function onClick(ev) {
   const { data, ctx } = st;
   if (b.dataset.env) return load(b.dataset.env);
   if (b.dataset.type) return st.map?.showList(b.dataset.type);
+  if (b.dataset.route) { st.route = Number(b.dataset.route); return flows(); }
   if (b.dataset.pick) { const q = n => st.el.querySelector(`form [name=${n}]`); q('name').value = b.dataset.pick; if (!q('branch').value) q('branch').value = b.dataset.branch; return; }
   const act = b.dataset.act;
   if (act === 'new') { st.form = { v: {} }; st.err = ''; return render(); }

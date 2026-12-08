@@ -13,6 +13,7 @@ const TYPES = Object.fromEntries([
 ].map(([k, label, abbr, cat]) => [k, { label, abbr, cat }]));
 const ALIAS = { internetgateway: 'igw', natgateway: 'nat', vpcendpoint: 'vpce', tg: 'targetgroup', ecsservice: 'ecs', ecscluster: 'ecs', autoscaling: 'asg', autoscalinggroup: 'asg',
   redis: 'elasticache', secrets: 'secretsmanager', sg: 'securitygroup', ri: 'reservedinstance', wafv2: 'waf', webacl: 'waf', cloudfrontdistribution: 'cloudfront', hostedzone: 'route53' };
+const ROUTE_COLORS = ['#2ee59d', '#38bdf8', '#f472b6', '#fbbf24', '#a78bfa', '#fb7185'];
 const HIDE = new Set(['vpc', 'subnet', 'securitygroup', 'targetgroup', 'reservedinstance']);
 const EDGE_LANE = new Set(['edge', 'sec']);
 
@@ -69,18 +70,18 @@ function layout(env) {
   const shown = new Set(nodes), edges = [];
   const find = ref => { const s = str(ref); return byKey.get(s) || byKey.get(s.slice(s.indexOf('/') + 1)); };
   for (const e of env.edges || []) { const a = find(e.from), b = find(e.to); if (a && b && a !== b && shown.has(a) && shown.has(b)) edges.push({ a, b, label: str(e.label) }); }
-  const entries = nodes.filter(n => edges.some(e => e.a === n) && !edges.some(e => e.b === n)), paths = [];
-  if (entries.length) {
-    const user = { user: true, meta: { label: 'Người dùng / Internet', abbr: 'WWW', cat: 'user' }, name: 'Người dùng / Internet', sub: 'Traffic đi vào', pill: ['INTERNET', '#c7d2fe', 'rgba(59,72,204,.35)'], azShort: '',
-      r: { 'mô tả': 'Điểm vào minh hoạ: traffic từ người dùng tới các tài nguyên không có kết nối nào đi vào', 'điểm vào': entries.map(n => n.name).join(', ') } };
-    user.x = entries.reduce((t, n) => t + n.x, 0) / entries.length; user.y = Math.min(...nodes.map(n => n.y)) - H - 96;
-    nodes.unshift(user); entries.forEach(n => { n.entry = true; edges.push({ a: user, b: n }); });
-    const walk = (n, trail) => { if (paths.length >= 80) return; const outs = edges.filter(e => e.a === n && !trail.some(t => t.a === e.b));
-      if (!outs.length) { if (trail.length) { paths.push(trail); trail.at(-1).b.sink = true; } return; } for (const e of outs) walk(e.b, [...trail, e]); };
-    walk(user, []);
-  }
   for (const e of edges) e.p = curve(e.a, e.b);
-  return { all, nodes, boxes, edges, paths };
+  const routes = (env.routes || []).map((rt, i) => {
+    const steps = (Array.isArray(rt.hops) ? rt.hops : []).map(h => [h].flat().map(x => typeof x === 'string' ? { ref: x } : x && typeof x === 'object' ? x : {}))
+      .map(hs => { const ns = hs.map(h => find(h.ref)); return { nodes: ns.filter(n => n && shown.has(n)), labels: hs.map((h, k) => ns[k]?.name || str(h.ref)), note: hs.map(h => str(h.note)).filter(Boolean).join(' · ') }; });
+    return { name: str(rt.name) || `Request ${i + 1}`, desc: str(rt.desc), color: ROUTE_COLORS[i % ROUTE_COLORS.length], steps, path: steps.filter(st => st.nodes.length) };
+  }).filter(rt => rt.steps.length);
+  if (routes.length && nodes.length) {
+    const x1 = Math.min(...nodes.map(n => n.x)), x2 = Math.max(...nodes.map(n => n.x + W)), y1 = Math.min(...nodes.map(n => n.y), ...boxes.map(b => b.y));
+    nodes.unshift({ user: true, meta: { label: 'Request từ Internet', abbr: 'WWW', cat: 'user' }, name: 'Request vào', sub: '', azShort: '', pill: ['INTERNET', '#c7d2fe', 'rgba(59,72,204,.35)'],
+      x: (x1 + x2 - W) / 2, y: y1 - H - 70, r: {} });
+  }
+  return { all, nodes, boxes, edges, routes };
 }
 
 function curve(a, b) {
@@ -96,22 +97,27 @@ const fit = (c, s, max) => { if (c.measureText(s).width <= max) return s; while 
 
 export function mapView(host, env, esc) {
   host.innerHTML = `<canvas></canvas><div class="am-tools"><button type="button" data-z="1.25" title="Phóng to">+</button><button type="button" data-z="0.8" title="Thu nhỏ">−</button><button type="button" data-z="0" title="Vừa khung">⤢</button><button type="button" data-play title="Dừng / chạy minh hoạ traffic">⏸</button></div>
-    <div class="am-legend"><span><i class="pk"></i>Gói traffic</span><span><i class="in"></i>VÀO: điểm nhận traffic</span><span><i class="out"></i>ĐÍCH: nơi traffic dừng</span><span>Chọn một tài nguyên để chỉ xem luồng đi qua nó</span></div><aside class="am-drawer" hidden></aside>`;
+    <div class="am-legend"><span><i class="pk"></i>Request đang đi</span><span>① ② ③ thứ tự chặng</span><span>ĐÍCH: nơi request dừng</span><span>Tài nguyên không thuộc luồng được làm mờ</span></div><aside class="am-drawer" hidden></aside>`;
   const cv = host.querySelector('canvas'), c = cv.getContext('2d'), drawer = host.querySelector('.am-drawer');
-  const { all, nodes, boxes, edges, paths } = layout(env);
-  let cam = { x: 0, y: 0, k: 1 }, sel = null, hover = null, drag = null, play = paths.length > 0, raf = 0, last = 0, spawn = 0, packets = [], pulses = [];
-  if (!paths.length) host.querySelector('[data-play]').hidden = host.querySelector('.am-legend').hidden = true;
+  const { all, nodes, boxes, edges, routes } = layout(env), user = nodes.find(n => n.user);
+  let cam = { x: 0, y: 0, k: 1 }, sel = null, hover = null, drag = null, play = routes.length > 0, raf = 0, last = 0, spawn = 0, packets = [], route = null, segs = [], step = new Map();
+  if (!routes.length) host.querySelector('[data-play]').hidden = host.querySelector('.am-legend').hidden = true;
+  const pick = a => a[Math.floor(Math.random() * a.length)];
   const tick = ts => {
     raf = 0; if (!host.isConnected) return;
-    const dt = Math.min(0.05, (ts - (last || ts)) / 1000), pool = sel ? paths.filter(p => p.some(e => e.a === sel || e.b === sel)) : paths; last = ts;
-    if ((spawn += dt) > 0.3 && pool.length && packets.length < 36) { spawn = 0; packets.push({ path: pool[Math.floor(Math.random() * pool.length)], i: 0, t: 0 }); }
-    for (const k of packets) if ((k.t += dt * 1.3) >= 1) { k.t = 0; if (++k.i >= k.path.length) { k.done = true; pulses.push({ n: k.path.at(-1).b, t: 0 }); } }
-    packets = packets.filter(k => !k.done); pulses = pulses.filter(p => (p.t += dt * 1.5) < 1);
-    draw(); if (play) raf = requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
+    if ((spawn += dt) > 0.45 && route?.path.length && packets.length < 24) { spawn = 0; const b = pick(route.path[0].nodes); packets.push({ i: 0, a: user, b, p: curve(user, b), t: 0 }); }
+    for (const k of packets) if ((k.t += dt * 1.1) >= 1) { const nx = route.path[++k.i]; if (!nx) k.done = true; else { const b = pick(nx.nodes); Object.assign(k, { a: k.b, b, p: curve(k.b, b), t: 0 }); } }
+    packets = packets.filter(k => !k.done); draw(); if (play) raf = requestAnimationFrame(tick);
   };
-  const run = on => { play = on && paths.length > 0; host.querySelector('[data-play]').textContent = play ? '⏸' : '▶';
-    if (play && !raf) { last = 0; raf = requestAnimationFrame(tick); } if (!play) { cancelAnimationFrame(raf); raf = 0; packets = []; pulses = []; draw(); } };
-
+  const run = on => { play = on && !!route; host.querySelector('[data-play]').textContent = play ? '⏸' : '▶';
+    if (play && !raf) { last = 0; raf = requestAnimationFrame(tick); } if (!play) { cancelAnimationFrame(raf); raf = 0; packets = []; draw(); } };
+  const setRoute = i => {
+    route = routes[i] || null; packets = []; segs = []; step = new Map();
+    if (route) { user.sub = route.name; let prev = [user];
+      route.path.forEach((st, k) => { st.nodes.forEach(n => step.set(n, k)); prev.forEach(a => st.nodes.forEach(b => segs.push({ a, b, p: curve(a, b) }))); prev = st.nodes; }); }
+    run(true); draw();
+  };
   const fitView = () => {
     if (!nodes.length) return draw();
     const xs = [...boxes.map(b => b.x), ...nodes.map(n => n.x)], ys = [...boxes.map(b => b.y - 14), ...nodes.map(n => n.y)];
@@ -138,17 +144,21 @@ export function mapView(host, env, esc) {
     }
     for (const e of edges) {
       const on = sel && (e.a === sel || e.b === sel), [x1, y1, c1x, c1y, c2x, c2y, x2, y2] = e.p;
-      c.strokeStyle = on ? '#ff9900' : e.a.user ? 'rgba(129,140,248,.75)' : 'rgba(104,130,166,.6)'; c.lineWidth = on ? 2.4 : 1.6;
-      if (e.a.user) c.setLineDash([6, 5]); c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(c1x, c1y, c2x, c2y, x2, y2); c.stroke(); c.setLineDash([]);
+      c.globalAlpha = route && !on ? 0.15 : 1; c.strokeStyle = on ? '#ff9900' : 'rgba(104,130,166,.6)'; c.lineWidth = on ? 2.4 : 1.6;
+      c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(c1x, c1y, c2x, c2y, x2, y2); c.stroke(); c.globalAlpha = 1;
       const ang = Math.atan2(y2 - c2y, x2 - c2x); c.fillStyle = c.strokeStyle; c.beginPath(); c.moveTo(x2, y2);
       c.lineTo(x2 - 9 * Math.cos(ang - 0.45), y2 - 9 * Math.sin(ang - 0.45)); c.lineTo(x2 - 9 * Math.cos(ang + 0.45), y2 - 9 * Math.sin(ang + 0.45)); c.closePath(); c.fill();
     }
-    c.save(); c.fillStyle = '#2ee59d'; c.shadowColor = 'rgba(46,229,157,.9)'; c.shadowBlur = 10;
-    for (const k of packets) { const [x, y] = bz(k.path[k.i].p, k.t); c.beginPath(); c.arc(x, y, 4.2, 0, 7); c.fill(); }
-    c.restore();
+    if (route) { c.strokeStyle = route.color; c.lineWidth = 2.6;
+      for (const g of segs) { const [x1, y1, c1x, c1y, c2x, c2y, x2, y2] = g.p; c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(c1x, c1y, c2x, c2y, x2, y2); c.stroke();
+        const ang = Math.atan2(y2 - c2y, x2 - c2x); c.fillStyle = route.color; c.beginPath(); c.moveTo(x2, y2); c.lineTo(x2 - 10 * Math.cos(ang - 0.45), y2 - 10 * Math.sin(ang - 0.45)); c.lineTo(x2 - 10 * Math.cos(ang + 0.45), y2 - 10 * Math.sin(ang + 0.45)); c.closePath(); c.fill(); }
+      c.save(); c.fillStyle = '#fff'; c.shadowColor = route.color; c.shadowBlur = 12;
+      for (const k of packets) { const [x, y] = bz(k.p, k.t); c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fill(); }
+      c.restore(); }
     for (const n of nodes) {
       const s = n === sel, hv = n === hover, col = COLOR[n.meta.cat] || COLOR.other;
-      c.save(); c.fillStyle = '#1b2534'; c.strokeStyle = s ? '#ff9900' : hv ? '#6882a6' : '#324158'; c.lineWidth = s ? 2.5 : hv ? 1.8 : 1.4;
+      c.globalAlpha = route && !n.user && !step.has(n) ? 0.28 : 1;
+      c.save(); c.fillStyle = '#1b2534'; c.strokeStyle = route && step.has(n) && !s ? route.color : s ? '#ff9900' : hv ? '#6882a6' : '#324158'; c.lineWidth = s ? 2.5 : hv ? 1.8 : 1.4;
       if (s) { c.shadowColor = 'rgba(255,153,0,.35)'; c.shadowBlur = 14; }
       rr(c, n.x, n.y, W, H, 10); c.fill(); c.stroke(); c.restore();
       badge(n.x + 10, n.y - 10, n.pill[0] + (n.azShort ? ` • ${n.azShort}` : ''), n.pill[2], n.pill[1], '700 8.5px Inter, sans-serif');
@@ -156,10 +166,10 @@ export function mapView(host, env, esc) {
       c.fillStyle = '#fff'; c.font = '800 11px Inter, sans-serif'; const aw = c.measureText(n.meta.abbr).width; if (aw > 28) c.font = `800 ${(11 * 28 / aw).toFixed(1)}px Inter, sans-serif`; c.textAlign = 'center'; c.fillText(n.meta.abbr, n.x + 27, n.y + 35); c.textAlign = 'left';
       c.fillStyle = '#e8eef7'; c.font = '600 12.5px Inter, sans-serif'; c.fillText(fit(c, n.name, W - 64), n.x + 54, n.y + 29);
       c.fillStyle = '#8b9bb4'; c.font = '10.5px ui-monospace, monospace'; c.fillText(fit(c, n.sub || n.meta.label, W - 64), n.x + 54, n.y + 46);
-      if (n.entry || n.sink) { c.font = '800 8.5px Inter, sans-serif'; const t = n.entry ? 'VÀO' : 'ĐÍCH', w = c.measureText(t).width + 16;
-        badge(n.x + W - w - 10, n.y - 10, t, n.entry ? '#1d8102' : '#c45500', '#fff', '800 8.5px Inter, sans-serif'); }
+      if (route && step.has(n)) { const k = step.get(n), t = `${k + 1}${k === route.path.length - 1 ? ' · ĐÍCH' : ''}`, f = '800 10px Inter, sans-serif'; c.font = f;
+        badge(n.x + W - c.measureText(t).width - 28, n.y - 10, t, route.color, '#0f1622', f); }
+      c.globalAlpha = 1;
     }
-    for (const p of pulses) { c.strokeStyle = `rgba(46,229,157,${1 - p.t})`; c.lineWidth = 2; rr(c, p.n.x - p.t * 8, p.n.y - p.t * 8, W + p.t * 16, H + p.t * 16, 10 + p.t * 6); c.stroke(); }
   }
 
   const fields = r => `<dl>${Object.entries(r).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(str(v))}</dd>`).join('')}</dl>`;
@@ -189,6 +199,6 @@ export function mapView(host, env, esc) {
   cv.onwheel = e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); };
   cv.ondblclick = fitView;
   const ro = new ResizeObserver(() => draw()); ro.observe(host);
-  fitView(); run(play);
-  return { destroy: () => { ro.disconnect(); play = false; cancelAnimationFrame(raf); }, showList };
+  fitView(); setRoute(routes.length ? 0 : -1);
+  return { destroy: () => { ro.disconnect(); play = false; cancelAnimationFrame(raf); }, showList, setRoute, routes };
 }
