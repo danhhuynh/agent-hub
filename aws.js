@@ -14,7 +14,7 @@ export function mount(el, ctx) {
 
 const DEMO = {
   staging: { branch: 'staging', meta: { account: '123456789012', profile: 'demo-stg-read', regions: ['ap-northeast-1'], filter: { tag: 'Env=stg' }, lastSync: new Date(Date.now() - 9 * 864e5).toISOString(), staleAfterDays: 7 } },
-  production: { branch: 'master', meta: { account: '210987654321', profile: 'demo-prd-read', regions: ['ap-northeast-1'], filter: {}, lastSync: new Date(Date.now() - 2 * 36e5).toISOString(), staleAfterDays: 7 },
+  production: { branch: 'master', diff: { since: new Date(Date.now() - 3 * 864e5).toISOString(), resources: { added: ['ecs/admin', 'sqs/demo-jobs'], removed: ['ec2/old-bastion'], changed: ['rds/demo-db-writer'] }, routes: { added: ['admin.example.com'], removed: [], changed: [] } }, meta: { account: '210987654321', profile: 'demo-prd-read', regions: ['ap-northeast-1'], filter: {}, lastSync: new Date(Date.now() - 2 * 36e5).toISOString(), staleAfterDays: 7 },
     resources: {
       cloudfront: [{ id: 'E2DEMO123', name: 'cdn.example.com', info: 'PriceClass_200' }], waf: [{ id: 'demo-webacl', name: 'demo-web-acl', info: '6 managed rules' }],
       route53: [{ id: 'Z0DEMO', name: 'example.com', info: '14 records' }], acm: [{ id: 'cert-1', name: '*.example.com', info: 'ISSUED' }],
@@ -67,6 +67,7 @@ function render() {
   const res = Object.entries(e.resources).filter(([, l]) => l?.length);
   st.el.innerHTML = `<div class="aws-top"><div class="seg aws-tabs">${tabs}</div><button class="btn" data-act="new">${I('plus')}Môi trường</button></div>
     <div class="aws-banner ${e.stale ? 'stale' : ''}">${I('cloud')}<span>Dữ liệu local · ${m.lastSync ? `cập nhật ${esc(new Date(m.lastSync).toLocaleString('vi-VN'))} (${age(e.ageDays)})` : age(null)}${e.stale ? ' · có thể đã cũ, đồng bộ bằng profile chỉ đọc để lấy mới nhất' : ''}</span></div>
+    ${diffHtml(e.diff, esc)}
     <div class="aws-card">
       <dl class="aws-meta">${row('Nhánh git', e.branch && `<code>${esc(e.branch)}</code>`)}${row('Account', m.account && `<code>${esc(m.account)}</code>`)}${row('Profile', m.profile && `<code>${esc(m.profile)}</code>`)}
         ${row('Region', m.regions.map(r => `<code>${esc(r)}</code>`).join(' '))}${row('Tag lọc', m.filter?.tag && `<code>${esc(m.filter.tag)}</code>`)}${row('Coi là cũ sau', `${m.staleAfterDays} ngày`)}</dl>
@@ -75,6 +76,13 @@ function render() {
     <div class="aws-card aws-wide"><div class="aws-res"><b>Tài nguyên</b>${res.map(([k, l]) => `<button type="button" class="chip" data-type="${esc(k)}" title="Xem danh sách">${esc(k)} <b>${l.length}</b></button>`).join('')}</div>${res.length ? '<div class="aws-flows"></div><div class="aws-map"></div><p class="hint">Kéo để di chuyển · lăn để zoom · nhấp đúp để vừa khung · bấm vào tài nguyên để xem chi tiết</p>' : '<p class="hint">Chưa có tài nguyên. Đồng bộ để lấy dữ liệu từ AWS.</p>'}</div>
     ${e.notes.length ? `<div class="aws-card"><b>Ghi chú</b><ul>${e.notes.map(n => `<li><code>${esc(n.date || '')}</code> ${esc(n.text || '')}</li>`).join('')}</ul></div>` : ''}`;
   const host = st.el.querySelector('.aws-map'); if (host) { st.map = mapView(host, e, esc); flows(); }
+}
+
+function diffHtml(d, esc) {
+  if (!d) return '';
+  const part = (label, c) => { const ls = [['+', 'add', c.added], ['−', 'del', c.removed], ['~', 'chg', c.changed]].filter(x => x[2].length);
+    return `<div class="ad-row"><b>${label}</b>${ls.length ? ls.map(([s, k, l]) => `<span class="ad-${k}">${s}${l.length}</span><span class="ad-list">${l.slice(0, 12).map(esc).join(', ')}${l.length > 12 ? ` … +${l.length - 12}` : ''}</span>`).join('') : '<span class="hint">không đổi</span>'}</div>`; };
+  return `<div class="aws-card aws-diff"><b>Thay đổi so với lần đồng bộ trước (${esc(new Date(d.since).toLocaleString('vi-VN'))})</b>${part('Tài nguyên', d.resources)}${part('Luồng request', d.routes)}</div>`;
 }
 
 function formHtml() {

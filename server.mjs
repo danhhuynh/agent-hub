@@ -120,7 +120,7 @@ const loadAws = p => rjson(awsFile(p)).envs || {};
 const saveAws = (p, envs) => (mkdirSync(AWS_DIR, { recursive: true }), writeFileSync(awsFile(p), JSON.stringify({ envs }, null, 1)), envs);
 const awsEnv = d => { const meta = { account: '', profile: '', regions: [], filter: {}, lastSync: null, staleAfterDays: 7, ...d?.meta },
   ageDays = meta.lastSync ? (Date.now() - Date.parse(meta.lastSync)) / 864e5 : null;
-  return { branch: '', resources: {}, edges: [], routes: [], notes: [], layout: {}, ...d, meta, ageDays, stale: ageDays === null || ageDays > meta.staleAfterDays }; };
+  return { branch: '', resources: {}, edges: [], routes: [], notes: [], diff: null, layout: {}, ...d, meta, ageDays, stale: ageDays === null || ageDays > meta.staleAfterDays }; };
 const awsView = (p, want) => { const envs = loadAws(p), names = Object.keys(envs), branch = branchOf(p),
     env = Object.hasOwn(envs, want ?? '') ? want : names.find(n => envs[n].branch && envs[n].branch === branch) || names[0] || null;
   return { branch, env, envs: names.map(name => { const e = awsEnv(envs[name]);
@@ -132,12 +132,18 @@ const syncAws = job => { const text = [...job.events].reverse().find(m => m.type
   let d; try { d = JSON.parse(blk[1]); } catch (e) { return { type: 'aws_sync', ok: false, text: `Block aws-snapshot không phải JSON hợp lệ: ${e.message}` }; }
   const objs = (v, n) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, n) : [], m = d?.meta || {};
   const resources = Object.fromEntries(Object.entries(d?.resources || {}).filter(([k, v]) => /^[a-z0-9-]{1,32}$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, objs(v, 500)]));
-  envs[job.aws] = { ...old, resources, edges: objs(d.edges, 2000), routes: objs(d.routes, 50), notes: objs(d.notes, 50), meta: { ...old.meta, lastSync: new Date().toISOString(),
+  const routes = objs(d.routes, 50), keyed = (rs, f) => new Map(Object.entries(rs || {}).flatMap(([k, l]) => (Array.isArray(l) ? l : []).map(x => [`${k}/${f(x)}`, JSON.stringify(x)])));
+  const cmp = (a, b) => ({ added: [...b.keys()].filter(k => !a.has(k)), removed: [...a.keys()].filter(k => !b.has(k)), changed: [...b.keys()].filter(k => a.has(k) && a.get(k) !== b.get(k)) });
+  const rid = x => String(x?.id || x?.name || ''), rmap = l => new Map((Array.isArray(l) ? l : []).map(x => [String(x.name || ''), JSON.stringify(x.hops)]));
+  const diff = old.meta?.lastSync ? { since: old.meta.lastSync, resources: cmp(keyed(old.resources, rid), keyed(resources, rid)), routes: cmp(rmap(old.routes), rmap(routes)) } : null;
+  const seen = new Set(), notes = [...objs(old.notes, 200), ...objs(d.notes, 50)].filter(n => { const k = `${n.date}|${n.text}`; return !seen.has(k) && seen.add(k); }).slice(-200);
+  envs[job.aws] = { ...old, resources, edges: objs(d.edges, 2000), routes, notes, diff, meta: { ...old.meta, lastSync: new Date().toISOString(),
     account: /^\d{12}$/.test(m.account) ? m.account : old.meta?.account || '', profile: typeof m.profile === 'string' ? m.profile.slice(0, 64) : old.meta?.profile || '',
     regions: (Array.isArray(m.regions) ? m.regions : []).filter(x => /^[a-z]{2}(-[a-z]+)+-\d$/.test(x)).slice(0, 20),
     filter: m.filter && typeof m.filter === 'object' && !Array.isArray(m.filter) ? m.filter : {} } };
   saveAws(job.path, envs);
-  return { type: 'aws_sync', ok: true, text: `Đã lưu snapshot AWS môi trường ${job.aws}: ${Object.values(resources).reduce((n, l) => n + l.length, 0)} tài nguyên` }; };
+  const sum = c => `+${c.added.length} −${c.removed.length} ~${c.changed.length}`;
+  return { type: 'aws_sync', ok: true, text: `Đã lưu snapshot AWS môi trường ${job.aws}: ${Object.values(resources).reduce((n, l) => n + l.length, 0)} tài nguyên, ${routes.length} luồng request · ${diff ? `so với lần trước: tài nguyên ${sum(diff.resources)}, luồng ${sum(diff.routes)}` : 'lần đồng bộ đầu tiên'}` }; };
 const awsEnvInput = b => { const name = String(b.name || '').trim().toLowerCase(), branch = String(b.branch || '').trim();
   if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(name)) return { error: 'Tên môi trường chỉ gồm a-z, 0-9, dấu gạch (tối đa 31 ký tự)' };
   if (branch && !/^[\w./-]{1,100}$/.test(branch)) return { error: 'Tên nhánh không hợp lệ' };
