@@ -145,14 +145,14 @@ const listSessions = p => {
     .sort((a, b) => b.updated - a.updated).slice(0, 200);
 };
 const activeSessions = mins => {
-  const base = join(homedir(), '.claude', 'projects'), since = Date.now() - mins * 60e3, hub = load(), out = [];
+  const base = join(homedir(), '.claude', 'projects'), since = Date.now() - mins * 60e3, hub = load(), names = loadTitles(), out = [];
   for (const d of ls(base)) {
     let files; try { files = readdirSync(join(base, d)).filter(f => f.endsWith('.jsonl')); } catch { continue; }
     for (const f of files) {
       const file = join(base, d, f); if (statSync(file).mtimeMs < since) continue;
       const s = sessionInfo(file), proj = hub.find(p => sessDir(p.path) === join(base, d));
       if (s.cwd?.includes('/var/folders/')) continue;
-      out.push({ ...s, project: proj?.path || null, name: proj?.name || basename(s.cwd || d) });
+      out.push({ ...s, ...(names[s.id] && { title: names[s.id] }), project: proj?.path || null, name: proj?.name || basename(s.cwd || d) });
     }
   }
   return out.sort((a, b) => b.updated - a.updated);
