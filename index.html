@@ -433,6 +433,16 @@
   .aws-meta { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; margin:0; font-size:13px; } .aws-meta dt { color:var(--mut); } .aws-meta dd { margin:0; }
   .aws-acts { display:flex; gap:8px; justify-content:flex-end; } .aws-res { display:flex; flex-wrap:wrap; gap:6px; }
   .aws-empty { display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; max-width:460px; margin:60px auto; } .aws-empty .hero-mark { margin:0; } .aws-empty p { color:var(--mut); margin:0; }
+  .aws-wide { max-width:none; } .aws-res { display:flex; flex-wrap:wrap; align-items:center; gap:6px; } .aws-res b:first-child { margin-right:6px; } .aws-res .chip { cursor:pointer; font:inherit; font-size:12px; } .aws-res .chip:hover { border-color:var(--line2); }
+  .aws-map { position:relative; height:max(460px, calc(100vh - 380px)); border-radius:12px; overflow:hidden; border:1px solid #243145; } .aws-map canvas { display:block; width:100%; height:100%; cursor:grab; touch-action:none; }
+  .am-tools { position:absolute; top:10px; left:10px; display:flex; gap:4px; } .am-tools button { width:28px; height:28px; border-radius:7px; border:1px solid #324158; background:#1b2534; color:#c9d5e6; font:600 14px Inter, sans-serif; cursor:pointer; } .am-tools button:hover { border-color:#6882a6; }
+  .am-drawer { position:absolute; top:0; right:0; bottom:0; width:min(340px, 90%); overflow:auto; background:#141d2a; border-left:1px solid #324158; color:#dbe4f0; font-size:12.5px; }
+  .am-drawer header { position:sticky; top:0; display:flex; align-items:center; gap:10px; padding:12px 12px 12px 14px; background:#141d2a; border-bottom:1px solid #324158; }
+  .am-drawer header i { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:7px; color:#fff; font:800 10px Inter, sans-serif; font-style:normal; } .am-drawer header div { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .am-drawer header b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .am-drawer header small { color:#8b9bb4; } .am-drawer header button { border:0; background:none; color:#8b9bb4; cursor:pointer; font-size:14px; }
+  .am-drawer section { padding:10px 14px; border-bottom:1px solid #222e40; } .am-drawer h4 { margin:0 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:#ff9900; }
+  .am-drawer h4 button, .am-links button { border:0; background:none; padding:0; color:#ffb547; font:inherit; cursor:pointer; text-align:left; } .am-links { display:flex; flex-direction:column; gap:6px; } .am-links button { color:#c9d5e6; font:12px ui-monospace, monospace; }
+  .am-drawer dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:0; } .am-drawer dt { color:#8b9bb4; } .am-drawer dd { margin:0; font:12px ui-monospace, monospace; word-break:break-all; }
   .aws-form { max-width:560px; } .aws-f { display:flex; flex-direction:column; gap:5px; font-size:13px; } .aws-f > span { color:var(--mut); font-weight:500; }
   .aws-quick { display:flex; gap:6px; } .aws-quick .chip { cursor:pointer; } .aws-quick .chip:hover { border-color:var(--line2); }
   .text { width:100%; font:13px var(--mono); padding:10px 12px; border:1px solid var(--line2); border-radius:10px; background:var(--bg); color:inherit; outline:0; }

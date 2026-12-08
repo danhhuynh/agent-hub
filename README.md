@@ -175,6 +175,7 @@ Open http://localhost:4777 and add a project with **＋**.
 | `site-weather.js` | Weather logic with no rendering: kinds, odds, the five-minute schedule and how wet the ground is |
 | `site-rain.js` | Rain, splashes, puddles, flying leaves and lightning |
 | `aws.js` | The AWS view of a project (**AWS** button in the project header): one tab per environment, a banner with the snapshot's age, and a form to add or edit an environment (name and git branch; profile, account and regions are filled in by Claude when it syncs) |
+| `aws-map.js` | The infrastructure diagram on that view, on a 2D canvas: edge services on top, then each VPC split into availability zones with load balancers, compute and databases in tiers, then regional services outside the VPC; links follow `edges`; drag to pan, scroll to zoom, click a resource for its details. `?demo=aws` fills the view with fake data |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is still nothing to install |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`. Forwards approval requests to the UI and blocks until you answer. |
 
