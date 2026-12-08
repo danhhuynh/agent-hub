@@ -127,6 +127,8 @@ const awsView = (p, want) => { const envs = loadAws(p), names = Object.keys(envs
   return { branch, env, envs: names.map(name => { const e = awsEnv(envs[name]);
       return { name, branch: e.branch, account: e.meta.account, profile: e.meta.profile, regions: e.meta.regions, lastSync: e.meta.lastSync, ageDays: e.ageDays, stale: e.stale }; }),
     data: env && awsEnv(envs[env]) }; };
+const awsProfiles = () => { let t = ''; try { t = readFileSync(join(homedir(), '.aws', 'config'), 'utf8'); } catch {}
+  return [...t.matchAll(/^\[(?:profile\s+)?([^\]\s]+)\]/gm)].map(m => m[1]).filter(n => n !== 'sso-session' && AWS_READ_RE.test(n)); };
 const awsEnvInput = b => { const name = String(b.name || '').trim().toLowerCase(), profile = String(b.profile || '').trim(), branch = String(b.branch || '').trim(),
     account = String(b.account || '').trim(), tag = String(b.filter?.tag || '').trim(), stale = Number(b.staleAfterDays ?? 7),
     regions = (Array.isArray(b.regions) ? b.regions : String(b.regions || '').split(/[\s,]+/)).map(r => String(r).trim()).filter(Boolean);
@@ -315,7 +317,7 @@ const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 
 
 const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': ['site-board.js', 'text/javascript'], '/site-town.js': ['site-town.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
-  '/site-critters.js': ['site-critters.js', 'text/javascript'],
+  '/site-critters.js': ['site-critters.js', 'text/javascript'], '/aws.js': ['aws.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
   '/site-weather.js': ['site-weather.js', 'text/javascript'], '/site-rain.js': ['site-rain.js', 'text/javascript'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
@@ -334,6 +336,7 @@ const handle = async (req, res) => {
   if (route === 'GET /projects') return json(res, load().map(p => ({ ...p, branch: branchOf(p.path) })));
   if (route === 'GET /dirs') { const q = url.searchParams.get('q'); let dir = null; try { dir = q?.trim() && realpathSync(expand(q)); } catch {}
     return json(res, { dir: dir && isDir(dir) ? dir : null, subs: subdirs(q) }); }
+  if (route === 'GET /aws/profiles') return json(res, { profiles: awsProfiles(), pattern: AWS_READ_RE.source });
   if (route === 'GET /suggest') return json(res, suggest().filter(p => !load().some(x => x.path === p)));
 
   if (route === 'POST /projects') {
