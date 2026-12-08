@@ -1,5 +1,5 @@
 const W = 196, H = 60, GX = 36, GY = 34, PAD = 40, WRAP = 6;
-const COLOR = { edge: '#8c4fff', net: '#7b61ff', lb: '#8c4fff', sec: '#dd344c', compute: '#ed7100', db: '#3b48cc', cache: '#c925d1', storage: '#3f8624', app: '#e7157b', ops: '#e7157b', other: '#5a6b85' };
+const COLOR = { user: '#3b48cc', edge: '#8c4fff', net: '#7b61ff', lb: '#8c4fff', sec: '#dd344c', compute: '#ed7100', db: '#3b48cc', cache: '#c925d1', storage: '#3f8624', app: '#e7157b', ops: '#e7157b', other: '#5a6b85' };
 const TIER = { net: 0, lb: 1, compute: 2, db: 3, cache: 3 };
 const TYPES = Object.fromEntries([
   ['cloudfront', 'CloudFront', 'CF', 'edge'], ['route53', 'Route 53', 'R53', 'edge'], ['waf', 'AWS WAF', 'WAF', 'sec'], ['acm', 'Certificate Manager', 'ACM', 'sec'],
@@ -69,17 +69,48 @@ function layout(env) {
   const shown = new Set(nodes), edges = [];
   const find = ref => { const s = str(ref); return byKey.get(s) || byKey.get(s.slice(s.indexOf('/') + 1)); };
   for (const e of env.edges || []) { const a = find(e.from), b = find(e.to); if (a && b && a !== b && shown.has(a) && shown.has(b)) edges.push({ a, b, label: str(e.label) }); }
-  return { all, nodes, boxes, edges };
+  const entries = nodes.filter(n => edges.some(e => e.a === n) && !edges.some(e => e.b === n)), paths = [];
+  if (entries.length) {
+    const user = { user: true, meta: { label: 'Người dùng / Internet', abbr: 'WWW', cat: 'user' }, name: 'Người dùng / Internet', sub: 'Traffic đi vào', pill: ['INTERNET', '#c7d2fe', 'rgba(59,72,204,.35)'], azShort: '',
+      r: { 'mô tả': 'Điểm vào minh hoạ: traffic từ người dùng tới các tài nguyên không có kết nối nào đi vào', 'điểm vào': entries.map(n => n.name).join(', ') } };
+    user.x = entries.reduce((t, n) => t + n.x, 0) / entries.length; user.y = Math.min(...nodes.map(n => n.y)) - H - 96;
+    nodes.unshift(user); entries.forEach(n => { n.entry = true; edges.push({ a: user, b: n }); });
+    const walk = (n, trail) => { if (paths.length >= 80) return; const outs = edges.filter(e => e.a === n && !trail.some(t => t.a === e.b));
+      if (!outs.length) { if (trail.length) { paths.push(trail); trail.at(-1).b.sink = true; } return; } for (const e of outs) walk(e.b, [...trail, e]); };
+    walk(user, []);
+  }
+  for (const e of edges) e.p = curve(e.a, e.b);
+  return { all, nodes, boxes, edges, paths };
 }
+
+function curve(a, b) {
+  const vert = Math.abs(b.y - a.y) > Math.abs(b.x - a.x) * 0.5;
+  const [x1, y1, x2, y2] = vert ? [a.x + W / 2, b.y > a.y ? a.y + H : a.y, b.x + W / 2, b.y > a.y ? b.y : b.y + H] : [b.x > a.x ? a.x + W : a.x, a.y + H / 2, b.x > a.x ? b.x : b.x + W, b.y + H / 2];
+  const d = vert ? (y2 - y1) / 2 : (x2 - x1) / 2;
+  return vert ? [x1, y1, x1, y1 + d, x2, y2 - d, x2, y2] : [x1, y1, x1 + d, y1, x2 - d, y2, x2, y2];
+}
+const bz = (p, t) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [a * p[0] + b * p[2] + c * p[4] + d * p[6], a * p[1] + b * p[3] + c * p[5] + d * p[7]]; };
 
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 const fit = (c, s, max) => { if (c.measureText(s).width <= max) return s; while (s && c.measureText(s + '…').width > max) s = s.slice(0, -1); return s + '…'; };
 
 export function mapView(host, env, esc) {
-  host.innerHTML = `<canvas></canvas><div class="am-tools"><button type="button" data-z="1.25" title="Phóng to">+</button><button type="button" data-z="0.8" title="Thu nhỏ">−</button><button type="button" data-z="0" title="Vừa khung">⤢</button></div><aside class="am-drawer" hidden></aside>`;
+  host.innerHTML = `<canvas></canvas><div class="am-tools"><button type="button" data-z="1.25" title="Phóng to">+</button><button type="button" data-z="0.8" title="Thu nhỏ">−</button><button type="button" data-z="0" title="Vừa khung">⤢</button><button type="button" data-play title="Dừng / chạy minh hoạ traffic">⏸</button></div>
+    <div class="am-legend"><span><i class="pk"></i>Gói traffic</span><span><i class="in"></i>VÀO: điểm nhận traffic</span><span><i class="out"></i>ĐÍCH: nơi traffic dừng</span><span>Chọn một tài nguyên để chỉ xem luồng đi qua nó</span></div><aside class="am-drawer" hidden></aside>`;
   const cv = host.querySelector('canvas'), c = cv.getContext('2d'), drawer = host.querySelector('.am-drawer');
-  const { all, nodes, boxes, edges } = layout(env);
-  let cam = { x: 0, y: 0, k: 1 }, sel = null, hover = null, drag = null;
+  const { all, nodes, boxes, edges, paths } = layout(env);
+  let cam = { x: 0, y: 0, k: 1 }, sel = null, hover = null, drag = null, play = paths.length > 0, raf = 0, last = 0, spawn = 0, packets = [], pulses = [];
+  if (!paths.length) host.querySelector('[data-play]').hidden = host.querySelector('.am-legend').hidden = true;
+  const tick = ts => {
+    raf = 0; if (!host.isConnected) return;
+    const dt = Math.min(0.05, (ts - (last || ts)) / 1000), pool = sel ? paths.filter(p => p.some(e => e.a === sel || e.b === sel)) : paths; last = ts;
+    if ((spawn += dt) > 0.3 && pool.length && packets.length < 36) { spawn = 0; packets.push({ path: pool[Math.floor(Math.random() * pool.length)], i: 0, t: 0 }); }
+    for (const k of packets) if ((k.t += dt * 1.3) >= 1) { k.t = 0; if (++k.i >= k.path.length) { k.done = true; pulses.push({ n: k.path.at(-1).b, t: 0 }); } }
+    packets = packets.filter(k => !k.done); pulses = pulses.filter(p => (p.t += dt * 1.5) < 1);
+    draw(); if (play) raf = requestAnimationFrame(tick);
+  };
+  const run = on => { play = on && paths.length > 0; host.querySelector('[data-play]').textContent = play ? '⏸' : '▶';
+    if (play && !raf) { last = 0; raf = requestAnimationFrame(tick); } if (!play) { cancelAnimationFrame(raf); raf = 0; packets = []; pulses = []; draw(); } };
 
   const fitView = () => {
     if (!nodes.length) return draw();
@@ -106,14 +137,15 @@ export function mapView(host, env, esc) {
       badge(b.x + 14, b.y - 10, b.label, bg, '#fff', b.kind === 'az' ? '700 10px ui-monospace, monospace' : '700 11px Inter, sans-serif');
     }
     for (const e of edges) {
-      const on = sel && (e.a === sel || e.b === sel), { a, b } = e, vert = Math.abs(b.y - a.y) > Math.abs(b.x - a.x) * 0.5;
-      const [x1, y1, x2, y2] = vert ? [a.x + W / 2, b.y > a.y ? a.y + H : a.y, b.x + W / 2, b.y > a.y ? b.y : b.y + H] : [b.x > a.x ? a.x + W : a.x, a.y + H / 2, b.x > a.x ? b.x : b.x + W, b.y + H / 2];
-      const d = vert ? (y2 - y1) / 2 : (x2 - x1) / 2, [c1x, c1y, c2x, c2y] = vert ? [x1, y1 + d, x2, y2 - d] : [x1 + d, y1, x2 - d, y2];
-      c.strokeStyle = on ? '#ff9900' : 'rgba(104,130,166,.6)'; c.lineWidth = on ? 2.4 : 1.6;
-      c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(c1x, c1y, c2x, c2y, x2, y2); c.stroke();
+      const on = sel && (e.a === sel || e.b === sel), [x1, y1, c1x, c1y, c2x, c2y, x2, y2] = e.p;
+      c.strokeStyle = on ? '#ff9900' : e.a.user ? 'rgba(129,140,248,.75)' : 'rgba(104,130,166,.6)'; c.lineWidth = on ? 2.4 : 1.6;
+      if (e.a.user) c.setLineDash([6, 5]); c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(c1x, c1y, c2x, c2y, x2, y2); c.stroke(); c.setLineDash([]);
       const ang = Math.atan2(y2 - c2y, x2 - c2x); c.fillStyle = c.strokeStyle; c.beginPath(); c.moveTo(x2, y2);
       c.lineTo(x2 - 9 * Math.cos(ang - 0.45), y2 - 9 * Math.sin(ang - 0.45)); c.lineTo(x2 - 9 * Math.cos(ang + 0.45), y2 - 9 * Math.sin(ang + 0.45)); c.closePath(); c.fill();
     }
+    c.save(); c.fillStyle = '#2ee59d'; c.shadowColor = 'rgba(46,229,157,.9)'; c.shadowBlur = 10;
+    for (const k of packets) { const [x, y] = bz(k.path[k.i].p, k.t); c.beginPath(); c.arc(x, y, 4.2, 0, 7); c.fill(); }
+    c.restore();
     for (const n of nodes) {
       const s = n === sel, hv = n === hover, col = COLOR[n.meta.cat] || COLOR.other;
       c.save(); c.fillStyle = '#1b2534'; c.strokeStyle = s ? '#ff9900' : hv ? '#6882a6' : '#324158'; c.lineWidth = s ? 2.5 : hv ? 1.8 : 1.4;
@@ -121,10 +153,13 @@ export function mapView(host, env, esc) {
       rr(c, n.x, n.y, W, H, 10); c.fill(); c.stroke(); c.restore();
       badge(n.x + 10, n.y - 10, n.pill[0] + (n.azShort ? ` • ${n.azShort}` : ''), n.pill[2], n.pill[1], '700 8.5px Inter, sans-serif');
       c.fillStyle = col; rr(c, n.x + 10, n.y + 14, 34, 34, 7); c.fill();
-      c.fillStyle = '#fff'; c.font = `800 ${n.meta.abbr.length > 3 ? 9.5 : 11}px Inter, sans-serif`; c.textAlign = 'center'; c.fillText(n.meta.abbr, n.x + 27, n.y + 35); c.textAlign = 'left';
+      c.fillStyle = '#fff'; c.font = '800 11px Inter, sans-serif'; const aw = c.measureText(n.meta.abbr).width; if (aw > 28) c.font = `800 ${(11 * 28 / aw).toFixed(1)}px Inter, sans-serif`; c.textAlign = 'center'; c.fillText(n.meta.abbr, n.x + 27, n.y + 35); c.textAlign = 'left';
       c.fillStyle = '#e8eef7'; c.font = '600 12.5px Inter, sans-serif'; c.fillText(fit(c, n.name, W - 64), n.x + 54, n.y + 29);
       c.fillStyle = '#8b9bb4'; c.font = '10.5px ui-monospace, monospace'; c.fillText(fit(c, n.sub || n.meta.label, W - 64), n.x + 54, n.y + 46);
+      if (n.entry || n.sink) { c.font = '800 8.5px Inter, sans-serif'; const t = n.entry ? 'VÀO' : 'ĐÍCH', w = c.measureText(t).width + 16;
+        badge(n.x + W - w - 10, n.y - 10, t, n.entry ? '#1d8102' : '#c45500', '#fff', '800 8.5px Inter, sans-serif'); }
     }
+    for (const p of pulses) { c.strokeStyle = `rgba(46,229,157,${1 - p.t})`; c.lineWidth = 2; rr(c, p.n.x - p.t * 8, p.n.y - p.t * 8, W + p.t * 16, H + p.t * 16, 10 + p.t * 6); c.stroke(); }
   }
 
   const fields = r => `<dl>${Object.entries(r).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(str(v))}</dd>`).join('')}</dl>`;
@@ -145,7 +180,7 @@ export function mapView(host, env, esc) {
   }
 
   drawer.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.close != null) select(null); else if (b.dataset.n) select(nodes[b.dataset.n]); };
-  host.querySelector('.am-tools').onclick = e => { const z = Number(e.target.closest('button')?.dataset.z); if (z) zoom(z); else if (z === 0) fitView(); };
+  host.querySelector('.am-tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.play != null) return run(!play); const z = Number(b.dataset.z); if (z) zoom(z); else fitView(); };
   cv.onpointerdown = e => { drag = { sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y, moved: false }; cv.setPointerCapture(e.pointerId); };
   cv.onpointermove = e => {
     if (drag) { const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy; if (Math.hypot(dx, dy) > 3) drag.moved = true; if (drag.moved) { cam.x = drag.x + dx; cam.y = drag.y + dy; draw(); } return; }
@@ -154,6 +189,6 @@ export function mapView(host, env, esc) {
   cv.onwheel = e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); };
   cv.ondblclick = fitView;
   const ro = new ResizeObserver(() => draw()); ro.observe(host);
-  fitView();
-  return { destroy: () => ro.disconnect(), showList };
+  fitView(); run(play);
+  return { destroy: () => { ro.disconnect(); play = false; cancelAnimationFrame(raf); }, showList };
 }
