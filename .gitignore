@@ -5,6 +5,7 @@ templates.json
 titles.json
 forks.json
 tasks.json
+aws-infra/
 uploads/
 workspace/
 node_modules/

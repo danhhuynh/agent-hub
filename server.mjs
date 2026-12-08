@@ -114,6 +114,40 @@ const loadForks = () => existsSync(FORKS) ? JSON.parse(readFileSync(FORKS)) : {}
 const TASKS = new URL('./tasks.json', import.meta.url).pathname;
 const loadTasks = () => existsSync(TASKS) ? JSON.parse(readFileSync(TASKS)) : {};
 const saveTasks = t => writeFileSync(TASKS, JSON.stringify(t, null, 1));
+const AWS_DIR = new URL('./aws-infra', import.meta.url).pathname;
+const awsFile = p => join(AWS_DIR, `${p.replace(/[^a-zA-Z0-9]/g, '-')}.json`);
+const loadAws = p => rjson(awsFile(p)).envs || {};
+const saveAws = (p, envs) => (mkdirSync(AWS_DIR, { recursive: true }), writeFileSync(awsFile(p), JSON.stringify({ envs }, null, 1)), envs);
+const awsEnv = d => { const meta = { account: '', profile: '', regions: [], filter: {}, lastSync: null, staleAfterDays: 7, ...d?.meta },
+  ageDays = meta.lastSync ? (Date.now() - Date.parse(meta.lastSync)) / 864e5 : null;
+  return { branch: '', resources: {}, edges: [], routes: [], notes: [], diff: null, layout: {}, ...d, meta, ageDays, stale: ageDays === null || ageDays > meta.staleAfterDays }; };
+const awsView = (p, want) => { const envs = loadAws(p), names = Object.keys(envs), branch = branchOf(p),
+    env = Object.hasOwn(envs, want ?? '') ? want : names.find(n => envs[n].branch && envs[n].branch === branch) || names[0] || null;
+  return { branch, env, envs: names.map(name => { const e = awsEnv(envs[name]);
+      return { name, branch: e.branch, account: e.meta.account, profile: e.meta.profile, regions: e.meta.regions, lastSync: e.meta.lastSync, ageDays: e.ageDays, stale: e.stale }; }),
+    data: env && awsEnv(envs[env]) }; };
+const syncAws = job => { const text = [...job.events].reverse().find(m => m.type === 'result')?.result || '',
+    blk = [...text.matchAll(/```aws-snapshot[^\n]*\n([\s\S]*?)\n```/g)].pop(), envs = loadAws(job.path), old = envs[job.aws];
+  if (!blk || !old) return { type: 'aws_sync', ok: false, text: 'Không thấy block aws-snapshot trong câu trả lời, snapshot chưa được cập nhật' };
+  let d; try { d = JSON.parse(blk[1]); } catch (e) { return { type: 'aws_sync', ok: false, text: `Block aws-snapshot không phải JSON hợp lệ: ${e.message}` }; }
+  const objs = (v, n) => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, n) : [], m = d?.meta || {};
+  const resources = Object.fromEntries(Object.entries(d?.resources || {}).filter(([k, v]) => /^[a-z0-9-]{1,32}$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, objs(v, 500)]));
+  const routes = objs(d.routes, 50), keyed = (rs, f) => new Map(Object.entries(rs || {}).flatMap(([k, l]) => (Array.isArray(l) ? l : []).map(x => [`${k}/${f(x)}`, JSON.stringify(x)])));
+  const cmp = (a, b) => ({ added: [...b.keys()].filter(k => !a.has(k)), removed: [...a.keys()].filter(k => !b.has(k)), changed: [...b.keys()].filter(k => a.has(k) && a.get(k) !== b.get(k)) });
+  const rid = x => String(x?.id || x?.name || ''), rmap = l => new Map((Array.isArray(l) ? l : []).map(x => [String(x.name || ''), JSON.stringify(x.hops)]));
+  const diff = old.meta?.lastSync ? { since: old.meta.lastSync, resources: cmp(keyed(old.resources, rid), keyed(resources, rid)), routes: cmp(rmap(old.routes), rmap(routes)) } : null;
+  const seen = new Set(), notes = [...objs(old.notes, 200), ...objs(d.notes, 50)].filter(n => { const k = `${n.date}|${n.text}`; return !seen.has(k) && seen.add(k); }).slice(-200);
+  envs[job.aws] = { ...old, resources, edges: objs(d.edges, 2000), routes, notes, diff, meta: { ...old.meta, lastSync: new Date().toISOString(),
+    account: /^\d{12}$/.test(m.account) ? m.account : old.meta?.account || '', profile: typeof m.profile === 'string' ? m.profile.slice(0, 64) : old.meta?.profile || '',
+    regions: (Array.isArray(m.regions) ? m.regions : []).filter(x => /^[a-z]{2}(-[a-z]+)+-\d$/.test(x)).slice(0, 20),
+    filter: m.filter && typeof m.filter === 'object' && !Array.isArray(m.filter) ? m.filter : {} } };
+  saveAws(job.path, envs);
+  const sum = c => `+${c.added.length} −${c.removed.length} ~${c.changed.length}`;
+  return { type: 'aws_sync', ok: true, text: `Đã lưu snapshot AWS môi trường ${job.aws}: ${Object.values(resources).reduce((n, l) => n + l.length, 0)} tài nguyên, ${routes.length} luồng request · ${diff ? `so với lần trước: tài nguyên ${sum(diff.resources)}, luồng ${sum(diff.routes)}` : 'lần đồng bộ đầu tiên'}` }; };
+const awsEnvInput = b => { const name = String(b.name || '').trim().toLowerCase(), branch = String(b.branch || '').trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(name)) return { error: 'Tên môi trường chỉ gồm a-z, 0-9, dấu gạch (tối đa 31 ký tự)' };
+  if (branch && !/^[\w./-]{1,100}$/.test(branch)) return { error: 'Tên nhánh không hợp lệ' };
+  return { name, branch }; };
 const lastBlock = (file, tag) => { try { for (const m of jl(slice(file, 512e3, true)).reverse()) {
   if (m.type !== 'assistant' || m.isSidechain || !Array.isArray(m.message?.content)) continue;
   const b = m.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').match(new RegExp('```' + tag + '[ \\t]*\\n([\\s\\S]*?)```'));
@@ -209,7 +243,7 @@ const UP = new URL('./uploads', import.meta.url).pathname;
 const pruneUploads = () => { let ds = []; try { ds = readdirSync(UP); } catch {}
   for (const d of ds) try { if (Date.now() - statSync(join(UP, d)).mtimeMs > 7 * 864e5) rmSync(join(UP, d), { recursive: true, force: true }); } catch {} };
 pruneUploads(); setInterval(pruneUploads, 864e5).unref();
-const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link }) => {
+const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link, aws }) => {
   const imgs = (Array.isArray(images) ? images : []).filter(i => IMG.test(i?.media_type) && typeof i.data === 'string').slice(0, 10);
   const id = randomUUID();
   const fl = (Array.isArray(files) ? files : []).filter(f => typeof f?.name === 'string' && typeof f.data === 'string').slice(0, 10);
@@ -228,13 +262,14 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
   task = fork && /^[\w-]+$/.test(task?.root || '') && (Number.isInteger(task.step) && task.step > 0 || task.close === true) ? { root: task.root, ...(task.close === true ? { close: true } : { step: task.step }) }
     : !resume && typeof task?.plan === 'string' && task.plan.trim() ? { plan: task.plan.trim().slice(0, 200) } : null;
+  aws = typeof aws === 'string' && Object.hasOwn(loadAws(path), aws) ? aws : null;
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
   if (!imgs.length) args.push('--', prompt);
   const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, AGENT_HUB: '1' } });
   if (imgs.length) child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [
     ...(prompt.trim() ? [{ type: 'text', text: prompt }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
-  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
+  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, aws, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
   jobs.set(id, job);
   let buf = '';
   child.stdout.on('data', d => { buf += d; const ls = buf.split('\n'); buf = ls.pop();
@@ -247,6 +282,7 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
 const finish = (job, code) => {
   for (const [pid, p] of perms) if (p.job === job) answer(pid, false, 'Run ended');
   try { syncTask(job); } catch (e) { emit(job, { type: 'stderr', text: `task sync: ${e.message}` }); }
+  if (job.aws && !job.stopped) emit(job, syncAws(job));
   job.status = job.stopped ? 'stopped' : code ? 'error' : 'done'; job.ended = Date.now();
   emit(job, { type: 'exit', code, stopped: !!job.stopped });
   job.subs.forEach(r => r.end()); job.subs.clear();
@@ -291,7 +327,7 @@ const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 
 
 const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': ['site-board.js', 'text/javascript'], '/site-town.js': ['site-town.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
-  '/site-critters.js': ['site-critters.js', 'text/javascript'],
+  '/site-critters.js': ['site-critters.js', 'text/javascript'], '/aws.js': ['aws.js', 'text/javascript'], '/aws-map.js': ['aws-map.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
   '/site-weather.js': ['site-weather.js', 'text/javascript'], '/site-rain.js': ['site-rain.js', 'text/javascript'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
@@ -341,13 +377,26 @@ const handle = async (req, res) => {
     if (!s || !['todo', 'doing', 'done'].includes(b.status)) return json(res, { error: 'Không tìm thấy bước' }, 404);
     s.status = b.status; saveTasks(ts); return json(res, { root: b.root, ...ts[b.root] });
   }
-  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks') {
+  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /aws') {
     if (!load().some(p => p.path === q.path)) return json(res, { error: 'unknown project' }, 400);
+    if (route === 'GET /aws') return json(res, awsView(q.path, q.env));
     if (route === 'GET /sessions') return json(res, listSessions(q.path));
     if (route === 'GET /tasks') return json(res, Object.entries(loadTasks()).filter(([, t]) => t.path === q.path).map(([root, t]) => ({ root, ...t })));
     if (!/^[\w-]+$/.test(q.id || '')) return json(res, { error: 'bad id' }, 400);
     if (route === 'GET /context') try { return json(res, await contextInfo(q.path, q.id)); } catch (e) { return json(res, { error: e.message }, 500); }
     try { return json(res, readSession(q.path, q.id)); } catch { return json(res, { error: 'Không tìm thấy session' }, 404); }
+  }
+
+  if (route === 'POST /aws/env' || route === 'DELETE /aws/env') {
+    const b = await body(req);
+    if (!load().some(p => p.path === b.path)) return json(res, { error: 'unknown project' }, 400);
+    const envs = loadAws(b.path);
+    if (route === 'DELETE /aws/env') { if (!Object.hasOwn(envs, b.name ?? '')) return json(res, { error: 'Không có môi trường này' }, 404); delete envs[b.name]; saveAws(b.path, envs); return json(res, awsView(b.path)); }
+    const v = awsEnvInput(b); if (v.error) return json(res, v, 400);
+    const rn = Object.hasOwn(envs, b.rename ?? '') ? b.rename : null, old = envs[rn ?? v.name] || {};
+    if (rn && rn !== v.name) { if (Object.hasOwn(envs, v.name)) return json(res, { error: 'Tên môi trường đã có' }, 409); delete envs[rn]; }
+    envs[v.name] = { ...old, branch: v.branch };
+    saveAws(b.path, envs); return json(res, awsView(b.path, v.name));
   }
 
   if (route === 'GET /file' || route === 'POST /file/reveal') {
