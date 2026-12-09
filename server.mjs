@@ -261,7 +261,7 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   fork = !!(fork && resume); at = /^[\w-]+$/.test(at || '') ? at : null;
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
   task = fork && /^[\w-]+$/.test(task?.root || '') && (Number.isInteger(task.step) && task.step > 0 || task.close === true) ? { root: task.root, ...(task.close === true ? { close: true } : { step: task.step }) }
-    : !resume && typeof task?.plan === 'string' && task.plan.trim() ? { plan: task.plan.trim().slice(0, 200) } : null;
+    : (!resume || fork) && typeof task?.plan === 'string' && task.plan.trim() ? { plan: task.plan.trim().slice(0, 200) } : null;
   aws = typeof aws === 'string' && Object.hasOwn(loadAws(path), aws) ? aws : null;
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);

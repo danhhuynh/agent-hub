@@ -30,7 +30,7 @@ Open http://localhost:4777 and add a project with **＋**.
 
 ### Sessions
 - **Auto routing**: a cheap Haiku call reads your prompt and each project's README and picks the project(s) to run it in. Tick projects to override; anything not about a codebase goes to a general workspace. One prompt can fan out to several projects.
-- **Task mode**: for multi-step work Claude first writes a numbered plan, each step runs as its own session you can tick off, and a close-out run follows the last step. Steps tagged `[dễ]` run on Sonnet; planning, `[khó]` steps and the close-out stay on Opus. A model picked in the composer overrides this.
+- **Task mode**: start a message with `/task <description>` (main composer or quick-reply box). Typed inside an existing session, the planning run forks from it, so the plan sees that conversation. For multi-step work Claude first writes a numbered plan, each step runs as its own session you can tick off, and a close-out run follows the last step. Steps tagged `[dễ]` run on Sonnet; planning, `[khó]` steps and the close-out stay on Opus. A model picked in the composer overrides this.
 - **Permission prompts in the UI**: tool approvals reach the browser (Allow / Deny) through a tiny MCP server (`perm-mcp.mjs`); the tab title and favicon count the waiting ones.
 - **Composer**: queue follow-ups while Claude is busy, `!cmd` runs a shell command in the project, prompt templates and a slash menu (`/review`, `/security`, `/tests`, … plus your skills), `/btw <question>` asks a side question as a fork, attach images (paste, drop or pick; downscaled) or folders (read access via `--add-dir`, nothing copied).
 - **Answers**: every shell block gets a *Run* button; the CLI's own `/context` breakdown is one click away.

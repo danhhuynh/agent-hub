@@ -1064,7 +1064,9 @@ Bước:
 1. [dễ|khó] <tên ngắn> — <làm gì, file nào, kiểm tra thế nào>
 \`\`\``;
 const taskCmd = p => p.match(/^\/task\s+([\s\S]+)/)?.[1].trim();
-const startTask = (path, desc, imgs) => { const nj = newJob(path, null, desc); nj.task = { plan: desc }; go({ name: 'detail', job: nj }); return run(nj, planPrompt(desc), imgs); };
+const startTask = (path, desc, imgs, from) => { const nj = newJob(path, null, desc); nj.task = { plan: desc };
+  if (from?.sid) { nj.fork = { parent: from.sid, at: null, base: from.lastAsst }; nj.reattached = true; forkLine(nj, from.sid); }
+  go({ name: 'detail', job: nj }); return run(nj, planPrompt(desc), imgs); };
 const stepPrompt = (t, n) => { const s = t.steps[n - 1];
   const prev = t.steps.slice(0, n - 1).map((x, i) => x.status === 'done' && `Bước ${i + 1} — ${x.title}\n${x.summary || '(đã xong, không có tóm tắt)'}`).filter(Boolean);
   return `[Task mode] Bước ${n}/${t.steps.length}: ${s.title}\n<step>\n${s.detail || s.title}\n</step>\n\n`
@@ -1416,7 +1418,7 @@ $('#peekIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isCom
 $('#peekForm').onsubmit = e => {
   e.preventDefault(); const j = peek, prompt = expandTpl($('#peekIn').value.trim()), imgs = atts; if (!j || (!prompt && !imgs.length)) return;
   $('#peekIn').value = ''; $('#peekIn').oninput(); atts = []; renderAtts();
-  const desc = taskCmd(prompt); if (desc) return startTask(j.path, desc, imgs);
+  const desc = taskCmd(prompt); if (desc) return startTask(j.path, desc, imgs, j);
   if (j.status === 'running') { (j.queue ||= []).push({ prompt, imgs }); saveQ(); add(j, 'sys', `Đã xếp hàng: ${prompt || `📎 ${imgs.length} tệp`}`); return render(); }
   run(j, prompt, imgs);
 };
@@ -1636,7 +1638,7 @@ $('#composer').onsubmit = async e => {
     return runSh(j, cmd);
   }
   const desc = taskCmd(prompt), task = desc && { plan: desc }; if (task) prompt = desc;
-  if (task && view.name === 'detail') { forkDraft = null; setPrompt(''); take(); return startTask(view.job.path, prompt, imgs); }
+  if (task && view.name === 'detail') { forkDraft = null; setPrompt(''); take(); return startTask(view.job.path, prompt, imgs, view.job); }
   if (view.name === 'detail') {
     const btw = prompt.match(/^\/btw\s+([\s\S]+)/); if (btw && view.job.sid && !forkDraft) { forkDraft = { from: view.job, at: null, label: 'btw' }; prompt = btw[1]; }
     store.set('lastPrompt', prompt);
