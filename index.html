@@ -503,6 +503,8 @@
   .tk-s.done .tk-t { color:var(--mut); }
   .tk-c code, .tk-done code, .mnode.ghost code { font:11px var(--mono); padding:0 4px; border-radius:4px; background:var(--elev); color:var(--fg); }
   .tk-d { font-size:12px; line-height:1.45; color:var(--dim); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .tk-s [data-exp] { cursor:pointer; } .tk-s .tk-d[data-exp]:hover { color:var(--mut); }
+  .tk-s.open .tk-d { display:block; overflow:visible; overflow-wrap:anywhere; color:var(--mut); }
   .tk-s.cur { --cur:var(--acc); } .tk-s.cur .tk-c { padding:6px 10px 8px; margin:-2px 0 0 -4px; border-radius:10px; background:color-mix(in srgb, var(--acc) 10%, transparent); border:1px solid color-mix(in srgb, var(--acc) 30%, transparent); }
   .tk-a { display:flex; gap:6px; flex-wrap:wrap; margin-top:3px; }
   .tk-a button { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:7px; border:1px solid var(--line2); background:var(--panel); color:var(--fg); font:inherit; font-size:12px; font-weight:500; cursor:pointer; }
@@ -1095,12 +1097,13 @@ function renderTask(j) {
     : `${I('task')}<b>Chưa có kế hoạch</b><span>Trả lời câu hỏi của Claude (nếu có) hoặc nhắn "lập kế hoạch đi". Khi câu trả lời có khối <code>task-plan</code>, các bước sẽ hiện ở đây.</span>`}</div>`;
   const next = t.steps.findIndex(s => s.status === 'todo');
   const step = (s, i) => { const k = i + 1, live = (k === n && j.status === 'running') || s.sid && projJobs(t.path).some(x => x.sid === s.sid && x.status === 'running');
-    const acts = live ? '' : (s.status === 'todo' ? `<button class="${i === next ? 'go' : ''}" data-go="${k}" ${t.base ? '' : 'disabled'}>${I('play')}Bắt đầu</button>` : '')
+    const acts = (live || s.status !== 'todo' ? '' : `<button class="${i === next ? 'go' : ''}" data-go="${k}" ${t.base ? '' : 'disabled'}>${I('play')}Bắt đầu</button>`)
       + (s.sid && k !== n ? `<button data-open="${k}">${I('link')}Mở</button>` : '')
-      + (s.sid ? `<button data-go="${k}" title="Chạy lại bước này ở nhánh mới; nhánh cũ giữ nguyên">${I('fork')}Làm lại</button>` : '');
-    return `<li class="tk-s ${s.status} ${k === n ? 'cur' : ''} ${live ? 'live' : ''}">
+      + (s.sid && !live ? `<button data-go="${k}" title="Chạy lại bước này ở nhánh mới; nhánh cũ giữ nguyên">${I('fork')}Làm lại</button>` : '');
+    const open = s.detail && tkOpen.has(`${t.root}:${k}`), exp = s.detail ? ` data-exp="${k}"` : '';
+    return `<li class="tk-s ${s.status} ${k === n ? 'cur' : ''} ${live ? 'live' : ''} ${open ? 'open' : ''}">
       <button class="tk-n" data-tick="${k}" title="${s.status === 'done' ? 'Bỏ đánh dấu xong' : s.sid ? 'Đánh dấu bước này đã xong' : 'Đánh dấu xong (bỏ qua bước này)'}">${s.status === 'done' ? I('check') : k}</button>
-      <div class="tk-c"><div class="tk-t">${icode(s.title)}<span class="tk-m" title="Model của bước này — bước dễ giao Sonnet, bước khó giữ Opus; chọn model ở thanh cấu hình để ép">${stepModel(s)}</span></div>${s.detail ? `<div class="tk-d" title="${esc(s.detail)}">${icode(s.detail)}</div>` : ''}
+      <div class="tk-c"><div class="tk-t"${exp}>${icode(s.title)}<span class="tk-m" title="Model của bước này — bước dễ giao Sonnet, bước khó giữ Opus; chọn model ở thanh cấu hình để ép">${stepModel(s)}</span></div>${s.detail ? `<div class="tk-d"${exp} title="${open ? 'Bấm để thu gọn' : 'Bấm để xem đầy đủ'}">${icode(s.detail)}</div>` : ''}
         ${live ? '<span class="pill running">đang chạy</span>' : ''}${s.summary ? `<details class="tk-sum"><summary>Kết quả bước</summary><pre>${esc(s.summary)}</pre></details>` : ''}
         ${acts ? `<div class="tk-a">${acts}</div>` : ''}</div></li>`; };
   $('#tkBody').innerHTML = `<div class="tk-goal"><small>Mục tiêu</small>${icode(t.goal || t.title)}</div>
@@ -1110,6 +1113,7 @@ function renderTask(j) {
     <ol class="tk-steps">${t.steps.map(step).join('')}</ol>${closeCard(t, n, j)}
     ${n ? `<button class="btn tk-root" data-root>${I('task')}Mở session kế hoạch</button>` : ''}`;
 }
+const tkOpen = new Set();
 const ctxBase = {};
 const CTX_BIG = 100e3;
 const ctxGrown = j => j.ctx && j.sid ? j.ctx - (ctxBase[j.sid] ?? j.ctx) : 0;
@@ -1130,7 +1134,8 @@ const closeCard = (t, n, j) => { const c = t.close; if (!c && doneN(t) < t.steps
 const setTaskOpen = v => { taskOpen = v; store.set('taskOpen', v); render(); };
 $('#taskBtn').onclick = () => setTaskOpen(true);
 $('#taskClose').onclick = () => setTaskOpen(false);
-$('#tkBody').onclick = async e => { const tk = taskOf(view.job), b = e.target.closest('[data-go],[data-open],[data-tick],[data-root],[data-close],[data-next]'); if (!tk || !b) return; const { t } = tk;
+$('#tkBody').onclick = async e => { const tk = taskOf(view.job), b = e.target.closest('[data-go],[data-open],[data-tick],[data-root],[data-close],[data-next],[data-exp]'); if (!tk || !b) return; const { t } = tk;
+  if (b.dataset.exp) { const key = `${t.root}:${b.dataset.exp}`; tkOpen.delete(key) || tkOpen.add(key); return render(); }
   if (b.dataset.root != null) return openSid(t.path, t.root);
   if (b.dataset.next != null) { const s = t.steps[tk.n - 1];
     if (s && s.status !== 'done') { s.status = 'done'; render();
