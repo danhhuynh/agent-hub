@@ -1174,8 +1174,8 @@ function turnSum(t) {
 function endTurn(j) {
   const t = j.turn; if (!t || t.done) return;
   t.done = true;
-  const last = t.body.lastElementChild;
-  if (last?.classList.contains('ai')) { t.n--; last.classList.add('final'); t.steps.after(last); }
+  const last = [...t.body.children].findLast(x => x.classList.contains('ai'));
+  if (last) { t.n--; last.classList.add('final'); t.steps.after(last); }
   turnSum(t);
 }
 const SH_RE = /<bash-input>([\s\S]*?)<\/bash-input>\n<bash-stdout>[\s\S]*?<\/bash-stdout>[^\n]*\n*/g;
