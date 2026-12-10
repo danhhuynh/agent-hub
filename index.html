@@ -1049,7 +1049,7 @@ const stepModel = s => $('#model').value || (s?.easy ? 'sonnet' : 'opus');
 const taskModel = j => { const tk = taskOf(j); return tk ? stepModel(tk.n > 0 && tk.t.steps[tk.n - 1]) : ''; };
 const icode = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
 const bgKind = c => /^(CronCreate|ScheduleWakeup)$|scheduled-tasks__create_scheduled_task$/.test(c.name) ? 'sched' : c.name === 'Monitor' || c.input?.run_in_background ? 'bg' : '';
-const renderBg = j => { const all = [...(j.bg?.values() || [])], el = $('#bgPill'); el.hidden = !all.length; if (!all.length) return;
+const renderBg = j => { const all = [...(j.bg?.values() || [])].filter(x => x.kind === 'sched' || j.status === 'running'), el = $('#bgPill'); el.hidden = !all.length; if (!all.length) return;
   const n = k => all.filter(x => x.kind === k).length, parts = [n('bg') && `${n('bg')} chạy nền`, n('sched') && `${n('sched')} lịch`].filter(Boolean);
   el.textContent = parts.join(' · '); el.title = all.map(x => `${x.kind === 'sched' ? 'Lịch' : 'Nền'}: ${x.label}`).join('\n'); };
 const taskOf = j => { if (!j?.path) return null; const ts = taskLists[j.path] || [], info = j.sid && infoOf(j.path, j.sid);
@@ -1926,6 +1926,7 @@ function onMsg(j, m) {
   }
   if (m.type === 'result') {
     j.sid = m.session_id; j.status = m.is_error ? 'error' : 'done';
+    for (const [k, v] of j.bg || []) if (v.kind === 'bg') j.bg.delete(k);
     if (m.result) j.preview = m.result;
     endTurn(j);
     add(j, 'tfoot', `<span class="${m.is_error ? 'no' : 'ok'}">${m.is_error ? '✗ lỗi' : '✓ xong'}</span><span>${Math.round((m.duration_ms || 0) / 1000)}s</span><span>$${(m.total_cost_usd || 0).toFixed(3)}</span><span>${m.num_turns} lượt</span>`, true);
