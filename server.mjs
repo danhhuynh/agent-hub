@@ -252,9 +252,10 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   if (fl.length) { const d = join(UP, id); mkdirSync(d, { recursive: true });
     ps.push(...fl.map(f => { const p = join(d, basename(f.name).replace(/^\.+/, '') || 'file'); writeFileSync(p, Buffer.from(f.data, 'base64')); return p; })); }
   if (ps.length) prompt = [prompt.trim(), `<attached-files>\n${ps.join('\n')}\n</attached-files>`].filter(Boolean).join('\n\n');
-  const mcp = { mcpServers: { hub: { command: process.execPath, args: [PERM_MCP], env: { HUB_URL: `http://127.0.0.1:${PORT}`, HUB_JOB: id } } } };
+  const hasAws = Object.keys(loadAws(path)).length > 0;
+  const mcp = { mcpServers: { hub: { command: process.execPath, args: [PERM_MCP], env: { HUB_URL: `http://127.0.0.1:${PORT}`, HUB_JOB: id, ...(hasAws && { HUB_AWS: '1' }) } } } };
   const args = ['-p', ...(imgs.length ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose', '--permission-mode', MODES.includes(mode) ? mode : PERM,
-    '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome'];
+    '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome', ...(hasAws ? ['--allowedTools', 'mcp__hub__aws_snapshot'] : [])];
   if (fl.length || ds.length) args.push('--add-dir', ...ds, ...(fl.length ? [join(UP, id)] : []));
   if (resume) args.push('--resume', resume);
   link = !resume && /^[\w-]+$/.test(link || '') ? link : null;
@@ -452,6 +453,14 @@ const handle = async (req, res) => {
     const id = randomUUID(), m = { type: 'perm_request', id, tool_name: b.tool_name, input: b.input, tool_use_id: b.tool_use_id };
     perms.set(id, { job: j, res, m }); emit(j, m);
     return;
+  }
+  if (route === 'POST /aws/snapshot') {
+    const b = await body(req), j = jobs.get(b.job);
+    if (!j || j.status !== 'running') return json(res, { error: 'Unknown job' }, 404);
+    const v = awsView(j.path, typeof b.env === 'string' ? b.env : null);
+    if (!v.env) return json(res, { error: 'This project has no local AWS snapshot yet. Ask the user to add an environment and press Sync in the AWS view of Agent Hub.' });
+    const { layout, ...data } = v.data;
+    return json(res, { project: j.path, gitBranch: v.branch, env: v.env, envs: v.envs, snapshot: data });
   }
   if (route === 'POST /perm/answer') {
     const b = await body(req);

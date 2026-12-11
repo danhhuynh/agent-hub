@@ -60,6 +60,7 @@ The **AWS** button in a project header opens a local map of that project's AWS i
 - **Request routes**: each incoming domain/path (`api.…`, `admin.…`) is its own button. The selected request is drawn alone, from a **Request vào** node through numbered hops to its final targets (**ĐÍCH**), with animated traffic; resources it does not pass through are hidden. **Toàn bộ hạ tầng** shows everything.
 - **Changes and notes**: each sync is compared with the previous one (resources and routes added, removed, changed), shown in the session and on the page; notes from every sync accumulate.
 - **Freshness**: a banner shows when the snapshot was taken and flags it as stale after 7 days.
+- **Claude reads it too**: every session in a project that has a snapshot gets an `aws_snapshot` tool from the hub's MCP server. Claude calls it first for questions about the project's AWS setup, so it can answer without an AWS login, and only calls AWS (read-only) when it needs fresher data. The tool is loaded on demand, so sessions that never touch AWS pay almost no context for it.
 
 The snapshot stays on your machine in `aws-infra/` (gitignored), since it describes your own accounts. Preview with fake data: http://localhost:4777/?demo=aws, then open a project's AWS page.
 
@@ -124,7 +125,7 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 
 Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `uploads/`, `workspace/`, `aws-infra/`.
 
-`aws-infra/<project>.json` holds one entry per environment: git branch, account, profile, regions, tag filter, resources, `edges`, `routes`, `notes`, the last `diff` and `lastSync`. `GET /aws?path=<project>&env=<name>` returns the environment list and one environment with `ageDays` and `stale`; `POST /aws/env` adds or edits an environment and `DELETE /aws/env` removes one. A job started with `aws: <env>` saves the last ` ```aws-snapshot ` block of its answer when it ends.
+`aws-infra/<project>.json` holds one entry per environment: git branch, account, profile, regions, tag filter, resources, `edges`, `routes`, `notes`, the last `diff` and `lastSync`. `GET /aws?path=<project>&env=<name>` returns the environment list and one environment with `ageDays` and `stale`; `POST /aws/env` adds or edits an environment and `DELETE /aws/env` removes one. A job started with `aws: <env>` saves the last ` ```aws-snapshot ` block of its answer when it ends. `POST /aws/snapshot` (`job`, optional `env`) serves the `aws_snapshot` tool: the running job's project snapshot, without the diagram layout.
 
 ## Security notes
 
