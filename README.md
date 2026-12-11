@@ -37,7 +37,7 @@ Open http://localhost:4777 and add a project with **＋**.
 - **Sessions survive reloads**: jobs run on the server, so closing the tab only detaches the stream. Sessions can be pinned and renamed, titles are generated from the first prompt, the sidebar lists everything active in the last 30 minutes, and each project shows its current git branch.
 
 ### Snow & Christmas
-From 1 December to 6 January the hub UI gets falling snow that piles up along the bottom edge and drifts with the mouse, twinkling string lights, a Santa hat on the logo, and Santa's reindeer sleigh flying across now and then, plus a thick snow cap on the composer and the session cards, a holly sprig and a snow pile on the send button, and sparkles while you type. Falling snow and the sleigh are drawn faintly behind the glass panels so they never cover the UI. The ❄️ button next to the logo turns it on or off (remembered); `?noel=1` / `?noel=0` forces it. The construction site view stays untouched, and reduced-motion users get light snow with no sleigh.
+From 1 December to 6 January the hub UI gets falling snow that piles up along the bottom edge and drifts with the mouse, twinkling string lights, a Santa hat on the logo, and Santa's reindeer sleigh flying across now and then, plus a soft powdery snow drift on the composer and the session cards, a holly sprig and a snow pile on the send button, and sparkles while you type. Falling snow and the sleigh are drawn faintly behind the glass panels so they never cover the UI. The ❄️ button next to the logo turns it on or off (remembered); `?noel=1` / `?noel=0` forces it. The construction site view stays untouched, and reduced-motion users get light snow with no sleigh.
 
 ![Snow and Christmas sleigh](docs/noel.png)
 

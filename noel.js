@@ -147,22 +147,27 @@ function frame(now) {
 }
 
 const CAP_SEL = '.dock .composer, .tile';
-const CAP = `<svg class="noel-cap" viewBox="0 0 540 44" preserveAspectRatio="none" aria-hidden="true">
-<path fill="#dbeafe" d="M14,19 Q48,5 92,13 T178,11 T268,14 T362,10 T454,13 Q498,6 526,19 C534,24 533,35 523,36 C512,37 508,25 493,25 C476,25 471,40 453,40 C435,40 430,24 408,24 C386,24 380,35 362,35 C344,35 338,23 314,23 C289,23 282,42 260,41 C239,40 234,24 211,24 C188,24 182,36 164,36 C145,36 139,23 116,23 C94,23 87,39 68,38 C50,37 45,25 29,25 C18,25 14,34 7,31 C2,28 5,22 14,19 Z"/>
-<path fill="#ffffff" d="M14,16 Q48,2 92,10 T178,8 T268,11 T362,7 T454,10 Q498,3 526,16 C534,21 533,30 523,31 C512,32 508,21 493,21 C476,21 471,35 453,35 C435,35 430,20 408,20 C386,20 380,30 362,30 C344,30 338,19 314,19 C289,19 282,36 260,35 C239,34 234,20 211,20 C188,20 182,31 164,31 C145,31 139,19 116,19 C94,19 87,34 68,33 C50,32 45,21 29,21 C18,21 14,29 7,27 C2,25 5,19 14,16 Z"/></svg>`;
+const POWDER = `<stop offset="0" stop-color="#fff" stop-opacity=".98"/><stop offset=".58" stop-color="#f4f9ff" stop-opacity=".96"/><stop offset="1" stop-color="#e2edfc" stop-opacity=".92"/>`;
+document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<filter id="noelFluff" x="-12%" y="-35%" width="124%" height="175%"><feTurbulence type="fractalNoise" baseFrequency=".065" numOctaves="3" seed="11" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="4.4" xChannelSelector="R" yChannelSelector="G" result="f"/><feGaussianBlur in="f" stdDeviation="1.15"/></filter>
+<linearGradient id="noelPowder" x1="0" y1="0" x2="0" y2="1">${POWDER}</linearGradient></defs></svg>`);
+const PUFFS = [[12, 11, 46, 16], [48, 9, 62, 18], [78, 10, 48, 16]], CRUMBS = [[18, 13, 2.5], [35, 9, 2], [54, 10, 3], [72, 11, 2.2], [88, 13, 2.6]];
+const CAP = `<div class="noel-halo" aria-hidden="true"></div>`;
+const DRIFT = `<svg class="noel-drift" viewBox="0 0 540 54" preserveAspectRatio="none" aria-hidden="true"><g filter="url(#noelFluff)"><path fill="url(#noelPowder)" d="M12,25 Q44,9 88,17 Q134,7 182,16 Q228,6 274,15 Q322,7 370,14 Q418,6 462,15 Q502,8 528,23 C536,28 534,39 523,40 C511,41 507,30 491,30 C474,30 468,44 450,44 C431,44 426,29 404,29 C382,29 376,39 357,39 C338,39 332,28 308,28 C283,28 276,46 254,45 C233,44 228,29 205,29 C182,29 176,40 158,40 C139,40 133,28 110,28 C88,28 81,43 62,42 C44,41 39,30 24,30 C14,30 9,38 5,34 C1,30 5,27 12,25 Z"/></g></svg>
+<div class="noel-crumbs" aria-hidden="true">${PUFFS.map(([x, y, w, h]) => `<span class="puff" style="left:${x}%;top:${y}px;width:${w}px;height:${h}px"></span>`).join('')}${CRUMBS.map(([x, y, r]) => `<span class="crumb" style="left:${x}%;top:${y}px;width:${r}px;height:${r}px"></span>`).join('')}</div>`;
 const HOLLY = `<svg class="noel-holly" viewBox="0 0 80 60" fill="none" aria-hidden="true">
-<path d="M36 36 C24 38, 12 34, 6 25 C12 22, 18 23, 22 20 C16 17, 13 12, 14 7 C22 10, 28 15, 31 21 C32 15, 35 11, 40 9 C41 16, 40 25, 36 36 Z" fill="#15803d"/>
-<path d="M37 35 C46 27, 58 24, 69 27 C64 33, 58 35, 53 36 C58 39, 61 43, 60 48 C52 46, 45 42, 41 38 Z" fill="#16a34a"/>
-<circle cx="35" cy="36" r="7.5" fill="#b91c1c"/><circle cx="33" cy="33.5" r="2.3" fill="#fecaca" opacity=".85"/>
-<circle cx="44" cy="39" r="5.5" fill="#dc2626"/><circle cx="28" cy="41" r="4.8" fill="#eab308"/></svg>`;
+<path d="M36 37 C23 39, 11 35, 6 26 C12 23, 18 24, 22 21 C16 18, 13 13, 14 8 C22 11, 28 16, 31 22 C32 16, 35 12, 40 10 C41 17, 40 26, 36 37 Z" fill="#15803d"/>
+<path d="M37 36 C46 28, 58 25, 68 28 C63 34, 57 36, 52 37 C57 40, 60 44, 59 48 C51 46, 45 42, 41 38 Z" fill="#16a34a"/>
+<circle cx="34" cy="37" r="6.8" fill="#b91c1c"/><circle cx="43" cy="40" r="5.2" fill="#dc2626"/></svg>`;
 const SPARKLES = `<div class="noel-sparkles" aria-hidden="true">${['❄', '✦', '❅', '✦', '❄'].map(c => `<span>${c}</span>`).join('')}</div>`;
 let capQueued = false;
 function scanCaps() {
   capQueued = false;
   if (!document.body.classList.contains('noel')) return;
   for (const el of document.querySelectorAll(CAP_SEL)) {
-    if (el.querySelector(':scope > .noel-cap')) continue;
-    el.insertAdjacentHTML('beforeend', CAP + (el.matches('.composer') ? HOLLY + SPARKLES : ''));
+    if (el.querySelector(':scope > .noel-drift')) continue;
+    el.insertAdjacentHTML('beforeend', CAP + (el.matches('.composer') ? HOLLY + DRIFT + SPARKLES : DRIFT));
   }
 }
 const queueCaps = () => { if (!capQueued) { capQueued = true; requestAnimationFrame(scanCaps); } };
