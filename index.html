@@ -542,6 +542,21 @@
   .mgo .ic { width:10px; height:10px; }
 
   @media (max-width:760px) { .fside, .fside.viewing { position:absolute; inset:64px 0 0 auto; width:100%; z-index:5; } .app { grid-template-columns:1fr; grid-template-rows:auto minmax(0, 1fr); } .side { max-height:35vh; border-right:0; border-bottom:1px solid var(--line); } .home { padding-top:32px; } .sgrid { grid-template-columns:repeat(2, 1fr); } .secs { padding:4px 16px 16px; } .opt { max-width:92px; } }
+  .noel-btn { margin-left:auto; font-size:14px; line-height:1; filter:grayscale(1); opacity:.55; }
+  .noel-btn.on { filter:none; opacity:1; }
+  .noel-snow, .noel-lights { position:fixed; left:0; pointer-events:none; z-index:40; display:none; }
+  .noel-snow { top:0; width:100vw; height:100vh; }
+  .noel-lights { top:-3px; }
+  body.noel .noel-snow, body.noel .noel-lights { display:block; }
+  .noel-lights .b ellipse { fill:var(--c); filter:drop-shadow(0 0 5px var(--c)); stroke:#4a2c17; stroke-width:1.2; animation:noel-twinkle 1.6s var(--d) ease-in-out infinite alternate; }
+  .noel-lights .b { animation:noel-sway 2.4s var(--d) ease-in-out infinite alternate; transform-box:fill-box; transform-origin:50% 0; }
+  .logo { position:relative; }
+  .noel-hat { position:absolute; display:none; width:28px; top:-15px; left:-4px; transform-origin:30% 90%; animation:noel-wiggle 2.2s ease-in-out infinite; }
+  body.noel .noel-hat { display:block; }
+  @keyframes noel-twinkle { from { opacity:1; } to { opacity:.35; filter:none; } }
+  @keyframes noel-sway { from { rotate:-6deg; } to { rotate:6deg; } }
+  @keyframes noel-wiggle { 0%, 100% { transform:rotate(-14deg); } 50% { transform:rotate(-4deg) translateY(-1px); } }
+  @media (prefers-reduced-motion:reduce) { .noel-lights .b, .noel-lights .b ellipse, .noel-hat { animation:none; } }
 </style>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script>
@@ -684,6 +699,7 @@
     <div class="brand" id="homeLink">
       <span class="logo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v4.5M12 17v4.5M2.5 12H7M17 12h4.5"/></svg></span>
       <div><b>Agent Hub</b><small>Claude Code workspace</small></div>
+      <button class="icon-btn noel-btn" id="noelBtn" aria-label="Tuyết & Noel">❄️</button>
     </div>
     <nav class="nav">
       <button class="nav-i" id="newBtn" data-icon="edit">Prompt mới<kbd>/</kbd></button>
@@ -1952,4 +1968,5 @@ function onMsg(j, m) {
 
 loadTemplates();
 api('/projects').then(async d => { projects = d; await restoreJobs().catch(() => {}); go(fromHash(), false); setPrompt(store.get('draft') || ''); loadRecent(); });
-</script></body></html>
+</script>
+<script type="module" src="/noel.js"></script></body></html>

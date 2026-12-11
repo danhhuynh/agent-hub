@@ -36,6 +36,11 @@ Open http://localhost:4777 and add a project with **＋**.
 - **Answers**: every shell block gets a *Run* button; the CLI's own `/context` breakdown is one click away.
 - **Sessions survive reloads**: jobs run on the server, so closing the tab only detaches the stream. Sessions can be pinned and renamed, titles are generated from the first prompt, the sidebar lists everything active in the last 30 minutes, and each project shows its current git branch.
 
+### Snow & Christmas
+From 1 December to 6 January the hub UI gets falling snow that piles up along the bottom edge and drifts with the mouse, twinkling string lights, a Santa hat on the logo, and Santa's reindeer sleigh flying across now and then. The ❄️ button next to the logo turns it on or off (remembered); `?noel=1` / `?noel=0` forces it. The construction site view stays untouched, and reduced-motion users get light snow with no sleigh.
+
+![Snow and Christmas sleigh](docs/noel.png)
+
 ### Fork mind map
 Fork any session at any prompt to try another approach without losing the original. The project view draws every fork tree as a mind map, with the last answer, age, model and fork count on each card.
 
@@ -120,6 +125,7 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | `site-board.js`, `site-rig.js` | LED billboard; tower crane and scaffolding |
 | `site-garden.js`, `site-town.js`, `site-critters.js` | Trees and shrubs; scenery on empty land; dogs, cats, butterflies and birds |
 | `site-road.js`, `site-street.js` | Road, junctions and vehicles; street logic with no rendering (lot layout, lights, traffic) |
+| `noel.js` | Snow, string lights, Santa hat and sleigh over the hub UI (not the site view) |
 | `site-weather.js`, `site-rain.js` | Weather logic with no rendering; rain, puddles, leaves and lightning |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is nothing to install |
 

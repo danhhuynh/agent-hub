@@ -330,7 +330,7 @@ const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': [
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
   '/site-critters.js': ['site-critters.js', 'text/javascript'], '/aws.js': ['aws.js', 'text/javascript'], '/aws-map.js': ['aws-map.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
-  '/site-weather.js': ['site-weather.js', 'text/javascript'], '/site-rain.js': ['site-rain.js', 'text/javascript'],
+  '/site-weather.js': ['site-weather.js', 'text/javascript'], '/site-rain.js': ['site-rain.js', 'text/javascript'], '/noel.js': ['noel.js', 'text/javascript'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
 
 const handle = async (req, res) => {
