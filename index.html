@@ -544,7 +544,8 @@
   @media (max-width:760px) { .fside, .fside.viewing { position:absolute; inset:64px 0 0 auto; width:100%; z-index:5; } .app { grid-template-columns:1fr; grid-template-rows:auto minmax(0, 1fr); } .side { max-height:35vh; border-right:0; border-bottom:1px solid var(--line); } .home { padding-top:32px; } .sgrid { grid-template-columns:repeat(2, 1fr); } .secs { padding:4px 16px 16px; } .opt { max-width:92px; } }
   .noel-btn { margin-left:auto; font-size:14px; line-height:1; filter:grayscale(1); opacity:.55; }
   .noel-btn.on { filter:none; opacity:1; }
-  .noel-snow, .noel-lights { position:fixed; left:0; pointer-events:none; z-index:40; display:none; }
+  .noel-snow, .noel-lights { position:fixed; left:0; pointer-events:none; z-index:-1; opacity:.7; display:none; }
+  body.noel .side, body.noel main { backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
   .noel-snow { top:0; width:100vw; height:100vh; }
   .noel-lights { top:-3px; }
   body.noel .noel-snow, body.noel .noel-lights { display:block; }
