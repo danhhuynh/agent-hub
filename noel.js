@@ -146,11 +146,88 @@ function frame(now) {
   drawBank(dt);
 }
 
+const CAP_SEL = '.dock .composer, .tile', CAP_PAD = 8, CAP_LIFT = 17, CAP_HANG = 36;
+const capped = new WeakMap();
+let capId = 0, capQueued = false;
+const hashOf = str => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const mulberry = a => () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const n1 = v => +v.toFixed(1);
+const curve = (pts, join) => pts.map((p, i) => {
+  if (!i) return `${join ? 'L' : 'M'}${n1(p[0])} ${n1(p[1])}`;
+  const a = pts[i - 2] || pts[i - 1], b = pts[i - 1], d = pts[i + 1] || p;
+  return `C${n1(b[0] + (p[0] - a[0]) / 6)} ${n1(b[1] + (p[1] - a[1]) / 6)} ${n1(p[0] - (d[0] - b[0]) / 6)} ${n1(p[1] - (d[1] - b[1]) / 6)} ${n1(p[0])} ${n1(p[1])}`;
+}).join('');
+
+function capSvg(w, radius, seed) {
+  const rnd = mulberry(seed), id = ++capId, P = CAP_PAD, L = CAP_LIFT, r = Math.min(radius, 28);
+  const edge = x => x < r ? r - Math.sqrt(Math.max(0, r * r - (r - x) ** 2)) : x > w - r ? r - Math.sqrt(Math.max(0, r * r - (x - w + r) ** 2)) : 0;
+  const a = r * .06, span = Math.max(r * .9, 14), T = Math.min(13, Math.max(9, w * .018));
+  const env = x => { const k = Math.min(1, (x - a) / span, (w - a - x) / span); return k <= 0 ? 0 : Math.sin(k * Math.PI / 2) ** .8; };
+  const bumps = [];
+  for (let x = a + 6 + rnd() * 10; x < w - a;) {
+    const R = 16 + rnd() ** 1.5 * 34;
+    bumps.push({ c: x, R, h: .62 + rnd() * .38 });
+    x += R * (.75 + rnd() * .55);
+  }
+  const lump = x => .48 + .52 * Math.max(0, ...bumps.map(b => Math.abs(x - b.c) < b.R ? b.h * (.5 + .5 * Math.cos(Math.PI * (x - b.c) / b.R)) ** .6 : 0));
+  const drips = [];
+  for (let x = r + 30 + rnd() * 50; x < w - r - 30; x += 90 + rnd() * 130) drips.push({ c: x, wd: 6 + rnd() * 6, dd: 2.4 + rnd() * 2.6 });
+  for (const c of [r * .45, w - r * .45]) drips.push({ c, wd: Math.max(6, r * .45), dd: Math.min(5, r * .22) });
+  const sag = x => (1.6 + drips.reduce((s, d) => s + d.dd * Math.exp(-(((x - d.c) / d.wd) ** 2)), 0)) * Math.sqrt(env(x));
+  const n = Math.max(8, Math.ceil((w - 2 * a) / 3)), top = [], bottom = [];
+  for (let i = 0; i <= n; i++) {
+    const x = a + i * (w - 2 * a) / n, e = env(x), y = L + edge(x);
+    top.push([x + P, y - T * e * lump(x)]); bottom.push([x + P, y + sag(x)]);
+  }
+  const shade = bottom.filter(([x]) => env(x - P) > .3).map(([x, y]) => [x, y - 2]);
+
+  let ice = '', drop = '', longest = null;
+  for (let x = r + 14 + rnd() * 24; x < w - r - 14; x += 30 + rnd() * 60) {
+    const near = drips.some(d => Math.abs(d.c - x) < d.wd * 1.2), len = (near ? 8 : 4) + rnd() ** 2.2 * (near ? 14 : 9), half = 1.8 + rnd() * 1.6;
+    const y = L + edge(x) + sag(x) - 1.5, X = x + P;
+    ice += `<path d="M${n1(X - half)} ${n1(y)}C${n1(X - half)} ${n1(y + len * .35)} ${n1(X - half * .2)} ${n1(y + len * .7)} ${n1(X)} ${n1(y + len)}C${n1(X + half * .2)} ${n1(y + len * .7)} ${n1(X + half)} ${n1(y + len * .35)} ${n1(X + half)} ${n1(y)}Z"/>`
+      + `<path class="glint" d="M${n1(X - half * .45)} ${n1(y + 1)}L${n1(X - half * .12)} ${n1(y + len * .62)}"/>`;
+    if (!longest || len > longest.len) longest = { X, tip: y + len, len };
+  }
+  if (longest && longest.len > 8) drop = `<circle class="drop" style="--d:${(rnd() * 6).toFixed(2)}s" cx="${n1(longest.X)}" cy="${n1(longest.tip + 1.6)}" r="1.4" fill="#e0f2fe"/>`;
+
+  let sparks = '';
+  for (let i = 0, k = Math.round(w / 110) + 2; i < k; i++) {
+    const x = r + rnd() * (w - 2 * r), s = 1.6 + rnd() * 1.4, y = L + edge(x) - T * env(x) * lump(x) * (.35 + rnd() * .3);
+    sparks += `<g transform="translate(${n1(x + P)} ${n1(y)})"><path style="--d:${(rnd() * 3.2).toFixed(2)}s" d="M0 ${-s}L${s * .22} ${-s * .22}L${s} 0L${s * .22} ${s * .22}L0 ${s}L${-s * .22} ${s * .22}L${-s} 0L${-s * .22} ${-s * .22}Z"/></g>`;
+  }
+  const W2 = w + 2 * P, H2 = L + CAP_HANG;
+  return `<svg class="noel-cap" aria-hidden="true" width="${W2}" height="${H2}" viewBox="0 0 ${W2} ${H2}" style="left:${-P - 1}px;top:${-L - 1}px">
+<defs><linearGradient id="ncs${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${L - T}" x2="0" y2="${L + 6}"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f4f8ff"/><stop offset=".8" stop-color="#dbe6f7"/><stop offset="1" stop-color="#b4c6e4"/></linearGradient>
+<linearGradient id="nci${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e8f4ff" stop-opacity=".9"/><stop offset="1" stop-color="#bfe3ff" stop-opacity=".45"/></linearGradient></defs>
+<g fill="url(#nci${id})" stroke="#fff" stroke-width=".9" stroke-linecap="round" stroke-opacity=".85">${ice.replaceAll('<path d=', '<path stroke="none" d=')}</g>${drop}
+<path class="snow" fill="url(#ncs${id})" d="${curve(top)}${curve(bottom.reverse(), true)}Z"/>
+<path d="${curve(shade)}" fill="none" stroke="#a9bddd" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+<path d="${curve(top.filter(([x]) => env(x - P) > .5).map(([x, y]) => [x, y + 1.4]))}" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".95"/>
+<g class="tw" fill="#fff">${sparks}</g></svg>`;
+}
+
+const capRO = new ResizeObserver(list => list.forEach(e => paintCap(e.target)));
+function paintCap(el) {
+  const w = el.offsetWidth;
+  if (!w || capped.get(el) === w) return;
+  capped.set(el, w);
+  el.querySelector(':scope > .noel-cap')?.remove();
+  el.insertAdjacentHTML('beforeend', capSvg(w, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, hashOf(el.title || el.className)));
+}
+function scanCaps() {
+  capQueued = false;
+  if (!document.body.classList.contains('noel')) return;
+  for (const el of document.querySelectorAll(CAP_SEL)) if (!capped.has(el)) { capRO.observe(el); paintCap(el); }
+}
+const queueCaps = () => { if (!capQueued) { capQueued = true; requestAnimationFrame(scanCaps); } };
+
 function sync() {
   const live = on && site.hidden;
   document.body.classList.toggle('noel', live);
   btn?.classList.toggle('on', on);
   if (btn) btn.title = on ? 'Tắt tuyết & Noel' : 'Bật tuyết & Noel';
+  if (live) queueCaps();
   if (live && !raf) { last = 0; raf = requestAnimationFrame(frame); }
   if (!live && raf) { cancelAnimationFrame(raf); raf = 0; cx.clearRect(0, 0, W, H); sleigh = null; sparks = []; }
 }
@@ -160,4 +237,5 @@ addEventListener('resize', resize);
 addEventListener('pointermove', e => { mx = e.clientX; }, { passive: true });
 document.addEventListener('pointerleave', () => { mx = null; });
 new MutationObserver(sync).observe(site, { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(queueCaps).observe(document.body, { childList: true, subtree: true });
 resize(); sync();
