@@ -549,14 +549,9 @@
   .noel-snow { top:0; width:100vw; height:100vh; }
   .noel-lights { top:-3px; }
   body.noel .noel-snow, body.noel .noel-lights { display:block; }
-  .noel-cap { position:absolute; z-index:3; pointer-events:none; display:none; overflow:visible; }
+  .noel-cap { position:absolute; z-index:3; pointer-events:none; display:none; max-width:none; filter:drop-shadow(0 1px 1px rgb(0 0 0/.35)); }
   body.noel .dock .composer > .noel-cap, body.noel .tile > .noel-cap { display:block; }
   body.noel .tile { overflow:clip; overflow-clip-margin:20px; }
-  .noel-cap .snow { filter:drop-shadow(0 1.5px 1.2px rgb(0 0 0/.4)); }
-  .noel-cap .tw path { transform-box:fill-box; transform-origin:center; opacity:0; animation:noel-spark 3.2s var(--d) ease-in-out infinite; }
-  .noel-cap .drop { transform-box:fill-box; transform-origin:center; opacity:0; animation:noel-drop 7s var(--d) ease-in infinite; }
-  @keyframes noel-spark { 0%, 100% { opacity:0; transform:scale(.2) rotate(0); } 50% { opacity:1; transform:scale(1) rotate(45deg); } }
-  @keyframes noel-drop { 0%, 72% { opacity:0; transform:translateY(-2px) scale(.3); } 80% { opacity:.95; transform:translateY(0) scale(1); } 100% { opacity:0; transform:translateY(16px) scale(.7); } }
   .noel-lights .b ellipse { fill:var(--c); filter:drop-shadow(0 0 5px var(--c)); stroke:#4a2c17; stroke-width:1.2; animation:noel-twinkle 1.6s var(--d) ease-in-out infinite alternate; }
   .noel-lights .b { animation:noel-sway 2.4s var(--d) ease-in-out infinite alternate; transform-box:fill-box; transform-origin:50% 0; }
   .logo { position:relative; }
@@ -565,7 +560,7 @@
   @keyframes noel-twinkle { from { opacity:1; } to { opacity:.35; filter:none; } }
   @keyframes noel-sway { from { rotate:-6deg; } to { rotate:6deg; } }
   @keyframes noel-wiggle { 0%, 100% { transform:rotate(-14deg); } 50% { transform:rotate(-4deg) translateY(-1px); } }
-  @media (prefers-reduced-motion:reduce) { .noel-lights .b, .noel-lights .b ellipse, .noel-hat, .noel-cap .tw path, .noel-cap .drop { animation:none; } }
+  @media (prefers-reduced-motion:reduce) { .noel-lights .b, .noel-lights .b ellipse, .noel-hat { animation:none; } }
 </style>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script>
