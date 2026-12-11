@@ -131,15 +131,13 @@ function frame(now) {
   const n = calm.matches ? CALM_FLAKES : FLAKES, k = calm.matches ? .35 : 1;
   while (flakes.length < n) flakes.push(flake(false));
   flakes.length = n;
-  drawSleigh(dt); drawSparks(dt); tickCaps(dt, now);
+  drawSleigh(dt); drawSparks(dt);
   cx.fillStyle = '#fff'; cx.strokeStyle = 'rgba(255,255,255,.9)'; cx.lineWidth = 1; cx.lineCap = 'round';
   for (const f of flakes) {
-    const py = f.y;
     f.y += f.vy * (.6 + f.r / 3) * dt * k;
     f.x += (Math.sin(t * f.sw + f.ph) * 16 + wind) * dt * k;
     f.rot += dt * .6 * k;
     if (f.x < -10) f.x += W + 20; else if (f.x > W + 10) f.x -= W + 20;
-    if (hitCap(f, py)) { Object.assign(f, flake(true)); continue; }
     if (f.y > H - (bank[Math.round(f.x / BANK_STEP)] || 0)) { settle(f.x, f.r); Object.assign(f, flake(true)); }
     cx.globalAlpha = .55 + f.r / 8;
     if (f.star) snowflake(f); else { cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.29); cx.fill(); }
@@ -148,116 +146,24 @@ function frame(now) {
   drawBank(dt);
 }
 
-const CAP_SEL = '.dock .composer, .tile', CAP_PAD = 6, CAP_LIFT = 12, CAP_HANG = 14;
-const CAP_COLS = 96, CAP_START = .35, CAP_GROW = 240, CAP_HIT = .07, CAP_REDRAW = 1200, CAP_RECT = 300;
-const caps = new Map(), piles = new Map();
-let capQueued = false, capClock = 0;
-const hashOf = str => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
-const mulberry = a => () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const n1 = v => +v.toFixed(1);
-const ease = (e0, e1, v) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-const sumOf = list => list.reduce((s, v) => s + v, 0);
-const curve = (pts, join) => pts.map((p, i) => {
-  if (!i) return `${join ? 'L' : 'M'}${n1(p[0])} ${n1(p[1])}`;
-  const a = pts[i - 2] || pts[i - 1], b = pts[i - 1], d = pts[i + 1] || p;
-  return `C${n1(b[0] + (p[0] - a[0]) / 6)} ${n1(b[1] + (p[1] - a[1]) / 6)} ${n1(p[0] - (d[0] - b[0]) / 6)} ${n1(p[1] - (d[1] - b[1]) / 6)} ${n1(p[0])} ${n1(p[1])}`;
-}).join('');
-
-function capSvg(w, radius, seed, pile) {
-  const rnd = mulberry(seed), P = CAP_PAD, L = CAP_LIFT, r = Math.min(radius, 28), W2 = w + 2 * P, H2 = L + CAP_HANG;
-  const edge = x => x < r ? r - Math.sqrt(Math.max(0, r * r - (r - x) ** 2)) : x > w - r ? r - Math.sqrt(Math.max(0, r * r - (x - w + r) ** 2)) : 0;
-  const a = r * .12, span = r * .8 + 6;
-  const env = x => { const k = Math.min(1, (x - a) / span, (w - a - x) / span); return k <= 0 ? 0 : Math.sin(k * Math.PI / 2); };
-  const ph = [rnd() * 9, rnd() * 9, rnd() * 9];
-  const wave = (x, s) => .5 + .3 * Math.sin(x / (37 * s) + ph[0]) + .14 * Math.sin(x / (15 * s) + ph[1]) + .07 * Math.sin(x / (6.7 * s) + ph[2]);
-  const drifts = [{ c: w * (.6 + rnd() * .32), wd: 18 + rnd() * 28, h: 3.6 + rnd() * 2.4 }];
-  if (rnd() < .6) drifts.push({ c: w * (.08 + rnd() * .4), wd: 10 + rnd() * 16, h: 1.8 + rnd() * 2 });
-  const fillAt = x => {
-    const t = Math.min(CAP_COLS - 1, Math.max(0, x / w * (CAP_COLS - 1))), i = t | 0, k = t - i;
-    return pile[i] * (1 - k) + pile[Math.min(CAP_COLS - 1, i + 1)] * k;
-  };
-  const depth = x => {
-    const cover = ease(.26, .46, wave(x, 1)), drift = drifts.reduce((s, d) => s + d.h * Math.exp(-(((x - d.c) / d.wd) ** 2)), 0);
-    return ((2.4 + 2.4 * wave(x + 300, .5)) * cover + drift * (.4 + .6 * cover)) * env(x) * (x < r || x > w - r ? .75 : 1) * fillAt(x);
-  };
-  const n = Math.max(8, Math.ceil((w - 2 * a) / 2.5)), top = [], bottom = [];
-  for (let i = 0; i <= n; i++) {
-    const x = a + i * (w - 2 * a) / n, y = L + edge(x), d = depth(x);
-    top.push([x + P, y - d]); bottom.push([x + P, y + Math.min(1, d) * .9]);
-  }
-  let ice = '';
-  const spots = drifts.map(d => d.c + (rnd() - .5) * d.wd * .6);
-  if (r > 8 && rnd() < .5) spots.unshift(rnd() < .5 ? r * .55 : w - r * .55);
-  for (const x of spots.slice(0, 2)) {
-    const f = fillAt(x);
-    if (f < .6 || depth(x) < 2.5) continue;
-    const len = (3 + rnd() * 7) * (f - .5) * 2, half = .8 + rnd() * .7, y = L + edge(x) + .3, X = x + P;
-    ice += `<path d="M${n1(X - half)} ${n1(y)}C${n1(X - half)} ${n1(y + len * .4)} ${n1(X - half * .15)} ${n1(y + len * .75)} ${n1(X)} ${n1(y + len)}C${n1(X + half * .15)} ${n1(y + len * .75)} ${n1(X + half)} ${n1(y + len * .4)} ${n1(X + half)} ${n1(y)}Z"/>`;
-  }
-  const s = seed % 997;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W2}" height="${H2}" viewBox="0 0 ${W2} ${H2}"><defs>
-<filter id="s" filterUnits="userSpaceOnUse" x="0" y="0" width="${W2}" height="${H2}" color-interpolation-filters="sRGB">
-<feTurbulence type="fractalNoise" baseFrequency=".035 .07" numOctaves="2" seed="${s}" result="n"/>
-<feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G" result="d"/>
-<feGaussianBlur in="d" stdDeviation=".55" result="soft"/>
-<feGaussianBlur in="d" stdDeviation="1.6" result="h"/>
-<feDiffuseLighting in="h" surfaceScale="2.6" diffuseConstant="1.25" lighting-color="#f6f9ff" result="l"><feDistantLight azimuth="270" elevation="50"/></feDiffuseLighting>
-<feComposite in="soft" in2="l" operator="arithmetic" k1=".35" k2=".68" result="lit"/>
-<feTurbulence type="fractalNoise" baseFrequency="1.9" numOctaves="1" seed="${s + 1}" result="g"/>
-<feColorMatrix in="g" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 2.4 -1.35" result="gw"/>
-<feComposite in="gw" in2="soft" operator="in" result="grain"/>
-<feMerge><feMergeNode in="lit"/><feMergeNode in="grain"/></feMerge></filter>
-<filter id="b"><feGaussianBlur stdDeviation=".25"/></filter>
-<linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#cfeaff" stop-opacity=".2"/></linearGradient></defs>
-<g fill="url(#i)" filter="url(#b)">${ice}</g>
-<path fill="#f2f6fd" filter="url(#s)" d="${curve(top)}${curve(bottom.reverse(), true)}Z"/></svg>`;
-}
-
-function drawCap(c, now) {
-  c.drawn = now; c.sum = sumOf(c.pile);
-  c.img.src = 'data:image/svg+xml,' + encodeURIComponent(capSvg(c.w, c.r, c.key, c.pile));
-}
-const pileOf = key => piles.get(key) || piles.set(key, new Float32Array(CAP_COLS).fill(CAP_START)).get(key);
-const capRO = new ResizeObserver(list => list.forEach(e => paintCap(e.target)));
-function paintCap(el) {
-  const w = el.offsetWidth;
-  if (!w) return;
-  let c = caps.get(el);
-  if (!c) {
-    const key = hashOf(el.title || el.className);
-    c = { key, pile: pileOf(key), img: Object.assign(document.createElement('img'), { className: 'noel-cap', alt: '' }) };
-    Object.assign(c.img.style, { left: `${-CAP_PAD - 1}px`, top: `${-CAP_LIFT - 1}px` });
-    caps.set(el, c);
-  }
-  if (!c.img.isConnected) el.append(c.img);
-  if (c.w === w) return;
-  c.w = w; c.r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-  drawCap(c, performance.now());
-}
-function tickCaps(dt, now) {
-  const fresh = now - capClock > CAP_RECT;
-  if (fresh) capClock = now;
-  for (const [el, c] of caps) {
-    if (!el.isConnected) { caps.delete(el); capRO.unobserve(el); continue; }
-    if (fresh) { c.rect = el.getBoundingClientRect(); c.shown = !!c.img.offsetParent; }
-    for (let i = 0; i < CAP_COLS; i++) c.pile[i] = Math.min(1, c.pile[i] + dt / CAP_GROW);
-    if (now - c.drawn > CAP_REDRAW && sumOf(c.pile) - c.sum > .5) drawCap(c, now);
-  }
-}
-function hitCap(f, py) {
-  for (const c of caps.values()) {
-    const r = c.rect;
-    if (!c.shown || !r || py >= r.top || f.y < r.top || f.x <= r.left || f.x >= r.right) continue;
-    const i = Math.round((f.x - r.left) / r.width * (CAP_COLS - 1));
-    for (let k = -3; k <= 3; k++) if (i + k >= 0 && i + k < CAP_COLS) c.pile[i + k] = Math.min(1, c.pile[i + k] + CAP_HIT * f.r / 3 / (1 + Math.abs(k)));
-    return true;
-  }
-  return false;
-}
+const CAP_SEL = '.dock .composer, .tile';
+const CAP = `<svg class="noel-cap" viewBox="0 0 540 44" preserveAspectRatio="none" aria-hidden="true">
+<path fill="#dbeafe" d="M14,19 Q48,5 92,13 T178,11 T268,14 T362,10 T454,13 Q498,6 526,19 C534,24 533,35 523,36 C512,37 508,25 493,25 C476,25 471,40 453,40 C435,40 430,24 408,24 C386,24 380,35 362,35 C344,35 338,23 314,23 C289,23 282,42 260,41 C239,40 234,24 211,24 C188,24 182,36 164,36 C145,36 139,23 116,23 C94,23 87,39 68,38 C50,37 45,25 29,25 C18,25 14,34 7,31 C2,28 5,22 14,19 Z"/>
+<path fill="#ffffff" d="M14,16 Q48,2 92,10 T178,8 T268,11 T362,7 T454,10 Q498,3 526,16 C534,21 533,30 523,31 C512,32 508,21 493,21 C476,21 471,35 453,35 C435,35 430,20 408,20 C386,20 380,30 362,30 C344,30 338,19 314,19 C289,19 282,36 260,35 C239,34 234,20 211,20 C188,20 182,31 164,31 C145,31 139,19 116,19 C94,19 87,34 68,33 C50,32 45,21 29,21 C18,21 14,29 7,27 C2,25 5,19 14,16 Z"/></svg>`;
+const HOLLY = `<svg class="noel-holly" viewBox="0 0 80 60" fill="none" aria-hidden="true">
+<path d="M36 36 C24 38, 12 34, 6 25 C12 22, 18 23, 22 20 C16 17, 13 12, 14 7 C22 10, 28 15, 31 21 C32 15, 35 11, 40 9 C41 16, 40 25, 36 36 Z" fill="#15803d"/>
+<path d="M37 35 C46 27, 58 24, 69 27 C64 33, 58 35, 53 36 C58 39, 61 43, 60 48 C52 46, 45 42, 41 38 Z" fill="#16a34a"/>
+<circle cx="35" cy="36" r="7.5" fill="#b91c1c"/><circle cx="33" cy="33.5" r="2.3" fill="#fecaca" opacity=".85"/>
+<circle cx="44" cy="39" r="5.5" fill="#dc2626"/><circle cx="28" cy="41" r="4.8" fill="#eab308"/></svg>`;
+const SPARKLES = `<div class="noel-sparkles" aria-hidden="true">${['❄', '✦', '❅', '✦', '❄'].map(c => `<span>${c}</span>`).join('')}</div>`;
+let capQueued = false;
 function scanCaps() {
   capQueued = false;
   if (!document.body.classList.contains('noel')) return;
-  for (const el of document.querySelectorAll(CAP_SEL)) if (!caps.has(el)) { capRO.observe(el); paintCap(el); }
+  for (const el of document.querySelectorAll(CAP_SEL)) {
+    if (el.querySelector(':scope > .noel-cap')) continue;
+    el.insertAdjacentHTML('beforeend', CAP + (el.matches('.composer') ? HOLLY + SPARKLES : ''));
+  }
 }
 const queueCaps = () => { if (!capQueued) { capQueued = true; requestAnimationFrame(scanCaps); } };
 
