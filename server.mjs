@@ -224,12 +224,12 @@ const usageOf = async file => { const st = statSync(file), hit = usageMemo.get(f
     let m; try { m = JSON.parse(l); } catch { continue; } const u = m.message?.usage;
     if (m.type !== 'assistant' || !u || m.message.model?.startsWith('<')) continue;
     msgs.set(m.message.id || m.uuid, { ts: Date.parse(m.timestamp), in: u.input_tokens || 0, out: u.output_tokens || 0, cr: u.cache_read_input_tokens || 0,
-      cc: u.cache_creation_input_tokens || 0, cost: costOf(m.message.model, u) });
+      cc: u.cache_creation_input_tokens || 0, cost: costOf(m.message.model, u), model: m.message.model.match(/opus|sonnet|haiku|fable|mythos/)?.[0] || 'khác' });
   }
   const r = { mtime: st.mtimeMs, size: st.size, cwd, msgs: [...msgs.values()] }; usageMemo.set(file, r); return r; };
-const usageStats = async range => {
-  const days = range === '7d' ? 7 : 1, since = new Date().setHours(0, 0, 0, 0) - (days - 1) * 864e5;
-  const base = join(homedir(), '.claude', 'projects'), hub = load(), names = loadTitles(), sess = new Map();
+const USAGE_WIN = { h5: 5 * 3600e3, week: 7 * 864e5 };
+const usageStats = async () => {
+  const now = Date.now(), oldest = now - USAGE_WIN.week, base = join(homedir(), '.claude', 'projects'), hub = load(), names = loadTitles(), sess = new Map();
   const zero = () => ({ in: 0, out: 0, cr: 0, cc: 0, cost: 0, msgs: 0, unpriced: 0 });
   const add = (a, m) => { a.in += m.in; a.out += m.out; a.cr += m.cr; a.cc += m.cc; a.msgs++; if (m.cost == null) a.unpriced++; else a.cost += m.cost; };
   for (const d of ls(base)) {
@@ -239,28 +239,35 @@ const usageStats = async range => {
       else for (const s of ls(join(dir, f, 'subagents'))) if (s.endsWith('.jsonl')) files.push([join(dir, f, 'subagents', s), f]);
     }
     for (const [file, id] of files) {
-      if (statSync(file).mtimeMs < since) continue;
-      const u = await usageOf(file), hits = u.msgs.filter(m => m.ts >= since); if (!hits.length) continue;
-      const k = `${d}/${id}`, s = sess.get(k) || { id, dir, ...zero() }; s.cwd ||= file.includes('/subagents/') ? undefined : u.cwd;
-      hits.forEach(m => add(s, m)); sess.set(k, s);
+      if (statSync(file).mtimeMs < oldest) continue;
+      const u = await usageOf(file), hits = u.msgs.filter(m => m.ts >= oldest); if (!hits.length) continue;
+      const k = `${d}/${id}`, s = sess.get(k) || { id, dir, msgs: [] }; s.cwd ||= file.includes('/subagents/') ? undefined : u.cwd;
+      s.msgs.push(...hits); sess.set(k, s);
     }
   }
-  const projects = new Map(), total = zero(), list = [];
+  const out = Object.fromEntries(Object.entries(USAGE_WIN).map(([k, ms]) => [k, { since: now - ms, total: zero(), models: {}, projects: new Map(), sessions: [] }]));
   for (const s of sess.values()) {
     if (s.cwd?.includes('/var/folders/')) continue;
     const main = join(s.dir, `${s.id}.jsonl`), proj = hub.find(p => sessDir(p.path) === s.dir), cwd = s.cwd || (existsSync(main) ? (await usageOf(main)).cwd : undefined);
-    const key = proj?.path || cwd || s.dir, name = proj?.name || basename(cwd || s.dir);
-    const info = existsSync(main) ? sessionInfo(main, names) : {};
-    list.push({ id: s.id, title: names[s.id] || info.title || s.id, model: info.model, project: proj?.path || null, name, in: s.in, out: s.out, cr: s.cr, cc: s.cc, cost: s.cost, msgs: s.msgs, unpriced: s.unpriced });
-    const p = projects.get(key) || { path: key, project: proj?.path || null, name, sessions: 0, ...zero() };
-    p.sessions++; for (const f of ['in', 'out', 'cr', 'cc', 'cost', 'msgs', 'unpriced']) { p[f] += s[f]; total[f] += s[f]; } projects.set(key, p);
+    const key = proj?.path || cwd || s.dir, name = proj?.name || basename(cwd || s.dir), info = existsSync(main) ? sessionInfo(main, names) : {};
+    for (const w of Object.values(out)) {
+      const hits = s.msgs.filter(m => m.ts >= w.since); if (!hits.length) continue;
+      const r = { id: s.id, title: names[s.id] || info.title || s.id, model: info.model, project: proj?.path || null, name, last: Math.max(...hits.map(m => m.ts)), ...zero() };
+      for (const m of hits) { add(r, m); add(w.total, m); if (m.cost != null) w.models[m.model] = (w.models[m.model] || 0) + m.cost; }
+      w.sessions.push(r);
+      const p = w.projects.get(key) || { path: key, project: proj?.path || null, name, sessions: 0, ...zero() };
+      p.sessions++; for (const f of ['in', 'out', 'cr', 'cc', 'cost', 'msgs', 'unpriced']) p[f] += r[f]; w.projects.set(key, p);
+    }
   }
   const byCost = (a, b) => b.cost - a.cost || (b.in + b.out + b.cr + b.cc) - (a.in + a.out + a.cr + a.cc);
-  return { range: days === 7 ? '7d' : 'today', since, total, projects: [...projects.values()].sort(byCost), sessions: list.sort(byCost).slice(0, 50), sessionCount: list.length };
+  for (const w of Object.values(out)) { const ps = [...w.projects.values()];
+    Object.assign(w, { sessionCount: w.sessions.length, projectCount: ps.length, sessions: w.sessions.sort(byCost).slice(0, 10), projects: ps.sort(byCost).slice(0, 10) }); }
+  return { at: now, ...out };
 };
-const USAGE_TTL = 60e3, usageCache = {};
-const usageView = range => { const c = usageCache[range]; if (c && Date.now() - c.at < USAGE_TTL) return c.data;
-  usageCache[range] = { at: Date.now(), data: usageStats(range).catch(e => { delete usageCache[range]; throw e; }) }; return usageCache[range].data; };
+const USAGE_TTL = 60e3;
+let usageMemoAll = null;
+const usageView = () => { if (usageMemoAll && Date.now() - usageMemoAll.at < USAGE_TTL) return usageMemoAll.data;
+  usageMemoAll = { at: Date.now(), data: usageStats().catch(e => { usageMemoAll = null; throw e; }) }; return usageMemoAll.data; };
 const readSession = (p, id) => jl(readFileSync(join(sessDir(p), `${id}.jsonl`), 'utf8'))
   .filter(m => (m.type === 'user' || m.type === 'assistant') && !m.isMeta && !m.isSidechain)
   .map(m => ({ type: m.type, uuid: m.uuid, message: slim(m.message), prompt: promptOf(m),
@@ -426,7 +433,7 @@ const handle = async (req, res) => {
   }
   if (route === 'DELETE /templates') { const { name } = await body(req); return json(res, saveTpl(loadTpl().filter(t => t.name !== name))); }
   if (route === 'GET /today') try { return json(res, await todayStats()); } catch (e) { todayMemo = { at: 0 }; return json(res, { error: e.message }, 500); }
-  if (route === 'GET /usage') try { return json(res, await usageView(q.range === '7d' ? '7d' : 'today')); } catch (e) { return json(res, { error: e.message }, 500); }
+  if (route === 'GET /usage') try { return json(res, await usageView()); } catch (e) { return json(res, { error: e.message }, 500); }
   if (route === 'GET /active') return json(res, activeSessions(Math.min(Number(q.minutes) || 60, 1440)));
   if (route === 'POST /tasks/step') {
     const b = await body(req), ts = loadTasks(), s = ts[b.root]?.steps[b.step - 1];

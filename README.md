@@ -56,7 +56,7 @@ Every Claude Code session touched in the last 60 minutes, including ones started
 
 ![Dashboard](docs/dashboard.png)
 
-**Token usage** (top of the dashboard, toggled by the button in its header) totals the tokens read from `~/.claude/projects/**/*.jsonl` for today or the last 7 days: input, output, cache read, cache write and an estimated cost, broken down by project and by session (top 50, click a row to open it). Subagent transcripts count towards their parent session. Cost is tokens × the API price of each model (cache write 1.25× input for 5 minutes, 2× for 1 hour, fast mode 2×); `*` marks calls from a model without a known price.
+**Dashboard → Usage** (tab in the dashboard header, also `#/dash/usage`) totals the tokens read from `~/.claude/projects/**/*.jsonl` for the last 5 hours and the last 7 days: estimated cost, share of the week, model mix, cache hit rate, input / output / cache read / cache write, and the top 10 sessions or projects by cost (click a session to open it). Subagent transcripts count towards their parent session. Cost is tokens × the API price of each model (cache write 1.25× input for 5 minutes, 2× for 1 hour, fast mode 2×); `*` marks calls from a model without a known price. Plan limits are not in the transcripts, so the bars show shares, not % of a limit.
 
 ![Token usage](docs/token-usage.png)
 

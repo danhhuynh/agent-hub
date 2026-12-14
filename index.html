@@ -178,19 +178,25 @@
   .dpanel .tile:hover { transform:none; background:var(--hover); box-shadow:none; }
   .dpanel .tile.running { background:color-mix(in srgb, var(--run) 7%, transparent); box-shadow:none; }
   .dpanel .tile::before { top:8px; bottom:8px; }
-  #usageBtn.on { border-color:color-mix(in srgb, var(--acc) 55%, var(--line2)); color:var(--acc); }
-  .usage { padding-top:18px; display:flex; flex-direction:column; gap:14px; }
-  .uhead { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--mut); } .uhead b { color:var(--fg); font-weight:600; } .uhead .sp { flex:1; }
-  .uhead .vtog button { font:inherit; font-size:12px; padding:3px 10px; border:0; border-radius:6px; background:none; color:var(--mut); cursor:pointer; } .uhead .vtog button.on { background:var(--elev); color:var(--fg); }
-  .ustats { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
-  .ustat { border:1px solid var(--line); border-radius:14px; background:rgb(255 255 255/.02); padding:12px 14px; display:flex; flex-direction:column; gap:4px; min-width:0; }
-  .ustat span { font-size:11.5px; color:var(--dim); } .ustat b { font:600 20px var(--mono); color:var(--fg); } .ustat.cost b { color:var(--acc); }
-  .ugrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(440px, 1fr)); gap:14px; align-items:start; }
-  .utable { width:100%; border-collapse:collapse; font-size:12px; table-layout:fixed; }
-  .utable th { font-weight:500; color:var(--dim); text-align:right; padding:4px 8px; white-space:nowrap; } .utable th:first-child, .utable td:first-child { text-align:left; width:38%; }
-  .utable td { padding:6px 8px; text-align:right; font-family:var(--mono); color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-top:1px solid var(--line); }
-  .utable td:first-child { font-family:inherit; color:var(--fg); } .utable td:first-child small { display:block; color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
-  .utable td.c { color:var(--acc); } .utable tr[data-u] { cursor:pointer; } .utable tr[data-u]:hover td { background:var(--hover); }
+  .dtabs { display:flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+  .dtabs button, .useg button { font:inherit; font-size:12.5px; padding:5px 12px; border:0; border-radius:7px; background:none; color:var(--mut); cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .dtabs button.on, .useg button.on { background:var(--elev); color:var(--fg); } .dtabs .ic { width:14px; height:14px; }
+  .useg { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--panel); } .useg button { font-size:11.5px; padding:3px 9px; }
+  .ugrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:16px; align-items:start; padding-top:18px; max-width:1180px; }
+  .ucard { border:1px solid var(--line); border-radius:16px; background:rgb(255 255 255/.02); padding:16px 18px; display:flex; flex-direction:column; gap:16px; min-width:0; font-size:13px; }
+  .ucard h3 { margin:0; font-size:14px; font-weight:500; display:flex; align-items:center; gap:10px; } .ucard h3 .sp { flex:1; } .ucard h3 small { color:var(--dim); font-weight:400; font-size:12px; }
+  .uwin { display:flex; flex-direction:column; gap:7px; } .uwin .row { display:flex; align-items:baseline; gap:10px; } .uwin .row b { font-weight:500; } .uwin .row .sp { flex:1; }
+  .uwin .row span { color:var(--dim); font-size:12px; } .uwin .row i { font:normal 600 13px var(--mono); color:var(--fg); }
+  .ubar { height:8px; border-radius:99px; background:var(--line); overflow:hidden; display:flex; } .ubar > span { height:100%; background:var(--run); }
+  .ubar > .opus, .sw.opus { background:var(--acc); } .ubar > .sonnet, .sw.sonnet { background:var(--run); } .ubar > .haiku, .sw.haiku { background:var(--ok); } .ubar > .fable, .ubar > .mythos, .sw.fable, .sw.mythos { background:#c084fc; } .ubar > .khác, .sw.khác { background:var(--dim); }
+  .ulegend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11.5px; color:var(--dim); } .ulegend b { color:var(--mut); font-weight:500; } .ulegend .sw { display:inline-block; width:8px; height:8px; border-radius:3px; margin-right:5px; }
+  .ukv { display:grid; grid-template-columns:repeat(3, 1fr); } .ukv div { padding:6px 0; border-bottom:1px solid var(--line); color:var(--dim); white-space:nowrap; } .ukv b { color:var(--fg); font-weight:500; }
+  .ulist { display:flex; flex-direction:column; } .ulist .h { display:flex; justify-content:space-between; color:var(--mut); padding-bottom:4px; } .ulist .h b { color:var(--fg); font-weight:500; }
+  .ulist .r { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); color:var(--dim); } .ulist .r span:last-child { font-family:var(--mono); color:var(--mut); }
+  .utop { display:flex; flex-direction:column; } .utop .t { display:grid; grid-template-columns:22px minmax(0, 1fr) 90px 44px 62px; align-items:center; gap:10px; padding:8px 6px; border-radius:9px; }
+  .utop .t + .t { border-top:1px solid var(--line); } .utop .t[data-u] { cursor:pointer; } .utop .t[data-u]:hover { background:var(--hover); }
+  .utop .n { font:11px var(--mono); color:var(--dim); text-align:right; } .utop .ttl { min-width:0; } .utop .ttl b { display:block; font-weight:400; color:var(--fg); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .utop .ttl small { display:block; color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .utop .ubar { height:5px; } .utop .pc { text-align:right; color:var(--mut); font-size:12px; } .utop .c { text-align:right; font:12px var(--mono); color:var(--acc); }
   .dpanel .tile .thead { grid-area:av; align-self:center; } .dpanel .tbadges { display:none; }
   .dpanel .tile .av { width:24px; height:24px; border-radius:7px; } .dpanel .av svg { width:15px; height:15px; }
   .dpanel .tile .ttl { grid-area:ttl; font-size:13px; -webkit-line-clamp:1; }
@@ -761,9 +767,9 @@
     <section class="view" id="dash" hidden>
       <div class="chead">
         <span class="hero-mark" style="width:38px;height:38px;margin:0;border-radius:10px;box-shadow:none" data-icon="grid"></span>
-        <div class="ct"><b>Dashboard</b><span class="sub">Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s</span></div>
+        <div class="ct"><b>Dashboard</b><span class="sub" id="dSub">Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s</span></div>
         <span class="pill" id="dCount"></span>
-        <button class="btn" id="usageBtn" data-icon="chart" title="Token đã dùng và chi phí ước tính theo bảng giá API">Token usage</button>
+        <span class="dtabs" id="dTabs"><button data-t="board" data-icon="grid">Session</button><button data-t="usage" data-icon="chart" title="Token đã dùng và chi phí ước tính theo bảng giá API">Usage</button></span>
       </div>
       <div class="scroll"><div class="secs" id="dashBody"></div></div>
     </section>
@@ -1335,6 +1341,10 @@ const loadActive = () => api('/active?minutes=60').then(a => { active = a; rende
 let recent = [];
 const loadRecent = () => api('/active?minutes=30').then(a => { recent = a.filter(t => t.project && !projects.find(p => p.path === t.project)?.general).sort((x, y) => y.updated - x.updated); render(); }).catch(() => {});
 function renderDash() {
+  $('#dTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === dashTab));
+  $('#dSub').textContent = dashTab === 'usage' ? 'Token và chi phí ước tính · 5 giờ và 7 ngày qua · tự cập nhật mỗi phút' : 'Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s';
+  $('#dCount').hidden = dashTab === 'usage';
+  if (dashTab === 'usage') return $('#dashBody').innerHTML = usageHtml();
   if (!active) return $('#dashBody').innerHTML = '<div class="loading">Đang tải…</div>';
   const groups = {};
   dashTiles = active.map(s => ({ ...s, job: s.project && findJob(s.project, s.id) }));
@@ -1344,34 +1354,49 @@ function renderDash() {
   const live = ix => ix.filter(i => groupOf(dashTiles[i]) === 'running').length;
   const order = Object.values(groups).map(ix => ix.sort((a, b) => (groupOf(dashTiles[b]) === 'running') - (groupOf(dashTiles[a]) === 'running') || dashTiles[b].updated - dashTiles[a].updated))
     .sort((a, b) => live(b) - live(a) || dashTiles[b[0]].updated - dashTiles[a[0]].updated);
-  $('#dashBody').innerHTML = usageHtml() + (!active.length ? '<div class="empty">Không có session nào chạy trong 60 phút qua.</div>'
+  $('#dashBody').innerHTML = (!active.length ? '<div class="empty">Không có session nào chạy trong 60 phút qua.</div>'
     : `<div class="dboard">${order.map(ix => { const f = dashTiles[ix[0]], n = live(ix);
       return `<section class="dpanel"><div class="dph"><span class="dot ${n ? 'running' : 'done'}"></span><b>${esc(f.name)}</b><span class="cnt">${n ? `${n}/` : ''}${ix.length}</span>
         ${f.project ? '' : '<span class="ext">ngoài Hub</span>'}<span class="path" title="${esc(f.project || f.cwd || '')}"><bdi>${esc((f.project || f.cwd || '').replace(/^\/Users\/[^/]+/, '~'))}</bdi></span></div>
         <div class="drows">${ix.map(i => { const t = dashTiles[i]; return tileHtml(t, groupOf(t) === 'running' ? 'running' : 'active', `data-d="${i}" ${t.project ? '' : 'disabled'}`); }).join('')}</div></section>`; }).join('')}</div>`);
-  $('#usageBtn').classList.toggle('on', usageOn);
 }
-let usageOn = localStorage.usageOn !== '0', usageRange = localStorage.usageRange || 'today', usage = {};
-const loadUsage = () => usageOn && api(`/usage?range=${usageRange}`).then(d => { usage[d.range] = d; render(); }).catch(e => { usage[usageRange] = { error: e.message }; render(); });
+let dashTab = localStorage.dashTab === 'usage' ? 'usage' : 'board', usageWin = localStorage.usageWin === 'h5' ? 'h5' : 'week', usageBy = localStorage.usageBy === 'proj' ? 'proj' : 'sess', usage = null;
+const loadUsage = () => dashTab === 'usage' && api('/usage').then(d => { usage = d; render(); }).catch(e => { usage = { error: e.message }; render(); });
 const tok = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
 const usd = (r, n = r.cost) => `$${n.toFixed(2)}${r.unpriced ? '*' : ''}`;
-const ucells = r => `<td title="${r.in.toLocaleString()}">${tok(r.in)}</td><td title="${r.out.toLocaleString()}">${tok(r.out)}</td><td title="${r.cr.toLocaleString()}">${tok(r.cr)}</td><td title="${r.cc.toLocaleString()}">${tok(r.cc)}</td><td class="c">${usd(r)}</td>`;
-const UHEAD = '<th>Input</th><th>Output</th><th>Cache đọc</th><th>Cache ghi</th><th>Chi phí</th>';
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const MODEL_NAME = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable', mythos: 'Mythos', khác: 'Khác' };
+const hm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+const whenOf = t => Date.now() - t < 864e5 && new Date(t).getDate() === new Date().getDate() ? hm(t) : `${hm(t)} ${new Date(t).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`;
+const useg = (key, cur, opts) => `<span class="useg">${opts.map(([k, l]) => `<button data-${key}="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</span>`;
 function usageHtml() {
-  if (!usageOn) return '';
-  const d = usage[usageRange], seg = `<span class="vtog">${[['today', 'Hôm nay'], ['7d', '7 ngày']].map(([k, l]) => `<button data-ur="${k}" class="${k === usageRange ? 'on' : ''}">${l}</button>`).join('')}</span>`;
-  const head = `<div class="uhead"><b>Token usage</b><span>${d?.total ? `${d.sessionCount} session · ${d.projects.length} dự án · ${d.total.msgs.toLocaleString()} lượt gọi` : ''}</span><span class="sp"></span>${seg}</div>`;
-  if (!d) return `<section class="usage">${head}<div class="loading">Đang tổng hợp…</div></section>`;
-  if (d.error) return `<section class="usage">${head}<div class="empty">Không đọc được usage: ${esc(d.error)}</div></section>`;
-  const t = d.total, stat = (l, v, title, c = '') => `<div class="ustat ${c}" title="${title}"><span>${l}</span><b>${v}</b></div>`;
-  return `<section class="usage">${head}
-    <div class="ustats">${stat('Input', tok(t.in), t.in.toLocaleString())}${stat('Output', tok(t.out), t.out.toLocaleString())}${stat('Cache đọc', tok(t.cr), t.cr.toLocaleString())}${stat('Cache ghi', tok(t.cc), t.cc.toLocaleString())}${stat('Chi phí ước tính', usd(t), 'Tính từ token × bảng giá API theo model; * là có lượt gọi model chưa có giá', 'cost')}</div>
-    ${!d.sessionCount ? '<div class="empty">Chưa có lượt gọi nào trong khoảng này.</div>' : `<div class="ugrid">
-      <section class="dpanel"><div class="dph"><b>Theo dự án</b><span class="cnt">${d.projects.length}</span></div><table class="utable"><tr><th>Dự án</th>${UHEAD}</tr>
-        ${d.projects.map(p => `<tr><td title="${esc(p.path)}">${esc(p.name)}<small>${p.sessions} session${p.project ? '' : ' · ngoài Hub'}</small></td>${ucells(p)}</tr>`).join('')}</table></section>
-      <section class="dpanel"><div class="dph"><b>Theo session</b><span class="cnt">${d.sessions.length < d.sessionCount ? `top ${d.sessions.length}/` : ''}${d.sessionCount}</span></div><table class="utable"><tr><th>Session</th>${UHEAD}</tr>
-        ${d.sessions.map((s, i) => `<tr ${s.project ? `data-u="${i}"` : ''}><td title="${esc(s.title)}">${esc(s.title)}<small>${esc(s.name)}${s.model ? ` · ${esc(s.model)}` : ''} · ${s.id.slice(0, 6)}</small></td>${ucells(s)}</tr>`).join('')}</table></section>
-    </div>`}</section>`;
+  if (!usage) return '<div class="loading">Đang tổng hợp usage…</div>';
+  if (usage.error) return `<div class="empty">Không đọc được usage: ${esc(usage.error)}</div>`;
+  const { h5, week } = usage, w = usage[usageWin], t = w.total, models = Object.entries(week.models).sort((a, b) => b[1] - a[1]);
+  const winRow = (label, x, sub, bar) => `<div class="uwin"><div class="row"><b>${label}</b><span class="sp"></span><span>${sub}</span><i>${usd(x.total)}</i></div><div class="ubar">${bar}</div></div>`;
+  const wm = Object.entries(w.models).sort((a, b) => b[1] - a[1]), hit = pct(t.cr, t.in + t.cr + t.cc);
+  const rows = usageBy === 'proj' ? w.projects.map(p => ({ title: p.name, sub: `${p.sessions} session${p.project ? '' : ' · ngoài Hub'}`, cost: p.cost, unpriced: p.unpriced }))
+    : w.sessions.map((s, i) => ({ i, title: s.title, sub: `${s.name}${s.model ? ` · ${s.model}` : ''} · ${whenOf(s.last)}`, cost: s.cost, unpriced: s.unpriced, open: !!s.project }));
+  const top = Math.max(...rows.map(r => r.cost), 0);
+  return `<div class="ugrid">
+    <section class="ucard">
+      <h3>Usage<span class="sp"></span><small>${week.sessionCount} session · ${week.projectCount} dự án trong 7 ngày</small></h3>
+      ${winRow('5 giờ qua', h5, `từ ${hm(h5.since)} · ${pct(h5.total.cost, week.total.cost)}% của tuần`, `<span style="width:${pct(h5.total.cost, week.total.cost)}%"></span>`)}
+      ${winRow('7 ngày qua · mọi model', week, `trung bình $${(week.total.cost / 7).toFixed(2)}/ngày`, models.map(([m, c]) => `<span class="${m}" style="width:${c / week.total.cost * 100}%"></span>`).join(''))}
+      <div class="ulegend">${models.map(([m, c]) => `<span><span class="sw ${m}"></span>${MODEL_NAME[m] || m} <b>${pct(c, week.total.cost)}%</b></span>`).join('')}</div>
+      <div class="uwin"><div class="row"><b>Chi tiết</b><span class="sp"></span>${useg('uw', usageWin, [['h5', '5 giờ'], ['week', '7 ngày']])}</div>
+        <div class="ukv"><div>Chi phí <b>${usd(t)}</b></div><div>Lượt gọi <b>${t.msgs.toLocaleString()}</b></div><div>Cache hit <b>${hit}%</b></div>
+          ${wm.map(([m, c]) => `<div>${MODEL_NAME[m] || m} <b>${pct(c, t.cost)}%</b></div>`).join('')}</div></div>
+      <div class="ulist"><div class="h"><b>Token</b><span>${w.sessionCount} session</span></div>
+        ${[['Input', t.in], ['Output', t.out], ['Cache đọc', t.cr], ['Cache ghi', t.cc]].map(([l, n]) => `<div class="r" title="${n.toLocaleString()}"><span>${l}</span><span>${tok(n)}</span></div>`).join('')}</div>
+    </section>
+    <section class="ucard">
+      <h3>Dùng nhiều nhất<span class="sp"></span>${useg('uw', usageWin, [['h5', '5 giờ'], ['week', '7 ngày']])}${useg('ub', usageBy, [['sess', 'Session'], ['proj', 'Dự án']])}</h3>
+      ${!rows.length ? '<div class="empty">Chưa có lượt gọi nào trong khoảng này.</div>' : `<div class="utop">${rows.map((r, k) => `<div class="t" ${r.open ? `data-u="${r.i}"` : ''} title="${esc(r.title)}">
+        <span class="n">${k + 1}</span><span class="ttl"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span>
+        <span class="ubar"><span class="opus" style="width:${top ? r.cost / top * 100 : 0}%"></span></span><span class="pc">${pct(r.cost, t.cost)}%</span><span class="c">${usd(r)}</span></div>`).join('')}</div>`}
+    </section>
+  </div>`;
 }
 
 let site = null;
@@ -1412,12 +1437,12 @@ setInterval(() => {
   api('/projects').then(d => { projects = d; render(); }).catch(() => {});
 }, 10000);
 
-const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return '#/dash'; if (v.name === 'site') return '#/dash/site';
+const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return dashTab === 'usage' ? '#/dash/usage' : '#/dash'; if (v.name === 'site') return '#/dash/site';
   return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.name === 'aws' ? '/aws' : v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
 function fromHash() {
   const [, p, sid, aws] = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([\w-]+)|\/(aws))?/) || [];
   const path = p && decodeURIComponent(p);
-  if (location.hash === '#/dash') return { name: 'dash' };
+  if (location.hash === '#/dash' || location.hash === '#/dash/usage') { dashTab = location.hash === '#/dash/usage' ? 'usage' : 'board'; return { name: 'dash' }; }
   if (location.hash === '#/dash/site') return { name: 'site' };
   if (!projects.some(x => x.path === path)) return { name: 'home' };
   if (aws) return { name: 'aws', path };
@@ -1519,10 +1544,11 @@ $('#dashBtn').onclick = () => go({ name: 'dash' });
 $('#siteBtn').onclick = () => go({ name: 'site' });
 $('#nightBtn').onclick = () => { site?.toggleNight(); nightLabel(); };
 $('#weatherSel').onchange = e => { site?.setWeather(e.target.value); if (site) weatherLabel(site.weatherState()); };
-$('#usageBtn').onclick = () => { usageOn = !usageOn; localStorage.usageOn = usageOn ? '1' : '0'; render(); loadUsage(); };
+$('#dTabs').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t || t === dashTab) return; dashTab = localStorage.dashTab = t; history.replaceState(null, '', hashOf(view)); render(); loadUsage(); };
 $('#dashBody').onclick = e => {
-  const ur = e.target.closest('[data-ur]')?.dataset.ur; if (ur) { usageRange = localStorage.usageRange = ur; render(); return loadUsage(); }
-  const u = usage[usageRange]?.sessions?.[e.target.closest('tr[data-u]')?.dataset.u];
+  const uw = e.target.closest('[data-uw]')?.dataset.uw; if (uw) { usageWin = localStorage.usageWin = uw; return render(); }
+  const ub = e.target.closest('[data-ub]')?.dataset.ub; if (ub) { usageBy = localStorage.usageBy = ub; return render(); }
+  const u = usage?.[usageWin]?.sessions?.[e.target.closest('.t[data-u]')?.dataset.u];
   if (u) return go({ name: 'detail', job: findJob(u.project, u.id) || newJob(u.project, u.id, u.title) });
   const t = dashTiles[e.target.closest('.tile:not(:disabled)')?.dataset.d]; if (!t) return;
   go({ name: 'detail', job: t.job || newJob(t.project, t.id, t.title) });
