@@ -56,6 +56,10 @@ Every Claude Code session touched in the last 60 minutes, including ones started
 
 ![Dashboard](docs/dashboard.png)
 
+**Token usage** (top of the dashboard, toggled by the button in its header) totals the tokens read from `~/.claude/projects/**/*.jsonl` for today or the last 7 days: input, output, cache read, cache write and an estimated cost, broken down by project and by session (top 50, click a row to open it). Subagent transcripts count towards their parent session. Cost is tokens × the API price of each model (cache write 1.25× input for 5 minutes, 2× for 1 hour, fast mode 2×); `*` marks calls from a model without a known price.
+
+![Token usage](docs/token-usage.png)
+
 ### AWS infrastructure map
 The **AWS** button in a project header opens a local map of that project's AWS infrastructure, so you (and Claude) can check it before touching AWS.
 

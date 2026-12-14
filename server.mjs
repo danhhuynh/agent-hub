@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, readdirSync, existsSync, readFileSync, writeFileSync, statSync, openSync, readSync, closeSync, realpathSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join, resolve, basename, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -207,6 +208,59 @@ const dayStats = async () => {
 const TODAY_TTL = 30e3;
 let todayMemo = { at: 0 };
 const todayStats = () => { if (Date.now() - todayMemo.at > TODAY_TTL) todayMemo = { at: Date.now(), data: dayStats() }; return todayMemo.data; };
+const PRICE = [[/fable-5-2|mythos-5-2/, 8, 40, 0.2], [/fable|mythos/, 10, 50, 1], [/opus-5-5/, 4, 20, 0.2], [/opus-[45]/, 5, 25, 0.5], [/sonnet-5-5/, 2, 10, 0.1],
+  [/sonnet-5/, 2, 10, 0.2], [/sonnet-4/, 3, 15, 0.3], [/haiku-5-5/, 0.1, 0.5, 0.01], [/haiku-4/, 1, 5, 0.1]];
+const costOf = (model, u) => { const p = PRICE.find(([re]) => re.test(model || '')); if (!p) return null;
+  const [, i, o, r] = p, c5 = u.cache_creation?.ephemeral_5m_input_tokens, c1 = u.cache_creation?.ephemeral_1h_input_tokens, cc = u.cache_creation_input_tokens || 0;
+  const write = c5 == null && c1 == null ? cc * i * 1.25 : (c5 || 0) * i * 1.25 + (c1 || 0) * i * 2;
+  return ((u.input_tokens || 0) * i + (u.output_tokens || 0) * o + (u.cache_read_input_tokens || 0) * r + write) / 1e6 * (u.speed === 'fast' ? 2 : 1); };
+const usageMemo = new Map();
+const usageOf = async file => { const st = statSync(file), hit = usageMemo.get(file);
+  if (hit?.mtime === st.mtimeMs && hit.size === st.size) return hit;
+  const msgs = new Map(); let cwd;
+  for (const l of (await readFile(file, 'utf8')).split('\n')) {
+    if (!cwd && l.includes('"cwd":"')) try { cwd = JSON.parse(l).cwd; } catch {}
+    if (!l.includes('"type":"assistant"') || !l.includes('"usage"')) continue;
+    let m; try { m = JSON.parse(l); } catch { continue; } const u = m.message?.usage;
+    if (m.type !== 'assistant' || !u || m.message.model?.startsWith('<')) continue;
+    msgs.set(m.message.id || m.uuid, { ts: Date.parse(m.timestamp), in: u.input_tokens || 0, out: u.output_tokens || 0, cr: u.cache_read_input_tokens || 0,
+      cc: u.cache_creation_input_tokens || 0, cost: costOf(m.message.model, u) });
+  }
+  const r = { mtime: st.mtimeMs, size: st.size, cwd, msgs: [...msgs.values()] }; usageMemo.set(file, r); return r; };
+const usageStats = async range => {
+  const days = range === '7d' ? 7 : 1, since = new Date().setHours(0, 0, 0, 0) - (days - 1) * 864e5;
+  const base = join(homedir(), '.claude', 'projects'), hub = load(), names = loadTitles(), sess = new Map();
+  const zero = () => ({ in: 0, out: 0, cr: 0, cc: 0, cost: 0, msgs: 0, unpriced: 0 });
+  const add = (a, m) => { a.in += m.in; a.out += m.out; a.cr += m.cr; a.cc += m.cc; a.msgs++; if (m.cost == null) a.unpriced++; else a.cost += m.cost; };
+  for (const d of ls(base)) {
+    const dir = join(base, d), files = [];
+    for (const f of ls(dir)) {
+      if (f.endsWith('.jsonl')) files.push([join(dir, f), basename(f, '.jsonl')]);
+      else for (const s of ls(join(dir, f, 'subagents'))) if (s.endsWith('.jsonl')) files.push([join(dir, f, 'subagents', s), f]);
+    }
+    for (const [file, id] of files) {
+      if (statSync(file).mtimeMs < since) continue;
+      const u = await usageOf(file), hits = u.msgs.filter(m => m.ts >= since); if (!hits.length) continue;
+      const k = `${d}/${id}`, s = sess.get(k) || { id, dir, ...zero() }; s.cwd ||= file.includes('/subagents/') ? undefined : u.cwd;
+      hits.forEach(m => add(s, m)); sess.set(k, s);
+    }
+  }
+  const projects = new Map(), total = zero(), list = [];
+  for (const s of sess.values()) {
+    if (s.cwd?.includes('/var/folders/')) continue;
+    const main = join(s.dir, `${s.id}.jsonl`), proj = hub.find(p => sessDir(p.path) === s.dir), cwd = s.cwd || (existsSync(main) ? (await usageOf(main)).cwd : undefined);
+    const key = proj?.path || cwd || s.dir, name = proj?.name || basename(cwd || s.dir);
+    const info = existsSync(main) ? sessionInfo(main, names) : {};
+    list.push({ id: s.id, title: names[s.id] || info.title || s.id, model: info.model, project: proj?.path || null, name, in: s.in, out: s.out, cr: s.cr, cc: s.cc, cost: s.cost, msgs: s.msgs, unpriced: s.unpriced });
+    const p = projects.get(key) || { path: key, project: proj?.path || null, name, sessions: 0, ...zero() };
+    p.sessions++; for (const f of ['in', 'out', 'cr', 'cc', 'cost', 'msgs', 'unpriced']) { p[f] += s[f]; total[f] += s[f]; } projects.set(key, p);
+  }
+  const byCost = (a, b) => b.cost - a.cost || (b.in + b.out + b.cr + b.cc) - (a.in + a.out + a.cr + a.cc);
+  return { range: days === 7 ? '7d' : 'today', since, total, projects: [...projects.values()].sort(byCost), sessions: list.sort(byCost).slice(0, 50), sessionCount: list.length };
+};
+const USAGE_TTL = 60e3, usageCache = {};
+const usageView = range => { const c = usageCache[range]; if (c && Date.now() - c.at < USAGE_TTL) return c.data;
+  usageCache[range] = { at: Date.now(), data: usageStats(range).catch(e => { delete usageCache[range]; throw e; }) }; return usageCache[range].data; };
 const readSession = (p, id) => jl(readFileSync(join(sessDir(p), `${id}.jsonl`), 'utf8'))
   .filter(m => (m.type === 'user' || m.type === 'assistant') && !m.isMeta && !m.isSidechain)
   .map(m => ({ type: m.type, uuid: m.uuid, message: slim(m.message), prompt: promptOf(m),
@@ -372,6 +426,7 @@ const handle = async (req, res) => {
   }
   if (route === 'DELETE /templates') { const { name } = await body(req); return json(res, saveTpl(loadTpl().filter(t => t.name !== name))); }
   if (route === 'GET /today') try { return json(res, await todayStats()); } catch (e) { todayMemo = { at: 0 }; return json(res, { error: e.message }, 500); }
+  if (route === 'GET /usage') try { return json(res, await usageView(q.range === '7d' ? '7d' : 'today')); } catch (e) { return json(res, { error: e.message }, 500); }
   if (route === 'GET /active') return json(res, activeSessions(Math.min(Number(q.minutes) || 60, 1440)));
   if (route === 'POST /tasks/step') {
     const b = await body(req), ts = loadTasks(), s = ts[b.root]?.steps[b.step - 1];

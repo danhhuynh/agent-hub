@@ -178,6 +178,19 @@
   .dpanel .tile:hover { transform:none; background:var(--hover); box-shadow:none; }
   .dpanel .tile.running { background:color-mix(in srgb, var(--run) 7%, transparent); box-shadow:none; }
   .dpanel .tile::before { top:8px; bottom:8px; }
+  #usageBtn.on { border-color:color-mix(in srgb, var(--acc) 55%, var(--line2)); color:var(--acc); }
+  .usage { padding-top:18px; display:flex; flex-direction:column; gap:14px; }
+  .uhead { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--mut); } .uhead b { color:var(--fg); font-weight:600; } .uhead .sp { flex:1; }
+  .uhead .vtog button { font:inherit; font-size:12px; padding:3px 10px; border:0; border-radius:6px; background:none; color:var(--mut); cursor:pointer; } .uhead .vtog button.on { background:var(--elev); color:var(--fg); }
+  .ustats { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  .ustat { border:1px solid var(--line); border-radius:14px; background:rgb(255 255 255/.02); padding:12px 14px; display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .ustat span { font-size:11.5px; color:var(--dim); } .ustat b { font:600 20px var(--mono); color:var(--fg); } .ustat.cost b { color:var(--acc); }
+  .ugrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(440px, 1fr)); gap:14px; align-items:start; }
+  .utable { width:100%; border-collapse:collapse; font-size:12px; table-layout:fixed; }
+  .utable th { font-weight:500; color:var(--dim); text-align:right; padding:4px 8px; white-space:nowrap; } .utable th:first-child, .utable td:first-child { text-align:left; width:38%; }
+  .utable td { padding:6px 8px; text-align:right; font-family:var(--mono); color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-top:1px solid var(--line); }
+  .utable td:first-child { font-family:inherit; color:var(--fg); } .utable td:first-child small { display:block; color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
+  .utable td.c { color:var(--acc); } .utable tr[data-u] { cursor:pointer; } .utable tr[data-u]:hover td { background:var(--hover); }
   .dpanel .tile .thead { grid-area:av; align-self:center; } .dpanel .tbadges { display:none; }
   .dpanel .tile .av { width:24px; height:24px; border-radius:7px; } .dpanel .av svg { width:15px; height:15px; }
   .dpanel .tile .ttl { grid-area:ttl; font-size:13px; -webkit-line-clamp:1; }
@@ -750,6 +763,7 @@
         <span class="hero-mark" style="width:38px;height:38px;margin:0;border-radius:10px;box-shadow:none" data-icon="grid"></span>
         <div class="ct"><b>Dashboard</b><span class="sub">Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s</span></div>
         <span class="pill" id="dCount"></span>
+        <button class="btn" id="usageBtn" data-icon="chart" title="Token đã dùng và chi phí ước tính theo bảng giá API">Token usage</button>
       </div>
       <div class="scroll"><div class="secs" id="dashBody"></div></div>
     </section>
@@ -925,6 +939,7 @@ const ICONS = {
   fork: '<circle cx="6" cy="5" r="2.2"/><circle cx="18" cy="5" r="2.2"/><circle cx="12" cy="19" r="2.2"/><path d="M6 7.2V9a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.2M12 12v4.8"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L5 21"/>',
   task: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5"/><circle cx="5" cy="18" r="1.4"/>',
@@ -1329,11 +1344,34 @@ function renderDash() {
   const live = ix => ix.filter(i => groupOf(dashTiles[i]) === 'running').length;
   const order = Object.values(groups).map(ix => ix.sort((a, b) => (groupOf(dashTiles[b]) === 'running') - (groupOf(dashTiles[a]) === 'running') || dashTiles[b].updated - dashTiles[a].updated))
     .sort((a, b) => live(b) - live(a) || dashTiles[b[0]].updated - dashTiles[a[0]].updated);
-  $('#dashBody').innerHTML = !active.length ? '<div class="empty">Không có session nào chạy trong 60 phút qua.</div>'
+  $('#dashBody').innerHTML = usageHtml() + (!active.length ? '<div class="empty">Không có session nào chạy trong 60 phút qua.</div>'
     : `<div class="dboard">${order.map(ix => { const f = dashTiles[ix[0]], n = live(ix);
       return `<section class="dpanel"><div class="dph"><span class="dot ${n ? 'running' : 'done'}"></span><b>${esc(f.name)}</b><span class="cnt">${n ? `${n}/` : ''}${ix.length}</span>
         ${f.project ? '' : '<span class="ext">ngoài Hub</span>'}<span class="path" title="${esc(f.project || f.cwd || '')}"><bdi>${esc((f.project || f.cwd || '').replace(/^\/Users\/[^/]+/, '~'))}</bdi></span></div>
-        <div class="drows">${ix.map(i => { const t = dashTiles[i]; return tileHtml(t, groupOf(t) === 'running' ? 'running' : 'active', `data-d="${i}" ${t.project ? '' : 'disabled'}`); }).join('')}</div></section>`; }).join('')}</div>`;
+        <div class="drows">${ix.map(i => { const t = dashTiles[i]; return tileHtml(t, groupOf(t) === 'running' ? 'running' : 'active', `data-d="${i}" ${t.project ? '' : 'disabled'}`); }).join('')}</div></section>`; }).join('')}</div>`);
+  $('#usageBtn').classList.toggle('on', usageOn);
+}
+let usageOn = localStorage.usageOn !== '0', usageRange = localStorage.usageRange || 'today', usage = {};
+const loadUsage = () => usageOn && api(`/usage?range=${usageRange}`).then(d => { usage[d.range] = d; render(); }).catch(e => { usage[usageRange] = { error: e.message }; render(); });
+const tok = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
+const usd = (r, n = r.cost) => `$${n.toFixed(2)}${r.unpriced ? '*' : ''}`;
+const ucells = r => `<td title="${r.in.toLocaleString()}">${tok(r.in)}</td><td title="${r.out.toLocaleString()}">${tok(r.out)}</td><td title="${r.cr.toLocaleString()}">${tok(r.cr)}</td><td title="${r.cc.toLocaleString()}">${tok(r.cc)}</td><td class="c">${usd(r)}</td>`;
+const UHEAD = '<th>Input</th><th>Output</th><th>Cache đọc</th><th>Cache ghi</th><th>Chi phí</th>';
+function usageHtml() {
+  if (!usageOn) return '';
+  const d = usage[usageRange], seg = `<span class="vtog">${[['today', 'Hôm nay'], ['7d', '7 ngày']].map(([k, l]) => `<button data-ur="${k}" class="${k === usageRange ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+  const head = `<div class="uhead"><b>Token usage</b><span>${d?.total ? `${d.sessionCount} session · ${d.projects.length} dự án · ${d.total.msgs.toLocaleString()} lượt gọi` : ''}</span><span class="sp"></span>${seg}</div>`;
+  if (!d) return `<section class="usage">${head}<div class="loading">Đang tổng hợp…</div></section>`;
+  if (d.error) return `<section class="usage">${head}<div class="empty">Không đọc được usage: ${esc(d.error)}</div></section>`;
+  const t = d.total, stat = (l, v, title, c = '') => `<div class="ustat ${c}" title="${title}"><span>${l}</span><b>${v}</b></div>`;
+  return `<section class="usage">${head}
+    <div class="ustats">${stat('Input', tok(t.in), t.in.toLocaleString())}${stat('Output', tok(t.out), t.out.toLocaleString())}${stat('Cache đọc', tok(t.cr), t.cr.toLocaleString())}${stat('Cache ghi', tok(t.cc), t.cc.toLocaleString())}${stat('Chi phí ước tính', usd(t), 'Tính từ token × bảng giá API theo model; * là có lượt gọi model chưa có giá', 'cost')}</div>
+    ${!d.sessionCount ? '<div class="empty">Chưa có lượt gọi nào trong khoảng này.</div>' : `<div class="ugrid">
+      <section class="dpanel"><div class="dph"><b>Theo dự án</b><span class="cnt">${d.projects.length}</span></div><table class="utable"><tr><th>Dự án</th>${UHEAD}</tr>
+        ${d.projects.map(p => `<tr><td title="${esc(p.path)}">${esc(p.name)}<small>${p.sessions} session${p.project ? '' : ' · ngoài Hub'}</small></td>${ucells(p)}</tr>`).join('')}</table></section>
+      <section class="dpanel"><div class="dph"><b>Theo session</b><span class="cnt">${d.sessions.length < d.sessionCount ? `top ${d.sessions.length}/` : ''}${d.sessionCount}</span></div><table class="utable"><tr><th>Session</th>${UHEAD}</tr>
+        ${d.sessions.map((s, i) => `<tr ${s.project ? `data-u="${i}"` : ''}><td title="${esc(s.title)}">${esc(s.title)}<small>${esc(s.name)}${s.model ? ` · ${esc(s.model)}` : ''} · ${s.id.slice(0, 6)}</small></td>${ucells(s)}</tr>`).join('')}</table></section>
+    </div>`}</section>`;
 }
 
 let site = null;
@@ -1368,6 +1406,7 @@ const groupOf = t => t.job ? (t.job.status === 'running' ? 'running' : Date.now(
 setInterval(() => {
   if (view.name === 'project') loadSessions(view.path);
   if (view.name === 'dash' || view.name === 'site') loadActive();
+  if (view.name === 'dash') loadUsage();
   if (view.name === 'site') loadToday();
   loadRecent();
   api('/projects').then(d => { projects = d; render(); }).catch(() => {});
@@ -1400,6 +1439,7 @@ function go(v, push = true) {
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site' || v.name === 'aws';
   if (v.name === 'aws') { $('#awsBack').innerHTML = `${I('back')}${esc(nameOf(v.path))}`; awsMod().then(m => view === v && m.mount($('#awsBody'), { path: v.path, api, esc, I,
     sync: (env, prompt) => { const nj = newJob(v.path, null, `Đồng bộ AWS · ${env}`); nj.aws = env; go({ name: 'detail', job: nj }); run(nj, prompt); } })); }
+  if (v.name === 'dash') loadUsage();
   if (v.name === 'dash' || v.name === 'site') loadActive();
   if (v.name === 'site') loadToday();
   if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openPeek(s), onAssign: s => openAssign(s.project), onWeather: weatherLabel }); nightLabel(); render(); });
@@ -1479,7 +1519,11 @@ $('#dashBtn').onclick = () => go({ name: 'dash' });
 $('#siteBtn').onclick = () => go({ name: 'site' });
 $('#nightBtn').onclick = () => { site?.toggleNight(); nightLabel(); };
 $('#weatherSel').onchange = e => { site?.setWeather(e.target.value); if (site) weatherLabel(site.weatherState()); };
+$('#usageBtn').onclick = () => { usageOn = !usageOn; localStorage.usageOn = usageOn ? '1' : '0'; render(); loadUsage(); };
 $('#dashBody').onclick = e => {
+  const ur = e.target.closest('[data-ur]')?.dataset.ur; if (ur) { usageRange = localStorage.usageRange = ur; render(); return loadUsage(); }
+  const u = usage[usageRange]?.sessions?.[e.target.closest('tr[data-u]')?.dataset.u];
+  if (u) return go({ name: 'detail', job: findJob(u.project, u.id) || newJob(u.project, u.id, u.title) });
   const t = dashTiles[e.target.closest('.tile:not(:disabled)')?.dataset.d]; if (!t) return;
   go({ name: 'detail', job: t.job || newJob(t.project, t.id, t.title) });
 };
