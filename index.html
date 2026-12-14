@@ -1214,7 +1214,7 @@ function endTurn(j) {
   const t = j.turn; if (!t || t.done) return;
   t.done = true;
   const last = [...t.body.children].findLast(x => x.classList.contains('ai'));
-  if (last) { t.n--; last.classList.add('final'); t.steps.after(last); }
+  if (last) { t.n--; last.classList.add('final'); t.el.append(last); }
   turnSum(t);
 }
 const SH_RE = /<bash-input>([\s\S]*?)<\/bash-input>\n<bash-stdout>[\s\S]*?<\/bash-stdout>[^\n]*\n*/g;
@@ -1735,7 +1735,7 @@ function add(j, cls, content = '', html = false) {
   html ? n.innerHTML = content : n.textContent = content;
   const tn = j.turn, step = cls === 'ai' || cls === 'tool';
   (cls === 'forkline' || cls === 'shell' || !tn ? j.thread : step ? tn.body : tn.el).append(n);
-  if (tn && step) { tn.n++; if (cls === 'tool') tn.tools++; tn.live = cls === 'tool' ? n.querySelector('summary')?.textContent : 'đang viết…'; turnSum(tn); }
+  if (tn && step) { tn.done = false; tn.n++; if (cls === 'tool') tn.tools++; tn.live = cls === 'tool' ? n.querySelector('summary')?.textContent : 'đang viết…'; turnSum(tn); }
   if (atBottom) t.scrollTop = 1e9;
   return n;
 }
