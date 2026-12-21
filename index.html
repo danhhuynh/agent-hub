@@ -431,6 +431,10 @@
   .icon-btn:hover { background:var(--hover); color:var(--fg); }
   .icon-btn .ic { width:14px; height:14px; }
   .pill { font-size:11px; font-weight:600; padding:3px 9px; border-radius:999px; background:var(--elev); border:1px solid var(--line); color:var(--mut); display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
+  .life { display:flex; align-items:center; gap:10px; flex:none; font-size:11px; color:var(--mut); white-space:nowrap; }
+  .life b { color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; }
+  .life .bar { width:90px; height:5px; border-radius:999px; background:var(--elev); border:1px solid var(--line); overflow:hidden; }
+  .life .bar i { display:block; height:100%; background:var(--acc); }
   .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
   .pill.running { color:var(--run); background:color-mix(in srgb, var(--run) 12%, transparent); border-color:color-mix(in srgb, var(--run) 25%, transparent); }
   .pill.done { color:var(--ok); background:color-mix(in srgb, var(--ok) 10%, transparent); border-color:color-mix(in srgb, var(--ok) 22%, transparent); }
@@ -769,6 +773,7 @@
       <div class="chead">
         <span class="hero-mark" style="width:38px;height:38px;margin:0;border-radius:10px;box-shadow:none" data-icon="grid"></span>
         <div class="ct"><b>Dashboard</b><span class="sub" id="dSub">Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s</span></div>
+        <span class="life" id="dLife"></span>
         <span class="pill" id="dCount"></span>
         <span class="dtabs" id="dTabs"><button data-t="board" data-icon="grid">Session</button><button data-t="usage" data-icon="chart" title="Token đã dùng và chi phí ước tính theo bảng giá API">Usage</button></span>
       </div>
@@ -1344,7 +1349,15 @@ let active = null, dashTiles = [];
 const loadActive = () => api('/active?minutes=60').then(a => { active = a; render(); });
 let recent = [];
 const loadRecent = () => api('/active?minutes=30').then(a => { recent = a.filter(t => t.project && !projects.find(p => p.path === t.project)?.general).sort((x, y) => y.updated - x.updated); render(); }).catch(() => {});
+const LIFE_START = Date.UTC(2026, 11, 21), LIFE_END = Date.UTC(2056, 11, 21), DAY = 864e5;
+function renderLife() {
+  const d = new Date(), total = (LIFE_END - LIFE_START) / DAY;
+  const passed = Math.min(total, Math.max(0, (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - LIFE_START) / DAY));
+  $('#dLife').title = '30 năm từ 21/12/2026 đến 21/12/2056';
+  $('#dLife').innerHTML = `<span>30 năm · ngày <b>${(passed + 1).toLocaleString('vi')}</b>/${total.toLocaleString('vi')}</span><span class="bar"><i style="width:${passed / total * 100}%"></i></span><span>đã qua <b>${passed.toLocaleString('vi')}</b> · còn <b>${(total - passed).toLocaleString('vi')}</b> ngày</span>`;
+}
 function renderDash() {
+  renderLife();
   $('#dTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === dashTab));
   $('#dSub').textContent = dashTab === 'usage' ? 'Token và chi phí ước tính · 5 giờ và 7 ngày qua · tự cập nhật mỗi phút' : 'Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s';
   $('#dCount').hidden = dashTab === 'usage';
