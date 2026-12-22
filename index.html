@@ -386,6 +386,17 @@
   .cfg:hover, .cfg.on { color:var(--fg); border-color:var(--line2); }
   .cfg.danger { color:var(--err); border-color:color-mix(in srgb, var(--err) 45%, transparent); background:color-mix(in srgb, var(--err) 8%, var(--elev)); }
   .chead { position:relative; }
+  #detail .chead { flex-wrap:wrap; row-gap:8px; } #detail .ct { flex:1 1 240px; } .sub .pill.bg { padding:0; margin-right:8px; border:0; background:none; font-weight:500; }
+  .crumb-back.sq { padding:0; width:36px; height:36px; justify-content:center; } .crumb-back.sq .ic { width:16px; height:16px; }
+  .dst { display:inline-flex; align-items:center; gap:6px; margin-right:8px; } .dst:empty { display:none; }
+  .dst .dot { width:6px; height:6px; margin-left:3px; } .dst.running { color:var(--run); } .dst.done { color:var(--ok); } .dst.error { color:var(--err); }
+  .tbar { flex:none; margin-left:auto; display:flex; align-items:center; gap:2px; padding:3px; border:1px solid rgb(255 255 255/.1); border-radius:12px; background:rgb(255 255 255/.04); }
+  .tbar button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:32px; height:30px; padding:0 8px; border:0; border-radius:9px; background:none; color:var(--mut); font:inherit; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; cursor:pointer; transition:background .15s, color .15s; }
+  .tbar button[hidden] { display:none; }
+  .tbar button:hover { background:rgb(255 255 255/.09); color:var(--fg); } .tbar button:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  .tbar button.on { background:color-mix(in srgb, var(--acc) 16%, transparent); color:var(--acc); }
+  .tbar .ic { width:16px; height:16px; }
+  .tsep { width:1px; height:16px; margin:0 4px; background:rgb(255 255 255/.12); } .tsep:not(:has(~ button:not([hidden]))), .tbar:not(:has(button:not([hidden]))) { display:none; }
   .ring { width:14px; height:14px; border-radius:50%; flex:none; background:conic-gradient(var(--acc) calc(var(--p) * 1%), rgb(255 255 255/.12) 0); -webkit-mask:radial-gradient(circle, transparent 3.5px, #000 4px); mask:radial-gradient(circle, transparent 3.5px, #000 4px); }
   .ctxpop { position:absolute; right:16px; top:calc(100% - 6px); z-index:30; width:min(340px, calc(100vw - 32px)); max-height:70vh; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:7px;
     background:rgb(20 21 28); border:1px solid var(--line2); border-radius:16px; box-shadow:0 24px 60px -12px rgb(0 0 0/.7); backdrop-filter:blur(24px); font-size:13px; }
@@ -420,7 +431,7 @@
 
   .btn { font:inherit; font-weight:500; font-size:13px; border-radius:9px; padding:7px 13px; border:1px solid var(--line2); background:var(--elev); color:var(--fg); cursor:pointer; display:inline-flex; align-items:center; gap:7px; }
   .btn:hover { background:var(--hover); }
-  #pinBtn.on { color:var(--acc); border-color:color-mix(in srgb, var(--acc) 45%, transparent); }
+  #pinBtn.on .ic { fill:currentColor; }
   .btn.primary { background:linear-gradient(180deg, var(--acc), var(--acc2)); border-color:var(--acc2); color:#fff; box-shadow:inset 0 1px 0 rgb(255 255 255/.2); }
   .btn.primary:hover { filter:brightness(1.08); }
   .btn.stop { background:color-mix(in srgb, var(--err) 15%, var(--elev)); border-color:color-mix(in srgb, var(--err) 45%, transparent); color:var(--err); }
@@ -810,18 +821,19 @@
 
     <section class="view" id="detail" hidden>
       <div class="chead">
-        <button class="crumb-back" id="backBtn"></button>
-        <div class="ct"><b id="dTitle"></b><span class="sub mono" id="dSid"></span></div>
-        <button class="btn" id="ctxBtn" hidden title="Context: token session này đang chiếm (như /context)"></button>
+        <button class="crumb-back sq" id="backBtn"></button>
+        <div class="ct"><b id="dTitle"></b><span class="sub mono"><span class="dst" id="dStatus"></span><span class="pill bg" id="bgPill" hidden></span><span id="dSid"></span></span></div>
+        <div class="tbar">
+          <button id="ctxBtn" hidden title="Context: token session này đang chiếm (như /context)"></button>
+          <button id="taskBtn" hidden title="Kế hoạch các bước của task này"></button>
+          <button id="filesBtn" hidden title="Files session này đã đụng tới"></button>
+          <button id="histBtn" hidden title="Lịch sử prompt"></button>
+          <i class="tsep"></i>
+          <button id="pinBtn" hidden></button>
+          <button id="forkBtn" hidden title="Fork: tạo nhánh mới từ cuối session này — session gốc giữ nguyên"></button>
+          <button id="linkBtn" hidden title="Session mới trống: không kế thừa context, chỉ nối vào session này trên sơ đồ"></button>
+        </div>
         <div class="ctxpop" id="ctxPop" hidden></div>
-        <button class="btn" id="pinBtn" hidden></button>
-        <button class="btn" id="linkBtn" hidden title="Tạo session mới trống (không kế thừa context), chỉ nối vào session này trên sơ đồ"></button>
-        <button class="btn" id="forkBtn" hidden title="Tạo nhánh mới từ cuối session này — session gốc giữ nguyên"></button>
-        <button class="btn" id="taskBtn" hidden title="Kế hoạch các bước của task này"></button>
-        <button class="btn" id="filesBtn" hidden></button>
-        <button class="btn" id="histBtn" hidden></button>
-        <span class="pill bg" id="bgPill" hidden></span>
-        <span class="pill" id="dStatus"></span>
       </div>
       <div class="lineage" id="lineage" hidden></div>
       <div class="dbody">
@@ -1001,6 +1013,7 @@ const sel = new Set();
 let projects = [], view = { name: 'home' }, routing = false, note = '', tiles = [], peek = null;
 const nameOf = p => projects.find(x => x.path === p)?.name || p;
 const branchOf = p => projects.find(x => x.path === p)?.branch;
+const ST_LABEL = { running: 'đang chạy', done: 'xong', error: 'lỗi' };
 const brTag = p => branchOf(p) ? `<span class="br" title="Branch hiện tại: ${esc(branchOf(p))}">${I('branch')}${esc(branchOf(p))}</span>` : '';
 const projOf = () => view.path || view.job?.path;
 
@@ -1042,18 +1055,18 @@ function render() {
   if (j) {
     if (!$('#dTitle').isContentEditable) $('#dTitle').textContent = j.title || 'Session mới'; $('#dTitle').title = j.sid ? 'Bấm để đổi tên' : '';
     $('#dSid').innerHTML = `${esc(nameOf(j.path))}${brTag(j.path)}${j.sid ? ' · ' + j.sid.slice(0, 8) : ''}`;
-    $('#dStatus').className = `pill ${j.status}`; $('#dStatus').textContent = j.status;
-    $('#backBtn').innerHTML = `${I('back')}${esc(nameOf(j.path))}`;
-    $('#forkBtn').hidden = !j.sid || busy; $('#forkBtn').innerHTML = `${I('fork')}Fork`;
+    $('#dStatus').className = `dst ${j.status}`; $('#dStatus').innerHTML = ST_LABEL[j.status] ? `<span class="dot ${j.status}"></span>${ST_LABEL[j.status]}` : '';
+    $('#backBtn').innerHTML = I('back'); $('#backBtn').title = `Về ${nameOf(j.path)}`;
+    $('#forkBtn').hidden = !j.sid || busy; $('#forkBtn').innerHTML = I('fork');
     const pinned = pins.includes(j.sid); $('#pinBtn').hidden = !j.sid; $('#pinBtn').classList.toggle('on', pinned);
-    $('#pinBtn').innerHTML = `${I('pin')}${pinned ? 'Đã ghim' : 'Ghim'}`; $('#pinBtn').title = pinned ? 'Bỏ ghim' : 'Ghim session để xem lại';
-    $('#linkBtn').hidden = !j.sid; $('#linkBtn').innerHTML = `${I('link')}Mới (trống)`;
-    const cx = ctxCache[j.sid]; $('#ctxBtn').hidden = !j.sid; $('#ctxBtn').innerHTML = `<span class="ring" style="--p:${cx?.pct || 0}"></span>${cx ? `${cx.pct}% · ${esc(cx.used)}` : 'Context'}`;
+    $('#pinBtn').innerHTML = I('pin'); $('#pinBtn').title = pinned ? 'Bỏ ghim' : 'Ghim session để xem lại';
+    $('#linkBtn').hidden = !j.sid; $('#linkBtn').innerHTML = I('plus');
+    const cx = ctxCache[j.sid]; $('#ctxBtn').hidden = !j.sid; $('#ctxBtn').innerHTML = `<span class="ring" style="--p:${cx?.pct || 0}"></span>${cx ? `${cx.pct}%` : ''}`;
     renderLineage(j); renderTask(j); renderBg(j); if (j.turn) turnSum(j.turn);
     const nf = j.files.size + j.refs.size;
-    $('#filesBtn').hidden = !nf || filesOpen; $('#filesBtn').innerHTML = `${I('file')}Files <span class="cnt">${nf}</span>`;
+    $('#filesBtn').hidden = !nf; $('#filesBtn').classList.toggle('on', filesOpen); $('#filesBtn').innerHTML = `${I('file')}${nf}`;
     $('#files').hidden = !(nf && filesOpen || openFile); $('#files').classList.toggle('nolist', !filesOpen); if (nf && filesOpen) renderFiles(j);
-    const us = j.thread.querySelectorAll('.user'); $('#histBtn').hidden = !us.length || histOpen; $('#histBtn').innerHTML = `${I('list')}Lịch sử <span class="cnt">${us.length}</span>`;
+    const us = j.thread.querySelectorAll('.user'); $('#histBtn').hidden = !us.length; $('#histBtn').classList.toggle('on', histOpen); $('#histBtn').innerHTML = `${I('list')}${us.length}`;
     $('#hist').hidden = !us.length || !histOpen; if (us.length && histOpen) renderHist(us);
   }
 
@@ -1163,9 +1176,9 @@ const startStep = (t, n) => { const s = t.steps[n - 1]; if (!s || !t.base) retur
   Object.assign(s, { status: 'doing', sid: null, summary: null }); taskFork(t, { step: n }, `Bước ${n} · ${s.title}`, stepPrompt(t, n)); };
 const startClose = t => { if (!t.base) return; t.close = { status: 'doing' }; taskFork(t, { close: true }, `Đóng task · ${t.title}`, closePrompt(t)); };
 function renderTask(j) {
-  const tk = taskOf(j); $('#taskBtn').hidden = !tk || taskOpen; $('#task').hidden = !tk || !taskOpen; if (!tk) return;
+  const tk = taskOf(j); $('#taskBtn').hidden = !tk; $('#taskBtn').classList.toggle('on', taskOpen); $('#task').hidden = !tk || !taskOpen; if (!tk) return;
   const { t, n } = tk, N = t.steps.length, d = doneN(t), frac = N ? `${d}/${N}` : '';
-  $('#taskBtn').innerHTML = `${I('task')}Task${frac ? ` <span class="cnt">${frac}</span>` : ''}`; $('#tkCount').textContent = frac; $('#tkCount').hidden = !frac;
+  $('#taskBtn').innerHTML = `${I('task')}${frac}`; $('#tkCount').textContent = frac; $('#tkCount').hidden = !frac;
   if (!N) return $('#tkBody').innerHTML = `<div class="tk-empty">${j.status === 'running' && !n
     ? '<span class="spin"></span><b>Claude đang lập kế hoạch…</b><span>Đọc code rồi chia việc thành các bước. Kế hoạch sẽ hiện ở đây.</span>'
     : `${I('task')}<b>Chưa có kế hoạch</b><span>Trả lời câu hỏi của Claude (nếu có) hoặc nhắn "lập kế hoạch đi". Khi câu trả lời có khối <code>task-plan</code>, các bước sẽ hiện ở đây.</span>`}</div>`;
@@ -1206,7 +1219,7 @@ const closeCard = (t, n, j) => { const c = t.close; if (!c && doneN(t) < t.steps
     ${c?.summary ? `<details class="tk-sum"><summary>Báo cáo</summary><pre>${esc(c.summary)}</pre></details>` : ''}
     ${live ? '' : `<div class="tk-a">${c?.sid && n !== -1 ? `<button data-open="close">${I('link')}Mở</button>` : ''}<button class="${c ? '' : 'go'}" data-close ${t.base ? '' : 'disabled'}>${I(c ? 'fork' : 'flag')}${c ? 'Chạy lại' : 'Đóng task'}</button></div>`}</div>`; };
 const setTaskOpen = v => { taskOpen = v; store.set('taskOpen', v); render(); };
-$('#taskBtn').onclick = () => setTaskOpen(true);
+$('#taskBtn').onclick = () => setTaskOpen(!taskOpen);
 $('#taskClose').onclick = () => setTaskOpen(false);
 $('#tkBody').onclick = async e => { const tk = taskOf(view.job), b = e.target.closest('[data-go],[data-open],[data-tick],[data-root],[data-close],[data-next],[data-exp]'); if (!tk || !b) return; const { t } = tk;
   if (b.dataset.exp) { const key = `${t.root}:${b.dataset.exp}`; tkOpen.delete(key) || tkOpen.add(key); return render(); }
@@ -1970,7 +1983,7 @@ const renderHist = us => { $('#hCount').textContent = us.length;
   $('#hlist').innerHTML = [...us].map((u, i) => { const t = u.querySelector('.ut')?.textContent || '📎 đính kèm';
     return `<div class="hi" data-h="${i}" title="${esc(t.slice(0, 500))}"><i>${i + 1}</i><span>${esc(t.slice(0, 300))}</span><button class="icon-btn" data-reuse title="Đưa vào ô nhập">${I('copy')}</button></div>`; }).join(''); };
 const setHistOpen = v => { histOpen = v; store.set('histOpen', v); render(); };
-$('#histBtn').onclick = () => setHistOpen(true);
+$('#histBtn').onclick = () => setHistOpen(!histOpen);
 $('#histClose').onclick = () => setHistOpen(false);
 $('#hlist').onclick = e => { const h = e.target.closest('[data-h]'); if (!h) return;
   const u = view.job.thread.querySelectorAll('.user')[h.dataset.h]; if (!u) return;
@@ -1978,7 +1991,7 @@ $('#hlist').onclick = e => { const h = e.target.closest('[data-h]'); if (!h) ret
   u.scrollIntoView({ block: 'center', behavior: 'smooth' }); u.classList.add('flash'); setTimeout(() => u.classList.remove('flash'), 1200); };
 const setFilesOpen = v => { filesOpen = v; store.set('filesOpen', v); render(); };
 const closeFile = () => { openFile = null; $('#files').classList.remove('viewing'); $('#fview').replaceChildren(); };
-$('#filesBtn').onclick = () => setFilesOpen(true);
+$('#filesBtn').onclick = () => setFilesOpen(!filesOpen);
 $('#filesClose').onclick = () => setFilesOpen(false);
 const copyText = async t => { await navigator.clipboard.writeText(t).catch(() => {
   const a = Object.assign(document.createElement('textarea'), { value: t }); document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); if (!ok) throw 0; }); };
