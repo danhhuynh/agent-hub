@@ -1241,9 +1241,12 @@ function turnSum(t) {
 function endTurn(j) {
   const t = j.turn; if (!t || t.done) return;
   t.done = true;
-  const last = [...t.body.children].findLast(x => x.classList.contains('ai'));
-  if (last) { t.n--; last.classList.add('final'); t.el.append(last); }
+  showAnswer(t);
   turnSum(t);
+}
+function showAnswer(t) {
+  if (t.last?.parentElement !== t.body) return;
+  t.n--; t.last.classList.add('final'); t.el.append(t.last);
 }
 const SH_RE = /<bash-input>([\s\S]*?)<\/bash-input>\n<bash-stdout>[\s\S]*?<\/bash-stdout>[^\n]*\n*/g;
 const userMsg = (j, text, imgs = []) => { const t = newTurn(j), sh = [];
@@ -1822,7 +1825,7 @@ function add(j, cls, content = '', html = false) {
   html ? n.innerHTML = content : n.textContent = content;
   const tn = j.turn, step = cls === 'ai' || cls === 'tool';
   (cls === 'forkline' || cls === 'shell' || !tn ? j.thread : step ? tn.body : tn.el).append(n);
-  if (tn && step) { tn.done = false; tn.n++; if (cls === 'tool') tn.tools++; tn.live = cls === 'tool' ? n.querySelector('summary')?.textContent : 'đang viết…'; turnSum(tn); }
+  if (tn && step) { tn.done = false; tn.n++; if (cls === 'tool') tn.tools++; else tn.last = n; tn.live = cls === 'tool' ? n.querySelector('summary')?.textContent : 'đang viết…'; turnSum(tn); }
   if (atBottom) t.scrollTop = 1e9;
   return n;
 }
@@ -2033,7 +2036,8 @@ function onMsg(j, m) {
     j.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
     if (j.sid) ctxBase[j.sid] = Math.min(ctxBase[j.sid] ?? j.ctx, j.ctx); }
   if (m.type === 'assistant') for (const c of m.message?.content || []) {
-    if (c.type === 'text' && c.text.trim()) { const n = add(j, 'ai', md(c.text), true); n.dataset.md = c.text; n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button>`); markPaths(j, n); j.preview = c.text; }
+    if (c.type === 'text' && c.text.trim()) { const n = add(j, 'ai', md(c.text), true); n.dataset.md = c.text; n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button>`); markPaths(j, n); j.preview = c.text;
+      if (j.turn && m.message.stop_reason === 'end_turn') { showAnswer(j.turn); turnSum(j.turn); } }
     if (c.type === 'tool_use') {
       const arg = toolArg(c, j.path);
       j.tools[c.id] = add(j, 'tool', `<details><summary><span class="tdot"></span><b>${esc(c.name)}</b><span class="targ">${esc(arg)}</span></summary><pre class="tres">…</pre></details>`, true);
