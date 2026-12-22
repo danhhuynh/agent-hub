@@ -85,6 +85,9 @@ const actOf = newestFirst => { for (const m of newestFirst) {
   if (promptOf(m)) return;
   const use = m.type === 'assistant' && Array.isArray(m.message?.content) && m.message.content.findLast(c => c.type === 'tool_use');
   if (use) return use.name === 'Bash' && SHIP.test(use.input?.command || '') ? 'ship' : TOOL_ACT[use.name]; } };
+const bornIn = (p, sid, f) => { if (!/^[\w-]+$/.test(sid || '')) return false;
+  try { const log = join(sessDir(p), `${sid}.jsonl`), t = jl(slice(log, 256e3)).find(m => m.timestamp)?.timestamp;
+    return statSync(f).birthtimeMs >= (t ? Date.parse(t) : statSync(log).birthtimeMs); } catch { return false; } };
 const sessionInfo = (file, names = loadTitles()) => {
   const tail = jl(slice(file, 256e3, true)).reverse(), head = jl(slice(file, 256e3));
   const title = tail.find(m => m.customTitle)?.customTitle || names[basename(file, '.jsonl')] || tail.find(m => m.agentName)?.agentName
@@ -484,7 +487,8 @@ const handle = async (req, res) => {
     let f; try { f = realpathSync(resolve(a.path, want)); }
     catch { try { f = realpathSync(byTail([a.path, sessDir(a.path)], want)); } catch { return json(res, { error: 'File không còn tồn tại' }, 404); } }
     const roots = [a.path, sessDir(a.path)].flatMap(r => { try { return [realpathSync(r) + '/']; } catch { return []; } });
-    if (!roots.some(r => f.startsWith(r))) return json(res, { error: 'File nằm ngoài project (và thư mục dữ liệu Claude của project), không xem được ở đây' }, 403);
+    if (!roots.some(r => f.startsWith(r)) && !(route === 'POST /file/reveal' && bornIn(a.path, a.sid, f)))
+      return json(res, { error: route === 'GET /file' ? 'File nằm ngoài project (và thư mục dữ liệu Claude của project), không xem được ở đây' : 'File nằm ngoài project và không phải file tạo mới trong session này, không mở được trong Finder' }, 403);
     if (route === 'POST /file/reveal') { spawn('open', ['-R', f], { stdio: 'ignore', detached: true }).unref(); return json(res, { ok: true }); }
     const st = statSync(f); if (!st.isFile()) return json(res, { error: 'Không phải file' }, 400);
     const MAX = 512e3, buf = Buffer.alloc(Math.min(st.size, MAX)), fd = openSync(f, 'r'); readSync(fd, buf, 0, buf.length, 0); closeSync(fd);

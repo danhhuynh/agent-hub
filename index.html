@@ -1106,7 +1106,7 @@ function render() {
     : `${I('fork')}<span>${fd.at === '' ? 'Session mới từ đầu' : 'Nhánh mới'} từ <b>${esc(fd.from.title || 'session')}</b> <i>· ${esc(fd.label)}</i></span><button type="button" class="icon-btn" data-cancel title="Huỷ fork (Esc)">${I('x')}</button>`;
   const v = $('#prompt').value, wv = workById(projOf(), view.work || j?.work);
   if (view.name !== 'home') {
-    $('#targets').innerHTML = `<span class="chip">${esc(nameOf(projOf()))}</span><span>${fd ? 'nhánh mới — session gốc giữ nguyên' : j?.sid ? 'tiếp session' : wv ? `session mới trong <b>${esc(wv.title)}</b>` : 'đầu việc mới'}</span>`;
+    $('#targets').innerHTML = `<span class="chip">${esc(nameOf(projOf()))}</span><span${note ? ' class="note"' : ''}>${note ? esc(note) : fd ? 'nhánh mới — session gốc giữ nguyên' : j?.sid ? 'tiếp session' : wv ? `session mới trong <b>${esc(wv.title)}</b>` : 'đầu việc mới'}</span>`;
   } else {
     const manual = sel.size > 0, tgt = manual ? [...sel] : autoMatch(v);
     const chips = projects.filter(p => tgt.includes(p.path)).map(p => `<span class="chip">${esc(p.name)}</span>`).join('');
@@ -2084,7 +2084,7 @@ const FILE_TOOLS = { Write: 'new', Edit: 'edit', MultiEdit: 'edit', NotebookEdit
 let openFile = null, fileText = '', filesOpen = store.get('filesOpen') ?? true;
 const absPath = (j, f) => /^[~/]/.test(f) ? f : `${j.path}/${f.replace(/^\.\//, '')}`;
 const fileRow = (j, f, op) => `<div class="fi${f === openFile ? ' on' : ''}" data-f="${esc(f)}" title="${esc(f)}"><span class="op ${op}">${{ new: 'TẠO', edit: 'SỬA', ref: 'NHẮC' }[op]}</span>
-  <span class="fn">${esc(f.replace(j.path + '/', ''))}</span><span class="fa"><button class="icon-btn" data-act="copy" title="Copy đường dẫn">${I('link')}</button><button class="icon-btn" data-act="reveal" title="Mở trong Finder">${I('folder')}</button></span></div>`;
+  <span class="fn"><bdi>${esc(f.replace(j.path + '/', ''))}</bdi></span><span class="fa"><button class="icon-btn" data-act="copy" title="Copy đường dẫn">${I('link')}</button><button class="icon-btn" data-act="reveal" title="Mở trong Finder">${I('folder')}</button></span></div>`;
 const renderFiles = j => {
   const refs = [...j.refs].filter(f => !j.files.has(f));
   $('#fCount').textContent = j.files.size + refs.length;
@@ -2108,16 +2108,17 @@ $('#filesBtn').onclick = () => setFilesOpen(!filesOpen);
 $('#filesClose').onclick = () => setFilesOpen(false);
 const copyText = async t => { await navigator.clipboard.writeText(t).catch(() => {
   const a = Object.assign(document.createElement('textarea'), { value: t }); document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); if (!ok) throw 0; }); };
+const reveal = (j, f) => api('/file/reveal', 'POST', { path: j.path, f, sid: j.sid }).then(() => '', err => err.message).then(t => { if (t !== note) { note = t; render(); } });
 const flash = (b, msg) => { const o = b.innerHTML; b.textContent = msg; setTimeout(() => b.innerHTML = o, 1200); };
 $('#flist').onclick = async e => {
   const r = e.target.closest('.fi'), j = view.job; if (!r || !j) return;
   const act = e.target.closest('[data-act]')?.dataset.act, f = r.dataset.f;
   if (act === 'copy') return copyText(f).then(() => flash(e.target.closest('button'), '✓'), () => flash(e.target.closest('button'), '✗'));
-  if (act === 'reveal') return api('/file/reveal', 'POST', { path: j.path, f }).catch(err => { note = err.message; render(); });
+  if (act === 'reveal') return reveal(j, f);
   f === openFile ? (closeFile(), renderFiles(j)) : showFile(j, f);
 };
 const PATH_RE = /^(~|\.{1,2})?\/?[\w.+-]+(\/[\w.@+-]+)*(:\d+)?$/;
-const EXT_RE = /\.(m?[jt]sx?|cjs|rb|erb|rake|py|php|go|rs|java|kt|swift|cc?|cpp|hh?|cs|sh|bash|zsh|fish|sql|html?|css|s[ca]ss|vue|svelte|json|ya?ml|toml|ini|env|lock|xml|gradle|tf|tfvars|conf|cfg|properties|md|mdx|txt|csv|tsv|log|ipynb|plist|gemspec|dockerfile)$/i;
+const EXT_RE = /\.(m?[jt]sx?|cjs|rb|erb|rake|py|php|go|rs|java|kt|swift|cc?|cpp|hh?|cs|sh|bash|zsh|fish|sql|html?|css|s[ca]ss|vue|svelte|json|ya?ml|toml|ini|env|lock|xml|gradle|tf|tfvars|conf|cfg|properties|md|mdx|txt|csv|tsv|log|ipynb|plist|gemspec|dockerfile|pdf|docx?|xlsx?|pptx?|png|jpe?g|gif|webp|svg|mp[34]|mov|zip|t?gz)$/i;
 const isPath = s => PATH_RE.test(s) && EXT_RE.test(s.replace(/:\d+$/, ''));
 const markPaths = (j, n) => n.querySelectorAll('code').forEach(c => { if (!c.closest('pre') && isPath(c.textContent)) { c.classList.add('fpath'); j.refs.add(absPath(j, c.textContent.replace(/:\d+$/, ''))); } });
 document.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || a.getAttribute('href').startsWith('#')) return;
@@ -2137,18 +2138,20 @@ const tsvTable = t => `<table class="tsv">${t.replace(/\n$/, '').split('\n').map
 document.addEventListener('click', e => { const b = e.target.closest('[data-pcopy]');
   if (b) copyText(b.closest('.cbw').querySelector('code').textContent).then(() => flash(b, '✓ Đã copy'), () => flash(b, 'Lỗi copy')); });
 $('#fview').onclick = e => { const b = e.target.closest('.fcopy'); if (b) copyText(fileText).then(() => flash(b, 'Đã copy'), () => flash(b, 'Lỗi copy'));
+  if (e.target.closest('.freveal')) return reveal(view.job, openFile);
   if (e.target.closest('.fclose')) { closeFile(); render(); } };
 async function showFile(j, f) {
   openFile = f; $('#files').classList.add('viewing'); render();
-  const v = $('#fview'); v.innerHTML = '<div class="empty">Đang tải…</div>';
+  const v = $('#fview'), btns = `<button class="btn freveal" title="Mở trong Finder">${I('folder')}Finder</button><button class="icon-btn fclose" title="Đóng file">${I('x')}</button>`;
+  v.innerHTML = '<div class="empty">Đang tải…</div>';
   try {
     const r = await api(`/file?${qs({ path: j.path, f })}`); if (openFile !== f) return;
     fileText = r.text;
     const rf = r.real || f;
-    const meta = `<div class="fmeta"><span title="${esc(rf)}">${esc(rf)} · ${r.size < 1024 ? r.size + ' B' : (r.size / 1024).toFixed(1) + ' KB'} · sửa ${ago(r.mtime)}${r.truncated ? ' · chỉ hiện 500 KB đầu' : ''}</span>${r.binary ? '' : `<button class="btn fcopy">${I('copy')}Copy</button>`}<button class="icon-btn fclose" title="Đóng file">${I('x')}</button></div>`;
+    const meta = `<div class="fmeta"><span title="${esc(rf)}">${esc(rf)} · ${r.size < 1024 ? r.size + ' B' : (r.size / 1024).toFixed(1) + ' KB'} · sửa ${ago(r.mtime)}${r.truncated ? ' · chỉ hiện 500 KB đầu' : ''}</span>${r.binary ? '' : `<button class="btn fcopy">${I('copy')}Copy</button>`}${btns}</div>`;
     v.innerHTML = meta + (r.binary ? '<div class="empty">File nhị phân, không hiển thị.</div>'
       : /\.md$/i.test(f) ? `<div class="ai">${md(r.text)}</div>` : /\.tsv$/i.test(f) ? tsvTable(r.text) : `<pre>${esc(r.text)}</pre>`);
-  } catch (err) { v.innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
+  } catch (err) { if (openFile === f) v.innerHTML = `<div class="fmeta"><span title="${esc(f)}">${esc(f)}</span>${btns}</div><div class="empty">${esc(err.message)}</div>`; }
 }
 
 function onMsg(j, m) {

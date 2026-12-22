@@ -68,7 +68,7 @@ Chrome headless có thể không tự thoát sau khi ghi ảnh; kill đúng PID 
 ## Ràng buộc
 
 - File tĩnh phục vụ theo allowlist `STATIC` trong `server.mjs`; thêm module mới phải thêm vào đó.
-- Giữ các chốt bảo mật: bind `127.0.0.1`, kiểm tra Host và Origin, giới hạn `/file` trong project bằng `realpath`, chỉ reveal chứ không `open` file. `/active` chỉ gửi loại hành động, không gửi input của tool.
+- Giữ các chốt bảo mật: bind `127.0.0.1`, kiểm tra Host và Origin, giới hạn `/file` trong project bằng `realpath`, chỉ reveal chứ không `open` file. Ngoài project chỉ được reveal file sinh ra sau khi session bắt đầu (`bornIn`), không xem nội dung. `/active` chỉ gửi loại hành động, không gửi input của tool.
 - Giữ nguyên tắc không dependency; three.js r160 được vendor trong `vendor/`.
 - UI bằng tiếng Việt. Commit và tiêu đề PR theo dạng `feat(site): mô tả tiếng Việt`.
 - `README.md` mô tả hành vi người dùng thấy được (bảng việc của công nhân, env, vai trò file); cập nhật khi thay đổi những thứ đó.

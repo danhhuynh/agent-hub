@@ -48,7 +48,7 @@ Fork any session at any prompt to try another approach without losing the origin
 ![Fork mind map](docs/fork-map.png)
 
 ### Input history and files
-A side panel lists every prompt you sent, numbered; click one to jump there in a long thread, or put it back in the input box. The **Files** panel lists every file Claude created, edited or mentioned, with a preview (TSV as a table) or reveal in Finder.
+A side panel lists every prompt you sent, numbered; click one to jump there in a long thread, or put it back in the input box. The **Files** panel lists every file Claude created, edited or mentioned, with a preview (TSV as a table) or reveal in Finder. Files the session created outside the project (a worktree, `/tmp`) can be revealed too, but not previewed.
 
 ![Session with input history and files](docs/session.png)
 
