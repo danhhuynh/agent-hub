@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve, basename, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { loadWorks, worksOf, workOfSid, viewWork, createWork, joinWork, nameWork, pruneWork, deleteWork, moveSession, patchWork, workText, contextFor, stripCtx } from './works.mjs';
 
 const ROOT = process.env.ROOT || join(homedir(), 'Desktop');
 const PORT = process.env.PORT || 4777;
@@ -74,9 +75,9 @@ const slice = (f, n, fromEnd) => {
   readSync(fd, b, 0, len, fromEnd ? size - len : 0); closeSync(fd); return b.toString('utf8');
 };
 const promptOf = m => { const c = m.message?.content;
-  const t = typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x.type === 'text').map(x => x.text).join('\n') : '';
+  const t = stripCtx(typeof c === 'string' ? c : Array.isArray(c) ? c.filter(x => x.type === 'text').map(x => x.text).join('\n') : '');
   return m.type === 'user' && !m.isMeta && (!t.startsWith('<') || /^<(bash-input|attached-files)>/.test(t)) ? t.trim() : ''; };
-const noSh = t => t.replace(/<bash-input>[\s\S]*?<\/bash-stdout>[^\n]*\n*|<attached-files>[\s\S]*?<\/attached-files>/g, '').trim();
+const noSh = t => stripCtx(t).replace(/<bash-input>[\s\S]*?<\/bash-stdout>[^\n]*\n*|<attached-files>[\s\S]*?<\/attached-files>/g, '').trim();
 const TOOL_ACT = { Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Write: 'write', Read: 'read', Grep: 'read', Glob: 'read', LSP: 'read', Bash: 'shell' };
 const SHIP = /\bgit\s+(-C\s+\S+\s+)?(commit|push)\b|\bgh\s+pr\s+(create|merge)\b/;
 const actOf = newestFirst => { for (const m of newestFirst) {
@@ -284,11 +285,12 @@ const emit = (job, m) => {
     writeFileSync(FORKS, JSON.stringify({ ...loadForks(), [job.sid]: { parent, base, ts: Date.now(), title: job.prompt.slice(0, 140), ...(job.fork.link && { kind: 'link' }), ...(tk && { kind: tk.close ? 'close' : 'step', task: tk.root, ...(tk.step && { step: tk.step }) }) } }, null, 1));
     const ts = loadTasks(), t = tk && ts[tk.root]; if (t && tk.close) t.close = {}; const s = t && (tk.close ? t.close : t.steps[tk.step - 1]);
     if (s) { Object.assign(s, { sid: job.sid, status: 'doing' }); delete s.summary; saveTasks(ts); } }
+  if (job.work && job.sid && !job.work.saved) { job.work.saved = 1; joinWork(job.work.id, job.sid, job.work.rev); }
   if (job.task?.plan && job.sid && !job.task.saved) { job.task.saved = 1; saveTasks({ ...loadTasks(), [job.sid]: { path: job.path, title: job.task.plan, goal: '', done: [], steps: [], created: Date.now() } }); }
   const tr = job.sid && job.fresh && job.task?.root && loadTasks()[job.task.root];
   const stepT = tr && (job.task.close ? `Đóng task · ${tr.title}` : tr.steps[job.task.step - 1] && `Bước ${job.task.step} · ${tr.steps[job.task.step - 1].title}`);
   if (stepT) { job.fresh = false; const t = stepT.slice(0, 80); writeFileSync(TITLES, JSON.stringify({ ...loadTitles(), [job.sid]: t }, null, 1)); setImmediate(() => emit(job, { type: 'title', title: t })); }
-  if (job.sid && job.fresh) { job.fresh = false; nameSession(job.sid, job.task?.plan || job.prompt).then(title => title && job.status === 'running' && emit(job, { type: 'title', title }), () => {}); }
+  if (job.sid && job.fresh) { job.fresh = false; nameSession(job.sid, job.task?.plan || job.prompt).then(title => { if (!title) return; if (job.work) nameWork(job.work.id, title); if (job.status === 'running') emit(job, { type: 'title', title }); }, () => {}); }
   if (m.type === 'result') job.resulted = true;
   job.events.push(m);
   const line = JSON.stringify(m) + '\n'; job.subs.forEach(r => r.write(line));
@@ -304,7 +306,7 @@ const UP = new URL('./uploads', import.meta.url).pathname;
 const pruneUploads = () => { let ds = []; try { ds = readdirSync(UP); } catch {}
   for (const d of ds) try { if (Date.now() - statSync(join(UP, d)).mtimeMs > 7 * 864e5) rmSync(join(UP, d), { recursive: true, force: true }); } catch {} };
 pruneUploads(); setInterval(pruneUploads, 864e5).unref();
-const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link, aws }) => {
+const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link, aws, work }) => {
   const imgs = (Array.isArray(images) ? images : []).filter(i => IMG.test(i?.media_type) && typeof i.data === 'string').slice(0, 10);
   const id = randomUUID();
   const fl = (Array.isArray(files) ? files : []).filter(f => typeof f?.name === 'string' && typeof f.data === 'string').slice(0, 10);
@@ -313,13 +315,17 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   if (fl.length) { const d = join(UP, id); mkdirSync(d, { recursive: true });
     ps.push(...fl.map(f => { const p = join(d, basename(f.name).replace(/^\.+/, '') || 'file'); writeFileSync(p, Buffer.from(f.data, 'base64')); return p; })); }
   if (ps.length) prompt = [prompt.trim(), `<attached-files>\n${ps.join('\n')}\n</attached-files>`].filter(Boolean).join('\n\n');
-  const hasAws = Object.keys(loadAws(path)).length > 0;
-  const mcp = { mcpServers: { hub: { command: process.execPath, args: [PERM_MCP], env: { HUB_URL: `http://127.0.0.1:${PORT}`, HUB_JOB: id, ...(hasAws && { HUB_AWS: '1' }) } } } };
+  link = !resume && /^[\w-]+$/.test(link || '') ? link : null;
+  const joined = workOfSid(resume || link), own = !resume && typeof work === 'string' && work ? work : null;
+  const wk = joined || own && (loadWorks()[own]?.path === path ? loadWorks()[own] : createWork(path, task?.plan || noSh(prompt)));
+  const ctx = wk && !prompt.startsWith('/') ? contextFor(wk.id, fork ? null : resume, loadTitles()) : null;
+  const sent = ctx ? [prompt.trim(), ctx.text].filter(Boolean).join('\n\n') : prompt;
+  const hasAws = Object.keys(loadAws(path)).length > 0, tools = [...(hasAws ? ['mcp__hub__aws_snapshot'] : []), ...(wk ? ['mcp__hub__work_update'] : [])];
+  const mcp = { mcpServers: { hub: { command: process.execPath, args: [PERM_MCP], env: { HUB_URL: `http://127.0.0.1:${PORT}`, HUB_JOB: id, ...(hasAws && { HUB_AWS: '1' }), ...(wk && { HUB_WORK: '1' }) } } } };
   const args = ['-p', ...(imgs.length ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose', '--permission-mode', MODES.includes(mode) ? mode : PERM,
-    '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome', ...(hasAws ? ['--allowedTools', 'mcp__hub__aws_snapshot'] : [])];
+    '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome', ...(tools.length ? ['--allowedTools', ...tools] : [])];
   if (fl.length || ds.length) args.push('--add-dir', ...ds, ...(fl.length ? [join(UP, id)] : []));
   if (resume) args.push('--resume', resume);
-  link = !resume && /^[\w-]+$/.test(link || '') ? link : null;
   fork = !!(fork && resume); at = /^[\w-]+$/.test(at || '') ? at : null;
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
   task = fork && /^[\w-]+$/.test(task?.root || '') && (Number.isInteger(task.step) && task.step > 0 || task.close === true) ? { root: task.root, ...(task.close === true ? { close: true } : { step: task.step }) }
@@ -327,11 +333,11 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   aws = typeof aws === 'string' && Object.hasOwn(loadAws(path), aws) ? aws : null;
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
-  if (!imgs.length) args.push('--', prompt);
+  if (!imgs.length) args.push('--', sent);
   const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, AGENT_HUB: '1' } });
   if (imgs.length) child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [
-    ...(prompt.trim() ? [{ type: 'text', text: prompt }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
-  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, aws, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
+    ...(sent.trim() ? [{ type: 'text', text: sent }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
+  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, aws, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, work: wk ? { id: wk.id, rev: ctx?.rev } : null, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
   jobs.set(id, job);
   let buf = '';
   child.stdout.on('data', d => { buf += d; const ls = buf.split('\n'); buf = ls.pop();
@@ -345,6 +351,7 @@ const finish = (job, code) => {
   for (const [pid, p] of perms) if (p.job === job) answer(pid, false, 'Run ended');
   try { syncTask(job); } catch (e) { emit(job, { type: 'stderr', text: `task sync: ${e.message}` }); }
   if (job.aws && !job.stopped) emit(job, syncAws(job));
+  if (job.work) pruneWork(job.work.id);
   job.status = job.stopped ? 'stopped' : code ? 'error' : 'done'; job.ended = Date.now();
   emit(job, { type: 'exit', code, stopped: !!job.stopped });
   job.subs.forEach(r => r.end()); job.subs.clear();
@@ -381,7 +388,7 @@ const listSkills = () => {
   out.delete('synced');
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 };
-const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent: j.fork?.parent, link: j.fork?.link, prompt: j.prompt, status: j.status, started: j.started, n: j.events.length,
+const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent: j.fork?.parent, link: j.fork?.link, work: j.work?.id, prompt: j.prompt, status: j.status, started: j.started, n: j.events.length,
   waiting: [...perms.values()].filter(p => p.job === j).length });
 
 const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
@@ -440,15 +447,23 @@ const handle = async (req, res) => {
     if (!s || !['todo', 'doing', 'done'].includes(b.status)) return json(res, { error: 'Không tìm thấy bước' }, 404);
     s.status = b.status; saveTasks(ts); return json(res, { root: b.root, ...ts[b.root] });
   }
-  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /aws') {
+  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /works' || route === 'GET /aws') {
     if (!load().some(p => p.path === q.path)) return json(res, { error: 'unknown project' }, 400);
     if (route === 'GET /aws') return json(res, awsView(q.path, q.env));
     if (route === 'GET /sessions') return json(res, listSessions(q.path));
+    if (route === 'GET /works') return json(res, worksOf(q.path));
     if (route === 'GET /tasks') return json(res, Object.entries(loadTasks()).filter(([, t]) => t.path === q.path).map(([root, t]) => ({ root, ...t })));
     if (!/^[\w-]+$/.test(q.id || '')) return json(res, { error: 'bad id' }, 400);
     if (route === 'GET /context') try { return json(res, await contextInfo(q.path, q.id)); } catch (e) { return json(res, { error: e.message }, 500); }
     try { return json(res, readSession(q.path, q.id)); } catch { return json(res, { error: 'Không tìm thấy session' }, 404); }
   }
+
+  if (route === 'POST /works') { const b = await body(req), r = patchWork(b.id, b, 'user');
+    return r.error || r.errors.length ? json(res, { error: r.error || r.errors.join('; ') }, 400) : json(res, viewWork(r.work)); }
+  if (route === 'DELETE /works') return deleteWork((await body(req)).id) ? json(res, { ok: true }) : json(res, { error: 'Không tìm thấy đầu việc' }, 404);
+  if (route === 'POST /works/move') { const b = await body(req);
+    if (!load().some(p => p.path === b.path) || !/^[\w-]+$/.test(b.sid || '') || !existsSync(join(sessDir(b.path), `${b.sid}.jsonl`))) return json(res, { error: 'Không tìm thấy session' }, 400);
+    const r = moveSession(b.path, b.sid, b.to || null, b.title); return json(res, r, r.error ? 404 : 200); }
 
   if (route === 'POST /aws/env' || route === 'DELETE /aws/env') {
     const b = await body(req);
@@ -515,6 +530,13 @@ const handle = async (req, res) => {
     const id = randomUUID(), m = { type: 'perm_request', id, tool_name: b.tool_name, input: b.input, tool_use_id: b.tool_use_id };
     perms.set(id, { job: j, res, m }); emit(j, m);
     return;
+  }
+  if (route === 'POST /works/update') {
+    const b = await body(req), j = jobs.get(b.job);
+    if (!j || j.status !== 'running' || !j.work || !j.sid) return json(res, { error: 'Unknown job' }, 404);
+    const r = patchWork(j.work.id, { memory: b.memory, progress: b.progress }, j.sid); if (r.error) return json(res, r, 404);
+    const { memory: m, progress: p } = r.count; if (m || p) emit(j, { type: 'work_sync', text: `Đã cập nhật đầu việc: ${[m && `${m} ghi nhớ`, p && `${p} mục tiến độ`].filter(Boolean).join(', ')}` });
+    return json(res, { text: [...(r.errors.length ? [`Not saved:\n${r.errors.map(e => `- ${e}`).join('\n')}`] : []), workText(r.work, j.sid, loadTitles())].join('\n\n') });
   }
   if (route === 'POST /aws/snapshot') {
     const b = await body(req), j = jobs.get(b.job);

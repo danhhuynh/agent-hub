@@ -31,6 +31,7 @@ Open http://localhost:4777 and add a project with **＋**.
 ### Sessions
 - **Auto routing**: a cheap Haiku call reads your prompt and each project's README and picks the project(s) to run it in. Tick projects to override; anything not about a codebase goes to a general workspace. One prompt can fan out to several projects.
 - **Task mode**: start a message with `/task <description>` (main composer or quick-reply box). Typed inside an existing session, the planning run forks from it, so the plan sees that conversation. For multi-step work Claude first writes a numbered plan, each step runs as its own session you can tick off (click a step to read its full detail; **Mở** opens its session, even while it runs), and a close-out run follows the last step. Steps tagged `[dễ]` run on Sonnet; planning, `[khó]` steps and the close-out stay on Opus. A model picked in the composer overrides this.
+- **Work items (Đầu việc)**: a new prompt opens a work item instead of a loose session. All sessions in it share one memory and one progress list: Claude reads the latest state at the start of a turn (only when it changed) and updates it through the `work_update` tool, and you can edit both by hand. The project page is a grid of work items; click one to see its sessions, progress and memory, and type there to add a session. Forks and linked sessions stay in the same work item. Sessions started before, `/task` runs and AWS syncs are listed under **Session lẻ**, and the briefcase button on a session tile moves it into a work item.
 - **Permission prompts in the UI**: tool approvals reach the browser (Allow / Deny) through a tiny MCP server (`perm-mcp.mjs`); the tab title and favicon count the waiting ones.
 - **Composer**: queue follow-ups while Claude is busy, `!cmd` runs a shell command in the project, prompt templates and a slash menu (`/review`, `/security`, `/tests`, … plus your skills), `/btw <question>` asks a side question as a fork, attach images (paste, drop or pick; downscaled) or folders (read access via `--add-dir`, nothing copied).
 - **Answers**: every shell block gets a *Run* button; the CLI's own `/context` breakdown is one click away.
@@ -121,7 +122,8 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | --- | --- |
 | `server.mjs` | Node stdlib HTTP server: project list, spawns `claude -p --output-format stream-json`, streams events to the browser as NDJSON, reads session history from `~/.claude/projects/*.jsonl`, stores AWS snapshots |
 | `index.html` | The whole UI: one file, vanilla JS, no framework, no bundler |
-| `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`; forwards approval requests to the UI and blocks until you answer |
+| `works.mjs` | Work items: which sessions belong together, their shared memory and progress, and the context block added to prompts |
+| `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`; forwards approval requests to the UI and blocks until you answer. Also serves the `aws_snapshot` and `work_update` tools |
 | `aws.js` | AWS view: environment tabs, freshness banner, changes, environment form, sync prompt |
 | `aws-map.js` | AWS diagram on a 2D canvas: layout by VPC and AZ, request routes, resource details |
 | `site.js` | Construction site scene, workers and camera; lazy-loaded by `index.html` |
@@ -133,7 +135,7 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | `site-weather.js`, `site-rain.js` | Weather logic with no rendering; rain, puddles, leaves and lightning |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is nothing to install |
 
-Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `uploads/`, `workspace/`, `aws-infra/`.
+Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `works.json`, `uploads/`, `workspace/`, `aws-infra/`.
 
 `aws-infra/<project>.json` holds one entry per environment: git branch, account, profile, regions, tag filter, resources, `edges`, `routes`, `notes`, the last `diff` and `lastSync`. `GET /aws?path=<project>&env=<name>` returns the environment list and one environment with `ageDays` and `stale`; `POST /aws/env` adds or edits an environment and `DELETE /aws/env` removes one. A job started with `aws: <env>` saves the last ` ```aws-snapshot ` block of its answer when it ends. `POST /aws/snapshot` (`job`, optional `env`) serves the `aws_snapshot` tool: the running job's project snapshot, without the diagram layout.
 

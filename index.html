@@ -563,6 +563,24 @@
   .uins div { margin-top:6px; white-space:pre-wrap; font:11.5px/1.5 var(--mono); max-height:260px; overflow:auto; }
   .cbw:has(code.language-task-plan), .cbw:has(code.language-step-result) { border-color:color-mix(in srgb, var(--ok) 40%, var(--line)); }
   .pill.task { color:var(--ok); background:color-mix(in srgb, var(--ok) 12%, transparent); border-color:color-mix(in srgb, var(--ok) 30%, transparent); }
+  .wside { flex:none; width:340px; overflow:auto; padding:18px 18px 24px; display:flex; flex-direction:column; gap:10px; background:var(--side); border-left:1px solid var(--line); }
+  .wside h4 { display:flex; align-items:center; gap:8px; margin:0; font:600 11px/1 Inter, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--dim); } .wside h4 .ic { width:14px; height:14px; } .wside h4:not(:first-child) { margin-top:18px; }
+  .wside .mbar { flex:none; height:6px; }
+  .wlist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .wi { position:relative; display:flex; gap:10px; padding:9px 30px 9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--panel); font-size:13px; line-height:1.45; }
+  .wi > div { flex:1; min-width:0; } .wi .wt { display:block; overflow-wrap:anywhere; cursor:text; border-radius:4px; } .wi .wt[contenteditable="plaintext-only"] { outline:1px solid var(--acc); outline-offset:3px; }
+  .wi small { display:block; margin-top:3px; font-size:11px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .wi .wx { position:absolute; top:6px; right:5px; width:22px; height:22px; opacity:0; } .wi:hover .wx, .wx:focus-visible { opacity:1; } .wx .ic { width:12px; height:12px; }
+  .wck { flex:none; width:20px; height:20px; margin-top:-1px; padding:0; border-radius:50%; display:grid; place-items:center; border:2px solid var(--line2); background:none; color:transparent; cursor:pointer; } .wck:hover { border-color:var(--ok); } .wck .ic { width:11px; height:11px; }
+  .wi.doing { border-color:color-mix(in srgb, var(--run) 45%, var(--line)); } .wi.doing .wck { border-color:var(--run); background:radial-gradient(circle, var(--run) 0 4px, transparent 5px); }
+  .wi.done .wck { border-color:var(--ok); background:var(--ok); color:#06281c; } .wi.done .wt { color:var(--dim); text-decoration:line-through; }
+  .wadd { width:100%; padding:8px 11px; border:1px dashed var(--line2); border-radius:10px; background:none; color:var(--fg); font:inherit; font-size:13px; } .wadd::placeholder { color:var(--dim); }
+  .whint { margin:0; font-size:12px; line-height:1.5; color:var(--dim); }
+  .tile .mbar { flex:none; } .sgrid.list .tile .mbar { flex:0 0 90px; }
+  .pill.work { max-width:260px; padding:1px 8px; margin-right:8px; color:var(--acc); background:color-mix(in srgb, var(--acc) 12%, transparent); border-color:color-mix(in srgb, var(--acc) 30%, transparent); font-family:Inter, sans-serif; cursor:pointer; vertical-align:middle; } .pill.work::before { display:none; } .pill.work .ic { width:11px; height:11px; } .pill.work span { overflow:hidden; text-overflow:ellipsis; }
+  #proj .chead { flex-wrap:wrap; row-gap:8px; } #proj .ct { flex:1 1 200px; } #pName.ed { cursor:text; } #pName[contenteditable="plaintext-only"] { outline:1px solid var(--acc); border-radius:6px; padding:0 4px; text-overflow:clip; }
+  .wpick { display:flex; flex-direction:column; gap:6px; max-height:50vh; overflow:auto; } .wpick button { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--fg); font:inherit; font-size:13px; text-align:left; cursor:pointer; } .wpick button:hover { border-color:var(--acc); } .wpick button:focus-visible { outline-offset:-2px; } .wpick button span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .wpick small { color:var(--dim); }
+  @media (max-width:900px) { #projBody { display:block; overflow:auto; } #projBody > .scroll { overflow:visible; } .wside { width:auto; border-left:0; border-top:1px solid var(--line); } }
   .pill.bg { color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, transparent); border-color:color-mix(in srgb, var(--warn) 28%, transparent); cursor:default; }
   .pill.bg::before { animation:pulse 1.4s infinite; }
   .pill.task::before { display:none; } .pill.task .ic { width:11px; height:11px; }
@@ -802,13 +820,16 @@
 
     <section class="view" id="proj" hidden>
       <div class="chead">
+        <button class="crumb-back sq" id="workBack" hidden></button>
         <span class="pav lg" id="pAv"></span>
         <div class="ct"><b id="pName"></b><span class="sub mono" id="pPath"></span></div>
         <span class="pill" id="pCount"></span>
+        <button class="btn" id="workDone" hidden></button>
+        <button class="icon-btn" id="workDel" data-icon="trash" title="Xoá đầu việc (session được giữ lại)" hidden></button>
         <button class="btn" id="awsBtn" data-icon="cloud" title="Hạ tầng AWS của project (snapshot lưu local)">AWS</button>
         <span class="vtog" id="vtog"><button class="icon-btn" data-v="map" title="Sơ đồ nhánh: các session nối với nhau qua fork" data-icon="fork"></button><button class="icon-btn" data-v="grid" title="Dạng lưới" data-icon="grid"></button><button class="icon-btn" data-v="list" title="Dạng danh sách" data-icon="list"></button></span>
       </div>
-      <div class="scroll"><div class="secs" id="sgrid"></div></div>
+      <div class="dbody" id="projBody"><div class="scroll"><div class="secs" id="sgrid"></div></div><aside class="wside" id="workSide" hidden></aside></div>
     </section>
 
     <section class="view" id="aws" hidden>
@@ -919,6 +940,12 @@
   </form>
 </dialog>
 
+<dialog id="workDlg">
+  <div class="dlg-h">Đưa session vào đầu việc</div>
+  <div class="dlg-b"><div class="wpick" id="workPick"></div></div>
+  <div class="dlg-f"><button class="btn" type="button" onclick="workDlg.close()">Huỷ</button></div>
+</dialog>
+
 <dialog id="addDlg">
   <form method="dialog" id="addForm">
     <div class="dlg-h">Thêm project</div>
@@ -967,6 +994,8 @@ const ICONS = {
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L5 21"/>',
   task: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5"/><circle cx="5" cy="18" r="1.4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  work: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18M12 11.5v2"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', back: '<path d="m15 18-6-6 6-6"/>',
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',
@@ -1054,9 +1083,10 @@ function render() {
   const j = view.job, busy = j?.status === 'running';
   if (j) {
     if (!$('#dTitle').isContentEditable) $('#dTitle').textContent = j.title || 'Session mới'; $('#dTitle').title = j.sid ? 'Bấm để đổi tên' : '';
-    $('#dSid').innerHTML = `${esc(nameOf(j.path))}${brTag(j.path)}${j.sid ? ' · ' + j.sid.slice(0, 8) : ''}`;
+    const jw = workOf(j), jd = jw && workDone(jw);
+    $('#dSid').innerHTML = `${jw ? `<button class="pill work" data-w="${jw.id}" title="Đầu việc: ${esc(jw.title)} · bấm để xem memory và tiến độ chung">${I('work')}<span>${esc(jw.title)}</span>${jw.progress.length ? `${jd}/${jw.progress.length}` : ''}</button>` : ''}${esc(nameOf(j.path))}${brTag(j.path)}${j.sid ? ' · ' + j.sid.slice(0, 8) : ''}`;
     $('#dStatus').className = `dst ${j.status}`; $('#dStatus').innerHTML = ST_LABEL[j.status] ? `<span class="dot ${j.status}"></span>${ST_LABEL[j.status]}` : '';
-    $('#backBtn').innerHTML = I('back'); $('#backBtn').title = `Về ${nameOf(j.path)}`;
+    $('#backBtn').innerHTML = I('back'); $('#backBtn').title = `Về ${jw ? jw.title : nameOf(j.path)}`;
     $('#forkBtn').hidden = !j.sid || busy; $('#forkBtn').innerHTML = I('fork');
     const pinned = pins.includes(j.sid); $('#pinBtn').hidden = !j.sid; $('#pinBtn').classList.toggle('on', pinned);
     $('#pinBtn').innerHTML = I('pin'); $('#pinBtn').title = pinned ? 'Bỏ ghim' : 'Ghim session để xem lại';
@@ -1074,9 +1104,9 @@ function render() {
   $('#forkBar').hidden = !fd;
   if (fd) $('#forkBar').innerHTML = fd.link ? `${I('link')}<span>Session mới <b>trống</b>, nối từ <b>${esc(fd.from.title || 'session')}</b> <i>· không kế thừa context</i></span><button type="button" class="icon-btn" data-cancel title="Huỷ (Esc)">${I('x')}</button>`
     : `${I('fork')}<span>${fd.at === '' ? 'Session mới từ đầu' : 'Nhánh mới'} từ <b>${esc(fd.from.title || 'session')}</b> <i>· ${esc(fd.label)}</i></span><button type="button" class="icon-btn" data-cancel title="Huỷ fork (Esc)">${I('x')}</button>`;
-  const v = $('#prompt').value;
+  const v = $('#prompt').value, wv = workById(projOf(), view.work || j?.work);
   if (view.name !== 'home') {
-    $('#targets').innerHTML = `<span class="chip">${esc(nameOf(projOf()))}</span><span>${fd ? 'nhánh mới — session gốc giữ nguyên' : j?.sid ? 'tiếp session' : 'session mới'}</span>`;
+    $('#targets').innerHTML = `<span class="chip">${esc(nameOf(projOf()))}</span><span>${fd ? 'nhánh mới — session gốc giữ nguyên' : j?.sid ? 'tiếp session' : wv ? `session mới trong <b>${esc(wv.title)}</b>` : 'đầu việc mới'}</span>`;
   } else {
     const manual = sel.size > 0, tgt = manual ? [...sel] : autoMatch(v);
     const chips = projects.filter(p => tgt.includes(p.path)).map(p => `<span class="chip">${esc(p.name)}</span>`).join('');
@@ -1085,7 +1115,7 @@ function render() {
       : `<span>${manual ? 'Đã tick:' : 'Tự chọn:'}</span>${chips || '<span>AI chọn khi gửi</span>'}`;
   }
   $('#prompt').placeholder = fd ? 'Prompt cho nhánh mới…' : view.name === 'detail' ? 'Nhắn tiếp trong session này… · !lệnh để chạy command'
-    : view.name === 'project' ? `Mở session mới trong ${nameOf(view.path)}… · !lệnh để chạy command`
+    : view.name === 'project' ? `${wv ? `Mở session mới trong đầu việc ${wv.title}` : `Tạo đầu việc mới trong ${nameOf(view.path)}`}… · !lệnh để chạy command`
     : 'Hỏi gì cũng được — việc về project nào AI tự chọn, việc ngoài thì chạy ở Tác vụ chung · gõ / để chọn mẫu';
   const bash = v.startsWith('!'); $('#composer').classList.toggle('bash', bash);
   $('#stopBtn').hidden = !busy || bash;
@@ -1121,6 +1151,12 @@ const startFork = (j, at, label, prompt = '') => { forkDraft = { from: j, at, la
 $('#forkBtn').onclick = () => startFork(view.job, null, 'toàn bộ lịch sử');
 $('#linkBtn').onclick = () => { forkDraft = { from: view.job, at: '', link: true, label: 'link' }; render(); $('#prompt').focus(); };
 $('#forkBar').onclick = e => { if (e.target.closest('[data-cancel]')) { forkDraft = null; render(); } };
+const workLists = {};
+const loadWorks = p => api(`/works?${qs({ path: p })}`).then(l => { workLists[p] = l; render(); }).catch(() => { workLists[p] ||= []; });
+const workById = (p, id) => id && (workLists[p] || []).find(w => w.id === id);
+const workOf = j => j.sid ? (workLists[j.path] || []).find(w => w.sessions.includes(j.sid)) : workById(j.path, j.work);
+const workDone = w => w.progress.filter(p => p.status === 'done').length;
+const editWork = async (w, patch) => { try { Object.assign(w, await api('/works', 'POST', { id: w.id, ...patch })); } catch (e) { alert(e.message); } sideHtml = ''; render(); };
 const taskLists = {};
 const loadTasks = p => api(`/tasks?${qs({ path: p })}`).then(l => { taskLists[p] = l; render(); }).catch(() => {});
 let taskOpen = store.get('taskOpen') ?? true;
@@ -1277,27 +1313,103 @@ $('#vtog').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { til
 function renderGrid() {
   const path = view.path, list = sessionLists[path];
   $('#vtog').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === tileView));
-  $('#pName').textContent = nameOf(path);
+  const works = workLists[path], w = workById(path, view.work);
+  if (!$('#pName').isContentEditable) $('#pName').textContent = view.work ? w?.title || 'Đầu việc' : nameOf(path);
+  $('#pName').classList.toggle('ed', !!w); $('#pName').title = w ? 'Bấm để đổi tên' : '';
   const gen = projects.find(x => x.path === path)?.general;
-  $('#awsBtn').hidden = !!gen;
-  $('#pAv').innerHTML = gen ? I('globe') : esc(nameOf(path)[0].toUpperCase()); $('#pAv').style.setProperty('--h', gen ? 210 : hue(nameOf(path)));
-  $('#pPath').innerHTML = esc(path.replace(/^\/Users\/[^/]+/, '~')) + brTag(path);
+  $('#awsBtn').hidden = !!gen || !!view.work;
+  $('#workBack').hidden = !view.work; $('#workBack').innerHTML = I('back'); $('#workBack').title = `Về ${nameOf(path)}`;
+  $('#workDone').hidden = $('#workDel').hidden = !w; if (w) $('#workDone').innerHTML = w.done ? 'Mở lại' : `${I('check')}Đánh dấu xong`;
+  renderSide(w);
+  $('#pAv').innerHTML = view.work ? I('work') : gen ? I('globe') : esc(nameOf(path)[0].toUpperCase()); $('#pAv').style.setProperty('--h', gen ? 210 : hue(nameOf(path)));
+  $('#pPath').innerHTML = view.work ? `${esc(nameOf(path))}${brTag(path)}` : esc(path.replace(/^\/Users\/[^/]+/, '~')) + brTag(path);
   const live = projJobs(path).filter(j => (j.jobId || j.shells?.length) && (!j.sid || !list?.some(s => s.id === j.sid))).reverse();
   tiles = [...live.map(j => ({ job: j, id: j.sid, title: j.title, updated: Date.now() })),
            ...(list || []).map(s => ({ ...s, job: findJob(path, s.id) }))];
+  const owner = new Map((works || []).flatMap(x => x.sessions.map(s => [s, x.id]))), wid = t => t.id ? owner.get(t.id) : workById(path, t.job?.work)?.id;
+  if (view.work) tiles = tiles.filter(t => wid(t) === view.work);
+  const mv = t => t.id ? `<span class="tpin" data-mv="${t.id}" title="Chuyển sang đầu việc khác">${I('work')}</span>` : '';
   const g = { running: [], pin: [], active: [], old: [] };
-  tiles.forEach((t, i) => { const grp = groupOf(t), on = pins.includes(t.id);
-    g[on && grp !== 'running' ? 'pin' : grp].push(tileHtml(t, grp, `data-i="${i}"`, t.id ? `<span class="tpin ${on ? 'on' : ''}" data-pin="${t.id}" title="${on ? 'Bỏ ghim' : 'Ghim session để xem lại'}">${I('pin')}</span>` : '')); });
-  $('#pCount').textContent = list ? `${g.running.length} đang chạy · ${g.active.length} active · ${g.old.length} cũ` : '…';
+  tiles.forEach((t, i) => { const grp = groupOf(t), on = pins.includes(t.id); if (!view.work && !on && wid(t)) return;
+    g[on && !view.work ? 'pin' : grp].push(tileHtml(t, grp, `data-i="${i}"`, t.id ? `<span class="tpin ${on ? 'on' : ''}" data-pin="${t.id}" title="${on ? 'Bỏ ghim' : 'Ghim session để xem lại'}">${I('pin')}</span>${mv(t)}` : '')); });
+  const nRun = tiles.filter(t => groupOf(t) === 'running').length, ready = list && works;
+  $('#pCount').textContent = !ready ? '…' : view.work ? `${nRun} đang chạy · ${tiles.length} session` : `${nRun} đang chạy · ${works.length} đầu việc · ${tiles.length} session`;
+  if (view.work && ready && !w) return $('#sgrid').innerHTML = `<div class="mempty">${I('work')}<b>Đầu việc này không còn</b><span>Có thể nó đã bị xoá. Các session vẫn nằm trong project.</span></div>`;
   if (tileView === 'map') return $('#sgrid').innerHTML = list ? mindMap() : '<div class="loading">Đang tải session…</div>';
   const sec = (cls, head, items) => `<div class="sec ${cls}">${head}${items.length ? `<div class="sgrid ${tileView}">${items.join('')}</div>` : ''}</div>`;
   const h = (dot, label, n) => `<span class="dot ${dot}"></span>${label}<span class="cnt">${n}</span>`;
-  $('#sgrid').innerHTML = !list ? '<div class="loading">Đang tải session…</div>'
-    : (g.running.length ? sec('', `<div class="sech">${h('running', 'Đang chạy', g.running.length)}</div>`, g.running) : '')
-    + (g.pin.length ? sec('', `<div class="sech">${I('pin')}Đã ghim<span class="cnt">${g.pin.length}</span></div>`, g.pin) : '')
-    + sec('', `<div class="sech">${h('done', 'Active · 24h gần đây', g.active.length)}</div>`, [`<button class="tile new" data-new>${I('plus')}<span>Session mới</span></button>`, ...g.active])
-    + (g.old.length ? sec('old', `<button class="sech" data-toggle>${h('', `Inactive · cũ hơn 24h ${showOld ? '▾' : '▸'}`, g.old.length)}</button>`, showOld ? g.old : []) : '');
+  if (!ready) return $('#sgrid').innerHTML = '<div class="loading">Đang tải session…</div>';
+  if (view.work) return $('#sgrid').innerHTML = sec('', `<div class="sech">${h(nRun ? 'running' : 'done', 'Session', tiles.length)}</div>`,
+    [`<button class="tile new" data-new>${I('plus')}<span>Session mới trong đầu việc</span></button>`, ...g.running, ...g.active, ...g.old]);
+  const cards = works.map(x => { const ts = tiles.filter(t => wid(t) === x.id); return { w: x, ts, run: ts.some(t => groupOf(t) === 'running'), at: Math.max(x.updated, ...ts.map(t => t.updated)) }; })
+    .sort((a, b) => b.run - a.run || b.at - a.at);
+  const open = cards.filter(c => !c.w.done), done = cards.filter(c => c.w.done), loose = [...g.running, ...g.active];
+  const fold = (key, on, label, items) => items.length ? sec('old', `<button class="sech" data-toggle="${key}">${h('', `${label} ${on ? '▾' : '▸'}`, items.length)}</button>`, on ? items : []) : '';
+  $('#sgrid').innerHTML = sec('', `<div class="sech">${h(open.some(c => c.run) ? 'running' : 'done', 'Đầu việc', open.length)}</div>`, [`<button class="tile new" data-new>${I('plus')}<span>Đầu việc mới</span></button>`, ...open.map(workTile)])
+    + (g.pin.length ? sec('', `<div class="sech">${I('pin')}Session đã ghim<span class="cnt">${g.pin.length}</span></div>`, g.pin) : '')
+    + (loose.length ? sec('', `<div class="sech">${h(g.running.length ? 'running' : '', 'Session lẻ · 24h gần đây', loose.length)}</div>`, loose) : '')
+    + fold('done', showDone, 'Đầu việc đã xong', done.map(workTile)) + fold('old', showOld, 'Session lẻ · cũ hơn 24h', g.old);
 }
+let showDone = false, sideHtml = '';
+const workTile = ({ w, ts, run, at }) => {
+  const d = workDone(w), n = w.progress.length, wait = ts.some(t => t.job?.waiting), nr = ts.filter(t => groupOf(t) === 'running').length;
+  const now = w.progress.find(p => p.status === 'doing')?.text || w.progress.find(p => p.status === 'todo')?.text, last = ts.toSorted((a, b) => b.updated - a.updated)[0];
+  const prev = now ? `${w.progress.some(p => p.status === 'doing') ? 'Đang làm' : 'Tiếp theo'}: ${now}` : (last?.job?.status === 'running' && last.job.preview) || last?.last || w.memory.at(-1)?.text || '';
+  return `<button class="tile st-${wait ? 'wait' : run ? 'running' : w.done ? 'idle' : 'done'} ${run ? 'running' : ''}" data-w="${w.id}" style="--h:${hue(w.id)}" title="${esc(w.title)}">
+    <div class="thead"><span class="av">${I('work')}</span><span class="tbadges">${wait ? '<span class="pill warn">Cần duyệt</span>' : nr ? `<span class="pill running">${nr} đang chạy</span>` : ''}</span></div>
+    <div class="ttl">${esc(w.title)}</div>
+    <div class="tprev">${esc(prev.replace(/^⚡ 80\/20 · concise · fast\s*/, '').replace(/[*_`#>|]+/g, ''))}</div>
+    ${n ? `<div class="mbar" title="${d}/${n} mục đã xong"><i style="width:${d / n * 100}%"></i></div>` : ''}
+    <div class="tmeta"><span>${ago(at)}<span class="mchip">${ts.length} session</span>${w.memory.length ? `<span class="mchip">${w.memory.length} ghi nhớ</span>` : ''}</span>${n ? `<span class="mchip">${d}/${n}</span>` : ''}</div>
+  </button>`;
+};
+function renderSide(w) {
+  const el = $('#workSide'); el.hidden = !w; if (!w) return sideHtml = '';
+  if (el.dataset.w === w.id && (document.activeElement?.closest('#workSide [contenteditable="plaintext-only"]') || [...el.querySelectorAll('.wadd')].some(i => i.value))) return;
+  el.dataset.w = w.id;
+  const who = x => x.by === 'user' ? 'bạn' : infoOf(w.path, x.by)?.title || 'một session', d = workDone(w), n = w.progress.length;
+  const item = (key, x, lead = '') => `<li class="wi ${x.status || ''}" data-k="${key}" data-id="${x.id}">${lead}<div><span class="wt" title="Bấm để sửa">${esc(x.text)}</span>${key === 'memory' ? `<small title="${esc(who(x))}">${esc(who(x))} · ${ago(x.ts)}</small>` : ''}</div><button class="icon-btn wx" data-x title="Xoá">${I('x')}</button></li>`;
+  const html = `<h4>${I('task')}Tiến độ${n ? `<span class="cnt">${d}/${n}</span>` : ''}</h4>
+    ${n ? `<div class="mbar"><i style="width:${d / n * 100}%"></i></div><ul class="wlist">${w.progress.map(p => item('progress', p, `<button class="wck" data-ck title="${p.status === 'done' ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'}">${I('check')}</button>`)).join('')}</ul>` : '<p class="whint">Chưa có mục nào. Claude tự thêm khi làm, hoặc bạn thêm ở dưới.</p>'}
+    <input class="wadd" data-add="progress" maxlength="200" placeholder="Thêm việc cần làm…" aria-label="Thêm việc cần làm">
+    <h4>${I('bookmark')}Memory chung${w.memory.length ? `<span class="cnt">${w.memory.length}</span>` : ''}</h4>
+    <p class="whint">Mọi session trong đầu việc nhận nội dung này ở lượt kế tiếp.</p>
+    ${w.memory.length ? `<ul class="wlist">${w.memory.map(m => item('memory', m)).join('')}</ul>` : ''}
+    <input class="wadd" data-add="memory" maxlength="600" placeholder="Thêm điều cần nhớ…" aria-label="Thêm điều cần nhớ">`;
+  if (html === sideHtml) return;
+  const add = document.activeElement?.dataset?.add, top = el.scrollTop;
+  el.innerHTML = sideHtml = html; el.scrollTop = top; if (add) el.querySelector(`[data-add=${add}]`).focus();
+}
+const inlineEdit = (el, old, save) => { if (el.isContentEditable) return;
+  el.contentEditable = 'plaintext-only'; el.focus(); getSelection().selectAllChildren(el);
+  const done = async ok => { el.onblur = el.onkeydown = null; el.contentEditable = 'false'; const t = el.textContent.trim(); sideHtml = '';
+    if (ok && t && t !== old) await save(t);
+    render(); };
+  el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } else if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+  el.onblur = () => done(true); };
+const curWork = () => workById(view.path, view.work);
+$('#workSide').onclick = e => { const li = e.target.closest('.wi'), w = curWork(); if (!li || !w) return;
+  const { k, id } = li.dataset, x = w[k].find(i => i.id === id); if (!x) return;
+  if (e.target.closest('[data-x]')) return editWork(w, { [k]: [{ id, remove: true }] });
+  if (e.target.closest('[data-ck]')) return editWork(w, { progress: [{ id, status: x.status === 'done' ? 'todo' : 'done' }] });
+  const t = e.target.closest('.wt'); if (t) inlineEdit(t, x.text, text => editWork(w, { [k]: [{ id, text }] })); };
+$('#workSide').onkeydown = e => { const k = e.target.dataset?.add, text = e.target.value?.trim(), w = curWork();
+  if (!k || e.key !== 'Enter' || e.isComposing || !text || !w) return; e.preventDefault(); e.target.value = ''; editWork(w, { [k]: [{ text }] }); };
+$('#pName').onclick = () => { const w = curWork(); if (w) inlineEdit($('#pName'), w.title, title => editWork(w, { title })); };
+$('#workBack').onclick = () => go({ name: 'project', path: view.path });
+$('#workDone').onclick = () => { const w = curWork(); if (w) editWork(w, { done: !w.done }); };
+$('#workDel').onclick = async () => { const w = curWork(), { path } = view;
+  if (!w || !confirm(`Xoá đầu việc "${w.title}"?\n\nMemory và tiến độ chung sẽ mất. ${w.sessions.length} session được giữ lại ở mục Session lẻ.`)) return;
+  try { await api('/works', 'DELETE', { id: w.id }); } catch (e) { return alert(e.message); }
+  for (const j of projJobs(path)) if (j.work === w.id) delete j.work;
+  go({ name: 'project', path }); };
+const openMove = sid => { const path = view.path, cur = workOf({ path, sid }), title = infoOf(path, sid)?.title;
+  const row = (to, icon, label, sub = '') => `<button type="button" data-to="${to}">${I(icon)}<span>${esc(label)}</span><small>${sub}</small></button>`;
+  $('#workPick').innerHTML = row('new', 'plus', 'Đầu việc mới từ session này') + (cur ? row('', 'x', `Tách khỏi "${cur.title}"`) : '')
+    + (workLists[path] || []).filter(w => w !== cur && !w.done).sort((a, b) => b.updated - a.updated).map(w => row(w.id, 'work', w.title, `${w.sessions.length} session`)).join('');
+  $('#workPick').onclick = async e => { const b = e.target.closest('[data-to]'); if (!b) return; $('#workDlg').close();
+    try { await api('/works/move', 'POST', { path, sid, to: b.dataset.to, title }); } catch (err) { alert(err.message); } loadWorks(path); };
+  $('#workDlg').showModal(); };
 let mapFocus = null, pins = store.get('pins') || [];
 const MW = 236, MH = 116, GX = 76, GY = 20;
 function mindMap() {
@@ -1469,15 +1581,15 @@ setInterval(() => {
 }, 10000);
 
 const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return dashTab === 'usage' ? '#/dash/usage' : '#/dash'; if (v.name === 'site') return '#/dash/site';
-  return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.name === 'aws' ? '/aws' : v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
+  return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.name === 'aws' ? '/aws' : v.work ? `/w/${v.work}` : v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
 function fromHash() {
-  const [, p, sid, aws] = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([\w-]+)|\/(aws))?/) || [];
+  const [, p, sid, work, aws] = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([\w-]+)|\/w\/([\w-]+)|\/(aws))?/) || [];
   const path = p && decodeURIComponent(p);
   if (location.hash === '#/dash' || location.hash === '#/dash/usage') { dashTab = location.hash === '#/dash/usage' ? 'usage' : 'board'; return { name: 'dash' }; }
   if (location.hash === '#/dash/site') return { name: 'site' };
   if (!projects.some(x => x.path === path)) return { name: 'home' };
   if (aws) return { name: 'aws', path };
-  return sid ? { name: 'detail', job: findJob(path, sid) || newJob(path, sid) } : { name: 'project', path };
+  return sid ? { name: 'detail', job: findJob(path, sid) || newJob(path, sid) } : { name: 'project', path, ...(work && { work }) };
 }
 addEventListener('popstate', () => go(fromHash(), false));
 
@@ -1502,10 +1614,11 @@ function go(v, push = true) {
   else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));
   if (v.name === 'project') loadSessions(v.path);
+  if (v.name === 'detail' && !workLists[v.job.path]) loadWorks(v.job.path);
   if (v.name === 'detail') { $('#thread').replaceChildren(v.job.thread); if (!v.job.loaded) loadHistory(v.job); $('#thread').scrollTop = 1e9; }
   note = ''; render(); grow(); $('#prompt').focus();
 }
-const loadSessions = p => loadTasks(p) && api(`/sessions?${qs({ path: p })}`).then(l => { sessionLists[p] = l; render(); }).catch(e => { sessionLists[p] = []; note = e.message; render(); });
+const loadSessions = p => loadTasks(p) && loadWorks(p) && api(`/sessions?${qs({ path: p })}`).then(l => { sessionLists[p] = l; render(); }).catch(e => { sessionLists[p] = []; note = e.message; render(); });
 async function loadHistory(j) {
   j.loaded = true; j.turn = null;
   const wait = add(j, 'sys', 'Đang tải lịch sử…');
@@ -1588,22 +1701,20 @@ $('#slist').onclick = e => {
   const t = recent[e.target.closest('.item:not([aria-disabled])')?.dataset.r]; if (!t) return;
   go({ name: 'detail', job: findJob(t.project, t.id) || newJob(t.project, t.id, t.title) });
 };
-$('#backBtn').onclick = () => go({ name: 'project', path: view.job.path });
+const goWork = (path, w) => go({ name: 'project', path, ...(w && { work: w.id }) });
+$('#backBtn').onclick = () => goWork(view.job.path, workOf(view.job));
+$('#dSid').onclick = e => { if (e.target.closest('[data-w]')) goWork(view.job.path, workOf(view.job)); };
 $('#awsBtn').onclick = () => go({ name: 'aws', path: view.path });
 $('#awsBack').onclick = () => go({ name: 'project', path: view.path });
-$('#dTitle').onclick = () => { const el = $('#dTitle'), j = view.job; if (!j?.sid || el.isContentEditable) return;
-  el.contentEditable = 'plaintext-only'; el.focus(); getSelection().selectAllChildren(el);
-  const done = async ok => { el.onblur = el.onkeydown = null; el.contentEditable = 'false'; const t = el.textContent.trim();
-    if (ok && t && t !== j.title) { const r = await api('/title', 'POST', { sid: j.sid, title: t }); setTitle(j, r.title); }
-    render(); };
-  el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } else if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
-  el.onblur = () => done(true); };
+$('#dTitle').onclick = () => { const j = view.job; if (j?.sid) inlineEdit($('#dTitle'), j.title, async t => { const r = await api('/title', 'POST', { sid: j.sid, title: t }); setTitle(j, r.title); }); };
+const freshJob = () => Object.assign(newJob(view.path), view.work && { work: view.work });
 const togglePin = id => { pins = pins.includes(id) ? pins.filter(x => x !== id) : [id, ...pins]; store.set('pins', pins); render(); };
 $('#pinBtn').onclick = () => togglePin(view.job.sid);
 $('#sgrid').onclick = e => {
   const pn = e.target.closest('[data-pin]');
   if (pn) return togglePin(pn.dataset.pin);
-  if (e.target.closest('[data-toggle]')) { showOld = !showOld; render(); return; }
+  const mv = e.target.closest('[data-mv]'); if (mv) return openMove(mv.dataset.mv);
+  const tg = e.target.closest('[data-toggle]'); if (tg) { if (tg.dataset.toggle === 'done') showDone = !showDone; else showOld = !showOld; return render(); }
   const fk = e.target.closest('[data-fork]');
   if (fk) { const x = tiles[fk.dataset.fork]; mapFocus = x.id; go({ name: 'detail', job: x.job || newJob(view.path, x.id, x.title) }); return startFork(view.job, null, 'toàn bộ lịch sử'); }
   const gh = e.target.closest('.mnode.ghost');
@@ -1612,7 +1723,8 @@ $('#sgrid').onclick = e => {
     mapFocus = root; taskOpen = true; return openSid(tk.path, root); }
   const t = e.target.closest('.tile, .mnode'); if (!t) return;
   if (t.classList.contains('mnode')) mapFocus = tiles[t.dataset.i].id;
-  if (t.dataset.new != null) return go({ name: 'detail', job: newJob(view.path) });
+  if (t.dataset.w) return go({ name: 'project', path: view.path, work: t.dataset.w });
+  if (t.dataset.new != null) return go({ name: 'detail', job: freshJob() });
   const x = tiles[t.dataset.i];
   go({ name: 'detail', job: x.job || newJob(view.path, x.id, x.title) });
 };
@@ -1786,7 +1898,7 @@ $('#composer').onsubmit = async e => {
   const take = () => { atts = []; renderAtts(); };
   const cmd = prompt.startsWith('!') && prompt.slice(1).trim();
   if (cmd) {
-    const j = view.name === 'detail' ? view.job : view.name === 'project' ? newJob(view.path) : null;
+    const j = view.name === 'detail' ? view.job : view.name === 'project' ? freshJob() : null;
     if (!j) { note = 'Mở một project hoặc session rồi gõ !lệnh để chạy command.'; return render(); }
     setPrompt(''); if (view.job !== j) go({ name: 'detail', job: j });
     return runSh(j, cmd);
@@ -1815,7 +1927,7 @@ $('#composer').onsubmit = async e => {
   }
   if (!tgt.length) { note ||= 'Không xác định được project — hãy tick chọn bên trái.'; return render(); }
   store.set('lastPrompt', prompt); setPrompt(''); take();
-  const started = (task ? tgt.slice(0, 1) : tgt).map(p => { const j = newJob(p, null, prompt); if (task) j.task = task; run(j, task ? planPrompt(prompt) : prompt, imgs); return j; });
+  const started = (task ? tgt.slice(0, 1) : tgt).map(p => { const j = newJob(p, null, prompt); if (task) j.task = task; if (view.work) j.work = view.work; run(j, task ? planPrompt(prompt) : prompt, imgs); return j; });
   go({ name: 'detail', job: started[0] });
 };
 
@@ -1853,8 +1965,8 @@ async function run(j, prompt, imgs = []) {
   const files = imgs.filter(a => a.file), dirs = imgs.filter(a => a.dir).map(a => a.name), pics = imgs.filter(a => !a.file && !a.dir), names = [...dirs, ...files.map(f => f.name)];
   userMsg(j, names.length ? `${prompt}\n\n<attached-files>\n${names.join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
   try {
-    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, aws: j.aws, images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), dirs, model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
-    j.jobId = r.id; await attach(j, 0);
+    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, aws: j.aws, work: j.work || (j.sid || j.fork || j.task || j.aws ? undefined : 'new'), images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), dirs, model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
+    j.jobId = r.id; if (r.work) { j.work = r.work; loadWorks(j.path); } await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }
 async function attach(j, from) {
@@ -1921,6 +2033,7 @@ async function restoreJobs() {
     if (r.status !== 'running' || r.kind === 'sh') continue;
     const j = (r.sid && findJob(r.path, r.sid)) || newJob(r.path, r.sid, r.prompt);
     if (r.parent) j.fork ||= { parent: r.parent, link: r.link };
+    if (r.work) j.work = r.work;
     Object.assign(j, { jobId: r.id, status: 'running', preview: 'Đang chạy…', tools: {}, perms: {}, reattached: !!r.sid, loaded: !r.sid, queue: saved[r.id] });
     attach(j, r.sid ? -1 : 0);
   }
@@ -2039,11 +2152,11 @@ async function showFile(j, f) {
 }
 
 function onMsg(j, m) {
-  if (m.type === 'title') { setTitle(j, m.title); return render(); }
+  if (m.type === 'title') { setTitle(j, m.title); if (j.work) loadWorks(j.path); return render(); }
   const model = m.subtype === 'init' ? m.model : m.type === 'assistant' && m.message?.model;
   if (model && j.turn && !model.startsWith('<')) j.turn.steps.querySelector('.smodel').textContent = model.replace(/^claude-/, '');
   if (m.type === 'system' && m.subtype === 'init') {
-    j.sid = m.session_id; if (view.job === j) history.replaceState(null, '', hashOf(view)); }
+    j.sid = m.session_id; if (j.work) loadWorks(j.path); if (view.job === j) history.replaceState(null, '', hashOf(view)); }
   if (m.type === 'assistant' && m.uuid) j.lastAsst = m.uuid;
   if (m.type === 'assistant' && m.message?.usage) { const u = m.message.usage;
     j.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
@@ -2077,6 +2190,7 @@ function onMsg(j, m) {
     if (denied.length) add(j, 'warn', `⚠ Bị chặn quyền: ${denied.join(', ')} — đổi chế độ quyền (ví dụ Bypass) để cho phép.`);
   }
   if (m.type === 'stderr') add(j, 'err', m.text);
+  if (m.type === 'work_sync') { add(j, 'sys', m.text); loadWorks(j.path); }
   if (m.type === 'aws_sync') add(j, m.ok ? 'sys' : 'err', m.text);
   if (m.type === 'stderr' && /EPERM/.test(m.text)) add(j, 'warn', '⚠ macOS chặn server đọc thư mục project (quyền Desktop). Khởi động lại server từ Terminal: cd ~/Desktop/agent-hub && node --watch server.mjs');
   if (m.type === 'perm_request') { (j.perms ||= {})[m.id] = { m, node: permCard(j, m) }; (j.asked ||= new Set()).add(m.tool_use_id); j.waiting = true; j.preview = m.tool_name === 'AskUserQuestion' ? 'Claude đang hỏi' : `Chờ duyệt: ${m.tool_name}`; }
