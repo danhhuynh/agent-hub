@@ -411,6 +411,7 @@
   .cgh { font-size:10.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--dim); margin:0 0 6px 2px; }
   .seg { display:flex; flex-wrap:wrap; gap:4px; padding:3px; background:var(--side); border:1px solid var(--line); border-radius:10px; }
   .seg button { flex:1; padding:6px 8px; border:0; border-radius:7px; background:none; color:var(--mut); font:inherit; font-size:12.5px; cursor:pointer; white-space:nowrap; }
+  .seg button.wide { flex-basis:100%; }
   .seg button:hover { color:var(--fg); background:var(--hover); }
   .seg button.on { color:var(--fg); background:var(--elev); box-shadow:0 0 0 1px var(--line2), 0 1px 2px rgb(0 0 0/.3); }
   .seg.col { flex-direction:column; flex-wrap:nowrap; }
@@ -1126,6 +1127,7 @@ function render() {
   $('#runBtn').disabled = routing || !projects.length || (!v.trim() && !atts.length);
   $('#clearBtn').hidden = !v;
   $('#saveTpl').hidden = !v.trim() || v.startsWith('/');
+  syncModels();
 }
 
 let forkDraft = null;
@@ -1161,8 +1163,9 @@ const taskLists = {};
 const loadTasks = p => api(`/tasks?${qs({ path: p })}`).then(l => { taskLists[p] = l; render(); }).catch(() => {});
 let taskOpen = store.get('taskOpen') ?? true;
 const doneN = t => t.steps.filter(s => s.status === 'done').length;
-const stepModel = s => $('#model').value || (s?.easy ? 'sonnet' : 'opus');
-const taskModel = j => { const tk = taskOf(j); return tk ? stepModel(tk.n > 0 && tk.t.steps[tk.n - 1]) : ''; };
+const autoModel = s => s?.easy ? 'sonnet' : 'opus';
+const stepModel = s => $('#model').value || autoModel(s);
+const taskModel = j => { const tk = taskOf(j); return tk ? autoModel(tk.n > 0 && tk.t.steps[tk.n - 1]) : ''; };
 const icode = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
 const bgKind = c => /^(CronCreate|ScheduleWakeup)$|scheduled-tasks__create_scheduled_task$/.test(c.name) ? 'sched' : c.name === 'Monitor' || c.input?.run_in_background ? 'bg' : '';
 const renderBg = j => { const all = [...(j.bg?.values() || [])].filter(x => x.kind === 'sched' || j.status === 'running'), el = $('#bgPill'); el.hidden = !all.length; if (!all.length) return;
@@ -1857,15 +1860,32 @@ document.addEventListener('keydown', e => {
 });
 const CFG = { model: 'Model', effort: 'Effort', mode: 'Quyền · mode' };
 const optLabel = o => o.value ? o.textContent.replace(' ⚠', '') : 'Mặc định';
+const modelLists = {};
+const modelPath = () => projOf() || projects.find(p => p.general)?.path;
+const loadModels = p => { modelLists[p] ||= {}; return api(`/models?${qs({ path: p })}`).then(l => { modelLists[p] = l; syncModels(); }).catch(() => {}); };
+const modelName = id => { const [, n, a, b] = id?.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/) || []; return n ? `${MODEL_NAME[n] || n} ${b ? `${a}.${b}` : a}` : id || ''; };
+const defModel = () => { const l = modelLists[modelPath()] || {}, j = view.name === 'detail' ? view.job : null;
+  if (!j || forkDraft?.at === '') return l[''];
+  const step = !forkDraft && taskModel(j);
+  return step ? l[step] : j.model || (j.sid ? '' : l['']); };
+let modelKey = '';
+function syncModels() {
+  const p = modelPath(); if (p && !modelLists[p]) loadModels(p);
+  const l = modelLists[p] || {}, def = modelName(defModel()), key = JSON.stringify([l, def]); if (key === modelKey) return;
+  modelKey = key;
+  for (const o of $('#model').options) if (!o.value) o.dataset.def = def; else if (l[o.value]) o.textContent = modelName(l[o.value]);
+  markMode();
+}
 function markMode() {
+  const def = $('#model').options[0].dataset.def;
   const v = id => $(`#${id}`).value && optLabel($(`#${id}`).selectedOptions[0]);
-  $('#cfgBtn').innerHTML = `${I('sliders')}<span>${[v('model') || 'Model mặc định', v('effort') && `effort ${v('effort').toLowerCase()}`, v('mode')].filter(Boolean).join(' · ')}</span>${I('chev')}`;
+  $('#cfgBtn').innerHTML = `${I('sliders')}<span>${[v('model') || (def ? `${def} (mặc định)` : 'Model mặc định'), v('effort') && `effort ${v('effort').toLowerCase()}`, v('mode')].filter(Boolean).join(' · ')}</span>${I('chev')}`;
   $('#cfgBtn').classList.toggle('danger', $('#mode').value === 'bypassPermissions');
   $('#cfgPop').innerHTML = Object.entries(CFG).map(([id, h]) => `<div><div class="cgh">${h}</div><div class="seg${id === 'mode' ? ' col' : ''}">${[...$(`#${id}`).options].map(o =>
-    `<button type="button" data-k="${id}" data-v="${o.value}" class="${o.value === $(`#${id}`).value ? 'on' : ''}${o.value === 'bypassPermissions' ? ' danger' : ''}">${esc(optLabel(o))}${id === 'mode' && o.title ? `<small>${esc(o.title)}</small>` : ''}</button>`).join('')}</div></div>`).join('');
+    `<button type="button" data-k="${id}" data-v="${o.value}" class="${o.value === $(`#${id}`).value ? 'on' : ''}${o.value === 'bypassPermissions' ? ' danger' : ''}${o.dataset.def ? ' wide' : ''}">${esc(optLabel(o))}${o.dataset.def ? ` · ${esc(o.dataset.def)}` : ''}${id === 'mode' && o.title ? `<small>${esc(o.title)}</small>` : ''}</button>`).join('')}</div></div>`).join('');
 }
 const cfgOpen = open => { $('#cfgPop').hidden = !open; $('#cfgBtn').classList.toggle('on', open); };
-$('#cfgBtn').onclick = () => cfgOpen($('#cfgPop').hidden);
+$('#cfgBtn').onclick = () => { cfgOpen($('#cfgPop').hidden); if (!$('#cfgPop').hidden && modelPath()) loadModels(modelPath()); };
 $('#cfgPop').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return;
   const sel = $(`#${b.dataset.k}`); sel.value = b.dataset.v; sel.onchange({ target: sel }); };
 const ctxCache = {}, CTX_C = { 'Messages': '#60a5fa', 'System tools': '#f97316', 'MCP tools': '#2dd4bf', 'Free space': 'transparent' };
@@ -1965,7 +1985,7 @@ async function run(j, prompt, imgs = []) {
   const files = imgs.filter(a => a.file), dirs = imgs.filter(a => a.dir).map(a => a.name), pics = imgs.filter(a => !a.file && !a.dir), names = [...dirs, ...files.map(f => f.name)];
   userMsg(j, names.length ? `${prompt}\n\n<attached-files>\n${names.join('\n')}\n</attached-files>` : prompt, pics); render(); toBottom(j);
   try {
-    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, aws: j.aws, work: j.work || (j.sid || j.fork || j.task || j.aws ? undefined : 'new'), images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), dirs, model: taskModel(j) || $('#model').value, effort: $('#effort').value, mode: $('#mode').value });
+    const r = await api('/run', 'POST', { path: j.path, prompt, resume: j.sid || (j.fork?.link ? undefined : j.fork?.parent), fork: !j.sid && !!j.fork && !j.fork.link, link: !j.sid && j.fork?.link ? j.fork.parent : undefined, at: j.fork?.at, task: j.task, aws: j.aws, work: j.work || (j.sid || j.fork || j.task || j.aws ? undefined : 'new'), images: pics.map(({ media_type, data }) => ({ media_type, data })), files: files.map(({ name, data }) => ({ name, data })), dirs, model: $('#model').value || taskModel(j), effort: $('#effort').value, mode: $('#mode').value });
     j.jobId = r.id; if (r.work) { j.work = r.work; loadWorks(j.path); } await attach(j, 0);
   } catch (e) { Object.assign(j, { status: 'error', preview: e.message }); add(j, 'err', e.message); render(); }
 }
@@ -2158,6 +2178,7 @@ function onMsg(j, m) {
   if (m.type === 'title') { setTitle(j, m.title); if (j.work) loadWorks(j.path); return render(); }
   const model = m.subtype === 'init' ? m.model : m.type === 'assistant' && m.message?.model;
   if (model && j.turn && !model.startsWith('<')) j.turn.steps.querySelector('.smodel').textContent = model.replace(/^claude-/, '');
+  if (model && !model.startsWith('<') && !m.parent_tool_use_id && model !== j.model) { j.model = model; syncModels(); }
   if (m.type === 'system' && m.subtype === 'init') {
     j.sid = m.session_id; if (j.work) loadWorks(j.path); if (view.job === j) history.replaceState(null, '', hashOf(view)); }
   if (m.type === 'assistant' && m.uuid) j.lastAsst = m.uuid;

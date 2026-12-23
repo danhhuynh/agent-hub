@@ -114,6 +114,15 @@ const contextInfo = async (path, id) => {
     return { h: h.trim(), rows: ls.filter(l => l.startsWith('|') && !/^\|[\s-|]+$/.test(l)).slice(1).map(l => l.split('|').slice(1, -1).map(c => c.trim())) }; });
   return { model: md.match(/\*\*Model:\*\*\s*(.+?)\s*$/m)?.[1], used, total, pct: +pct || 0, secs };
 };
+const MODELS = ['fable', 'opus', 'sonnet', 'haiku'], MODEL_TTL = 10 * 60e3;
+const modelMemo = new Map();
+const modelId = (alias, cwd) => {
+  const key = alias || cwd, hit = modelMemo.get(key); if (hit && Date.now() - hit.at < MODEL_TTL) return hit.id;
+  const id = claudeText(['-p', '/cost', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--strict-mcp-config', ...(alias ? ['--model', alias] : [])], cwd)
+    .then(out => jl(out).find(m => m.subtype === 'init')?.model).catch(() => { modelMemo.delete(key); });
+  modelMemo.set(key, { at: Date.now(), id }); return id;
+};
+const modelIds = async path => Object.fromEntries(await Promise.all([modelId('', path).then(id => ['', id]), ...MODELS.map(a => modelId(a).then(id => [a, id]))]));
 const FORKS = new URL('./forks.json', import.meta.url).pathname;
 const loadForks = () => existsSync(FORKS) ? JSON.parse(readFileSync(FORKS)) : {};
 const TASKS = new URL('./tasks.json', import.meta.url).pathname;
@@ -450,9 +459,10 @@ const handle = async (req, res) => {
     if (!s || !['todo', 'doing', 'done'].includes(b.status)) return json(res, { error: 'Không tìm thấy bước' }, 404);
     s.status = b.status; saveTasks(ts); return json(res, { root: b.root, ...ts[b.root] });
   }
-  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /works' || route === 'GET /aws') {
+  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /works' || route === 'GET /aws' || route === 'GET /models') {
     if (!load().some(p => p.path === q.path)) return json(res, { error: 'unknown project' }, 400);
     if (route === 'GET /aws') return json(res, awsView(q.path, q.env));
+    if (route === 'GET /models') return json(res, await modelIds(q.path));
     if (route === 'GET /sessions') return json(res, listSessions(q.path));
     if (route === 'GET /works') return json(res, worksOf(q.path));
     if (route === 'GET /tasks') return json(res, Object.entries(loadTasks()).filter(([, t]) => t.path === q.path).map(([root, t]) => ({ root, ...t })));
