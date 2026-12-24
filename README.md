@@ -60,6 +60,10 @@ Every Claude Code session touched in the last 60 minutes, including ones started
 
 **Dashboard → Usage** (tab in the dashboard header, also `#/dash/usage`) totals the tokens read from `~/.claude/projects/**/*.jsonl` for the last 5 hours and the last 7 days: estimated cost, share of the week, model mix, cache hit rate, input / output / cache read / cache write, and the top 10 sessions or projects by cost (click a session to open it). Subagent transcripts count towards their parent session. Cost is tokens × the API price of each model (cache write 1.25× input for 5 minutes, 2× for 1 hour, fast mode 2×); `*` marks calls from a model without a known price. Plan limits are not in the transcripts, so the bars show shares, not % of a limit.
 
+**Dashboard → Note** (also `#/dash/notes`) has one free-form note per project, saved as you type. The same note opens beside the session list with the **Note** button in the project header; a dot on the button means the project has one. Notes stay on this machine and are not sent to Claude.
+
+![Project notes](docs/notes.png)
+
 ![Token usage](docs/token-usage.png)
 
 ### AWS infrastructure map
@@ -136,7 +140,7 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | `site-weather.js`, `site-rain.js` | Weather logic with no rendering; rain, puddles, leaves and lightning |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is nothing to install |
 
-Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `works.json`, `uploads/`, `workspace/`, `aws-infra/`.
+Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `works.json`, `notes.json`, `uploads/`, `workspace/`, `aws-infra/`.
 
 `aws-infra/<project>.json` holds one entry per environment: git branch, account, profile, regions, tag filter, resources, `edges`, `routes`, `notes`, the last `diff` and `lastSync`. `GET /aws?path=<project>&env=<name>` returns the environment list and one environment with `ageDays` and `stale`; `POST /aws/env` adds or edits an environment and `DELETE /aws/env` removes one. A job started with `aws: <env>` saves the last ` ```aws-snapshot ` block of its answer when it ends. `POST /aws/snapshot` (`job`, optional `env`) serves the `aws_snapshot` tool: the running job's project snapshot, without the diagram layout.
 

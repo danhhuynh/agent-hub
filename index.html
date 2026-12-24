@@ -181,6 +181,12 @@
   .dtabs { display:flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
   .dtabs button, .useg button { font:inherit; font-size:12.5px; padding:5px 12px; border:0; border-radius:7px; background:none; color:var(--mut); cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
   .dtabs button.on, .useg button.on { background:var(--elev); color:var(--fg); } .dtabs .ic { width:14px; height:14px; }
+  .ncard { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:16px; background:rgb(255 255 255/.02); padding:4px 10px 10px; min-width:0; }
+  .ncard .dph { padding:10px 4px 8px; } .ncard .dph button { min-width:0; padding:0; border:0; background:none; font:inherit; color:var(--fg); cursor:pointer; } .ncard .dph button:hover b { color:var(--acc); } .ncard .dph b { display:block; overflow:hidden; text-overflow:ellipsis; }
+  .nst { margin-left:auto; flex:none; font-size:11px; color:var(--dim); } .nst.err { color:var(--err); }
+  .nta { display:block; width:100%; min-height:150px; resize:vertical; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--fg); font:inherit; font-size:13px; line-height:1.55; } .nta::placeholder { color:var(--dim); } .nta:focus { outline:none; border-color:var(--acc); }
+  #noteSide .nta { flex:1; min-height:220px; resize:none; } #noteSide .nst { letter-spacing:0; text-transform:none; font-weight:400; }
+  #noteBtn.on { border-color:var(--acc); } #noteBtn.has::after { content:""; width:6px; height:6px; border-radius:50%; background:var(--acc); }
   .useg { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--panel); } .useg button { font-size:11.5px; padding:3px 9px; }
   .ugrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:16px; align-items:start; padding-top:18px; max-width:1180px; }
   .ucard { border:1px solid var(--line); border-radius:16px; background:rgb(255 255 255/.02); padding:16px 18px; display:flex; flex-direction:column; gap:16px; min-width:0; font-size:13px; }
@@ -802,7 +808,7 @@
         <span class="hero-mark" style="width:38px;height:38px;margin:0;border-radius:10px;box-shadow:none" data-icon="grid"></span>
         <div class="ct"><b>Dashboard</b><span class="sub" id="dSub">Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s</span></div>
         <span class="pill" id="dCount"></span>
-        <span class="dtabs" id="dTabs"><button data-t="board" data-icon="grid">Session</button><button data-t="usage" data-icon="chart" title="Token đã dùng và chi phí ước tính theo bảng giá API">Usage</button></span>
+        <span class="dtabs" id="dTabs"><button data-t="board" data-icon="grid">Session</button><button data-t="usage" data-icon="chart" title="Token đã dùng và chi phí ước tính theo bảng giá API">Usage</button><button data-t="notes" data-icon="edit" title="Note riêng của từng dự án">Note</button></span>
       </div>
       <div class="scroll"><div class="secs" id="dashBody"></div></div>
       <div class="life" id="dLife"></div>
@@ -827,10 +833,11 @@
         <span class="pill" id="pCount"></span>
         <button class="btn" id="workDone" hidden></button>
         <button class="icon-btn" id="workDel" data-icon="trash" title="Xoá đầu việc (session được giữ lại)" hidden></button>
+        <button class="btn" id="noteBtn" data-icon="edit" title="Note của dự án (cũng có ở Dashboard → Note)">Note</button>
         <button class="btn" id="awsBtn" data-icon="cloud" title="Hạ tầng AWS của project (snapshot lưu local)">AWS</button>
         <span class="vtog" id="vtog"><button class="icon-btn" data-v="map" title="Sơ đồ nhánh: các session nối với nhau qua fork" data-icon="fork"></button><button class="icon-btn" data-v="grid" title="Dạng lưới" data-icon="grid"></button><button class="icon-btn" data-v="list" title="Dạng danh sách" data-icon="list"></button></span>
       </div>
-      <div class="dbody" id="projBody"><div class="scroll"><div class="secs" id="sgrid"></div></div><aside class="wside" id="workSide" hidden></aside></div>
+      <div class="dbody" id="projBody"><div class="scroll"><div class="secs" id="sgrid"></div></div><aside class="wside" id="workSide" hidden></aside><aside class="wside" id="noteSide" hidden></aside></div>
     </section>
 
     <section class="view" id="aws" hidden>
@@ -1323,7 +1330,7 @@ function renderGrid() {
   $('#awsBtn').hidden = !!gen || !!view.work;
   $('#workBack').hidden = !view.work; $('#workBack').innerHTML = I('back'); $('#workBack').title = `Về ${nameOf(path)}`;
   $('#workDone').hidden = $('#workDel').hidden = !w; if (w) $('#workDone').innerHTML = w.done ? 'Mở lại' : `${I('check')}Đánh dấu xong`;
-  renderSide(w);
+  renderSide(w); renderNoteSide();
   $('#pAv').innerHTML = view.work ? I('work') : gen ? I('globe') : esc(nameOf(path)[0].toUpperCase()); $('#pAv').style.setProperty('--h', gen ? 210 : hue(nameOf(path)));
   $('#pPath').innerHTML = view.work ? `${esc(nameOf(path))}${brTag(path)}` : esc(path.replace(/^\/Users\/[^/]+/, '~')) + brTag(path);
   const live = projJobs(path).filter(j => (j.jobId || j.shells?.length) && (!j.sid || !list?.some(s => s.id === j.sid))).reverse();
@@ -1485,11 +1492,46 @@ function renderLife() {
   $('#dLife').title = '30 năm từ 21/12/2026 đến 21/12/2056';
   $('#dLife').innerHTML = `<span>30 năm · ngày <b>${(passed + 1).toLocaleString('vi')}</b>/${total.toLocaleString('vi')} · đã qua <b>${passed.toLocaleString('vi')}</b> · còn <b>${(total - passed).toLocaleString('vi')}</b> ngày</span>`;
 }
+const pnotes = {}, NOTE_MAX = 20000;
+const noteStat = n => n?.err ? `Chưa lưu: ${n.err}` : n?.dirty ? 'Đang lưu…' : n?.text ? `Đã lưu · ${ago(n.updated)}` : '';
+const noteBox = p => `<textarea class="nta" data-note="${esc(p)}" maxlength="${NOTE_MAX}" placeholder="Ghi note cho dự án này…" aria-label="Note của ${esc(nameOf(p))}"></textarea>`;
+const syncNotes = () => { document.querySelectorAll('[data-note]').forEach(t => { const v = pnotes[t.dataset.note]?.text || ''; if (t.value !== v) t.value = v; });
+  document.querySelectorAll('[data-nst]').forEach(e => { const n = pnotes[e.dataset.nst]; e.textContent = noteStat(n); e.classList.toggle('err', !!n?.err); }); };
+const loadNotes = () => api('/notes').then(d => { for (const [p, n] of Object.entries(d)) if (!pnotes[p]?.dirty && n.updated > (pnotes[p]?.updated || 0)) pnotes[p] = n; render(); }).catch(() => {});
+async function saveNote(p) {
+  const n = pnotes[p]; clearTimeout(n.timer); if (n.saving || !n.dirty) return;
+  const text = n.text; n.saving = true;
+  try { n.updated = (await api('/notes', 'POST', { path: p, text })).updated; n.err = ''; n.dirty = n.text !== text; }
+  catch (e) { n.err = e.message; }
+  n.saving = false; syncNotes();
+  if (n.dirty) n.timer = setTimeout(saveNote, n.err ? 5000 : 0, p);
+}
+document.addEventListener('input', e => { const p = e.target.dataset?.note; if (!p) return;
+  const n = pnotes[p] ||= { updated: 0 }; n.text = e.target.value; n.dirty = true; clearTimeout(n.timer); n.timer = setTimeout(saveNote, 600, p); render(); });
+addEventListener('pagehide', () => { for (const [path, n] of Object.entries(pnotes)) if (n.dirty) fetch('/notes', { method: 'POST', keepalive: true, body: JSON.stringify({ path, text: n.text }) }); });
+function renderNotes() {
+  const el = $('#dashBody'), key = JSON.stringify(projects.map(p => [p.path, p.name]));
+  $('#dCount').textContent = `${projects.filter(p => pnotes[p.path]?.text?.trim()).length}/${projects.length} dự án có note`;
+  if (el.firstElementChild?.dataset.key !== key) {
+    el.innerHTML = `<div class="dboard">${projects.map(p => `<section class="ncard"><div class="dph"><button data-np="${esc(p.path)}" title="Mở dự án"><b>${esc(p.name)}</b></button><span class="nst" data-nst="${esc(p.path)}"></span></div>${noteBox(p.path)}</section>`).join('')}</div>`;
+    el.firstElementChild.dataset.key = key;
+  }
+  syncNotes();
+}
+function renderNoteSide() {
+  const el = $('#noteSide'), p = view.path, on = localStorage.noteOpen === '1';
+  $('#noteBtn').hidden = !!view.work; el.hidden = !!view.work || !on;
+  $('#noteBtn').classList.toggle('on', on); $('#noteBtn').classList.toggle('has', !!pnotes[p]?.text?.trim()); $('#noteBtn').setAttribute('aria-expanded', on);
+  if (el.hidden) return;
+  if (el.dataset.p !== p) { el.dataset.p = p; el.innerHTML = `<h4>${I('edit')}Note<span class="nst" data-nst="${esc(p)}"></span></h4>${noteBox(p)}`; }
+  syncNotes();
+}
 function renderDash() {
   renderLife();
   $('#dTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === dashTab));
-  $('#dSub').textContent = dashTab === 'usage' ? 'Token và chi phí ước tính · 5 giờ và 7 ngày qua · tự cập nhật mỗi phút' : 'Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s';
+  $('#dSub').textContent = dashTab === 'notes' ? 'Note riêng của từng dự án · tự lưu khi gõ' : dashTab === 'usage' ? 'Token và chi phí ước tính · 5 giờ và 7 ngày qua · tự cập nhật mỗi phút' : 'Session hoạt động trong 60 phút qua · tự cập nhật mỗi 10s';
   $('#dCount').hidden = dashTab === 'usage';
+  if (dashTab === 'notes') return renderNotes();
   if (dashTab === 'usage') return $('#dashBody').innerHTML = usageHtml();
   if (!active) return $('#dashBody').innerHTML = '<div class="loading">Đang tải…</div>';
   const groups = {};
@@ -1506,7 +1548,8 @@ function renderDash() {
         ${f.project ? '' : '<span class="ext">ngoài Hub</span>'}<span class="path" title="${esc(f.project || f.cwd || '')}"><bdi>${esc((f.project || f.cwd || '').replace(/^\/Users\/[^/]+/, '~'))}</bdi></span></div>
         <div class="drows">${ix.map(i => { const t = dashTiles[i]; return tileHtml(t, groupOf(t) === 'running' ? 'running' : 'active', `data-d="${i}" ${t.project ? '' : 'disabled'}`); }).join('')}</div></section>`; }).join('')}</div>`);
 }
-let dashTab = localStorage.dashTab === 'usage' ? 'usage' : 'board', usageWin = localStorage.usageWin === 'h5' ? 'h5' : 'week', usageBy = localStorage.usageBy === 'proj' ? 'proj' : 'sess', usage = null;
+const DASH_TABS = ['board', 'usage', 'notes'];
+let dashTab = DASH_TABS.includes(localStorage.dashTab) ? localStorage.dashTab : 'board', usageWin = localStorage.usageWin === 'h5' ? 'h5' : 'week', usageBy = localStorage.usageBy === 'proj' ? 'proj' : 'sess', usage = null;
 const loadUsage = () => dashTab === 'usage' && api('/usage').then(d => { usage = d; render(); }).catch(e => { usage = { error: e.message }; render(); });
 const tok = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n);
 const usd = (r, n = r.cost) => `$${n.toFixed(2)}${r.unpriced ? '*' : ''}`;
@@ -1579,17 +1622,17 @@ setInterval(() => {
   if (view.name === 'dash' || view.name === 'site') loadActive();
   if (view.name === 'dash') loadUsage();
   if (view.name === 'site') loadToday();
-  loadRecent();
+  loadRecent(); loadNotes();
   api('/projects').then(d => { projects = d; render(); }).catch(() => {});
 }, 10000);
 
-const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return dashTab === 'usage' ? '#/dash/usage' : '#/dash'; if (v.name === 'site') return '#/dash/site';
+const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return dashTab === 'board' ? '#/dash' : `#/dash/${dashTab}`; if (v.name === 'site') return '#/dash/site';
   return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.name === 'aws' ? '/aws' : v.work ? `/w/${v.work}` : v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
 function fromHash() {
   const [, p, sid, work, aws] = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([\w-]+)|\/w\/([\w-]+)|\/(aws))?/) || [];
   const path = p && decodeURIComponent(p);
-  if (location.hash === '#/dash' || location.hash === '#/dash/usage') { dashTab = location.hash === '#/dash/usage' ? 'usage' : 'board'; return { name: 'dash' }; }
   if (location.hash === '#/dash/site') return { name: 'site' };
+  const tab = location.hash.match(/^#\/dash(?:\/(\w+))?$/); if (tab) { dashTab = DASH_TABS.includes(tab[1]) ? tab[1] : 'board'; return { name: 'dash' }; }
   if (!projects.some(x => x.path === path)) return { name: 'home' };
   if (aws) return { name: 'aws', path };
   return sid ? { name: 'detail', job: findJob(path, sid) || newJob(path, sid) } : { name: 'project', path, ...(work && { work }) };
@@ -1693,6 +1736,7 @@ $('#nightBtn').onclick = () => { site?.toggleNight(); nightLabel(); };
 $('#weatherSel').onchange = e => { site?.setWeather(e.target.value); if (site) weatherLabel(site.weatherState()); };
 $('#dTabs').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t || t === dashTab) return; dashTab = localStorage.dashTab = t; history.replaceState(null, '', hashOf(view)); render(); loadUsage(); };
 $('#dashBody').onclick = e => {
+  const np = e.target.closest('[data-np]')?.dataset.np; if (np) return go({ name: 'project', path: np });
   const uw = e.target.closest('[data-uw]')?.dataset.uw; if (uw) { usageWin = localStorage.usageWin = uw; return render(); }
   const ub = e.target.closest('[data-ub]')?.dataset.ub; if (ub) { usageBy = localStorage.usageBy = ub; return render(); }
   const u = usage?.[usageWin]?.sessions?.[e.target.closest('.t[data-u]')?.dataset.u];
@@ -1707,6 +1751,7 @@ $('#slist').onclick = e => {
 const goWork = (path, w) => go({ name: 'project', path, ...(w && { work: w.id }) });
 $('#backBtn').onclick = () => goWork(view.job.path, workOf(view.job));
 $('#dSid').onclick = e => { if (e.target.closest('[data-w]')) goWork(view.job.path, workOf(view.job)); };
+$('#noteBtn').onclick = () => { const on = localStorage.noteOpen !== '1'; localStorage.noteOpen = on ? '1' : '0'; render(); if (on) $('#noteSide .nta').focus(); };
 $('#awsBtn').onclick = () => go({ name: 'aws', path: view.path });
 $('#awsBack').onclick = () => go({ name: 'project', path: view.path });
 $('#dTitle').onclick = () => { const j = view.job; if (j?.sid) inlineEdit($('#dTitle'), j.title, async t => { const r = await api('/title', 'POST', { sid: j.sid, title: t }); setTitle(j, r.title); }); };
@@ -2232,6 +2277,6 @@ function onMsg(j, m) {
 }
 
 loadTemplates();
-api('/projects').then(async d => { projects = d; await restoreJobs().catch(() => {}); go(fromHash(), false); setPrompt(store.get('draft') || ''); loadRecent(); });
+api('/projects').then(async d => { projects = d; await restoreJobs().catch(() => {}); go(fromHash(), false); setPrompt(store.get('draft') || ''); loadRecent(); loadNotes(); });
 </script>
 <script type="module" src="/noel.js"></script></body></html>
