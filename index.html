@@ -768,8 +768,8 @@
     .bmeta { @apply mt-auto flex items-center gap-2 text-xs; color:var(--dim); }
     .bcard.add { @apply items-center justify-center border-dashed border-white/15 bg-white/[.02] text-sm font-medium; color:var(--dim); }
     .bcard.add:hover { color:var(--acc); border-color:rgb(232 130 92/.5); } .bcard.add .ic { width:20px; height:20px; }
-    .scene-bg { position:fixed; inset:0; z-index:-2; pointer-events:none; opacity:0; transition:opacity .4s; }
-    body.scene .scene-bg { opacity:1; background:url(/vendor/forest.webp) center / cover; }
+    .scene-bg { position:fixed; inset:0; z-index:-2; pointer-events:none; opacity:0; background:center / cover; transition:opacity .4s, background-image 1.5s; }
+    body.scene .scene-bg { opacity:1; }
     body.scene {
       --mut:#cbd8de; --dim:#a9bcc5; --line:rgb(255 255 255/.12); --line2:rgb(255 255 255/.24);
       --panel:rgb(4 18 26/.34); --elev:rgb(255 255 255/.10); --hover:rgb(255 255 255/.10); --glass:rgb(4 18 26/.40); --pop:rgb(8 26 36/.86);
@@ -1659,6 +1659,17 @@ function fromHash() {
 }
 addEventListener('popstate', () => go(fromHash(), false));
 
+const BGS = ['foggy-pine', 'boathouse', 'dark-woods', 'winter-cabin', 'misty-peak', 'foggy-hills', 'cloud-sea'], BG_EVERY = 36e5;
+let bgOn = '';
+function rotateBg() {
+  const n = BGS[Math.floor(Date.now() / BG_EVERY) % BGS.length];
+  if (n === bgOn || !document.body.classList.contains('scene')) return;
+  bgOn = n;
+  const im = Object.assign(new Image(), { src: `/vendor/bg/${n}.webp` });
+  im.decode().then(() => { if (bgOn === n) $('.scene-bg').style.backgroundImage = `url(${im.src})`; }, () => { if (bgOn === n) bgOn = ''; });
+}
+setInterval(rotateBg, 3e4);
+
 function go(v, push = true) {
   if ($('#peekDlg').open) $('#peekDlg').close();
   if (v.job !== view?.job) { closeFile(); forkDraft = null; }
@@ -1670,7 +1681,7 @@ function go(v, push = true) {
   $('#dash').hidden = v.name !== 'dash'; $('#dashBtn').classList.toggle('on', v.name === 'dash'); $('#newBtn').classList.toggle('on', v.name === 'home');
   $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
   $('#aws').hidden = v.name !== 'aws';
-  document.body.classList.toggle('scene', v.name === 'project' || v.name === 'detail');
+  document.body.classList.toggle('scene', v.name === 'project' || v.name === 'detail'); rotateBg();
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site' || v.name === 'aws';
   if (v.name === 'aws') { $('#awsBack').innerHTML = `${I('back')}${esc(nameOf(v.path))}`; awsMod().then(m => view === v && m.mount($('#awsBody'), { path: v.path, api, esc, I,
     sync: (env, prompt) => { const nj = newJob(v.path, null, `Đồng bộ AWS · ${env}`); nj.aws = env; go({ name: 'detail', job: nj }); run(nj, prompt); } })); }

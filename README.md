@@ -139,7 +139,7 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | `noel.js` | Snow, string lights, Santa hat and sleigh over the hub UI (not the site view) |
 | `site-weather.js`, `site-rain.js` | Weather logic with no rendering; rain, puddles, leaves and lightning |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is nothing to install |
-| `vendor/forest.webp` | Misty forest behind the project, work item and session pages. Colour-graded from [Foggy pine](https://commons.wikimedia.org/wiki/File:Foggy_pine_(Unsplash).jpg) by Vadim Sherbakov (CC0) |
+| `vendor/bg/*.webp` | Misty landscapes behind the project, work item and session pages, switching every hour. Colour-graded from CC0 photos: [Foggy pine](https://commons.wikimedia.org/wiki/File:Foggy_pine_(Unsplash).jpg) by Vadim Sherbakov, [Boathouse on a mountain lake](https://commons.wikimedia.org/wiki/File:Boathouse_on_a_mountain_lake_(Unsplash).jpg) by Luca Bravo, [Foggy woodlands](https://commons.wikimedia.org/wiki/File:Foggy_woodlands_(Unsplash).jpg) by Roksolana Zasiadko, [Winter cabin in California](https://commons.wikimedia.org/wiki/File:Winter_cabin_in_California_(Unsplash_LPS_zk5MsqA).jpg) by Yunxi Shi, [Misty tips](https://commons.wikimedia.org/wiki/File:Misty_tips_(Unsplash).jpg) by Steve Halama, [Foggy Hills](https://commons.wikimedia.org/wiki/File:Foggy_Hills_(Unsplash).jpg) by Tobias Tullius, [Rolling Fog](https://commons.wikimedia.org/wiki/File:Rolling_Fog_(Unsplash).jpg) by Medena Rosa |
 
 Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `works.json`, `notes.json`, `uploads/`, `workspace/`, `aws-infra/`.
 
