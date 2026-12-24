@@ -781,8 +781,14 @@
     body.scene .composer { background:rgb(4 18 26/.50); }
     body.scene .wside { background:rgb(4 18 26/.42); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
     body.scene .sech { color:var(--mut); }
+    body.scene #detail { background:rgb(4 18 26/.50); }
+    body.scene .fside { background:rgb(4 18 26/.42); }
+    body.scene :is(.steps, .tool details) { background:rgb(4 18 26/.40); }
+    body.scene :is(.ai pre, .cbw, .shell, .sho, .perm pre, .tres) { background:rgb(2 10 15/.55); }
+    body.scene .cbw pre.cb { background:none; }
   @media (max-width:760px) {
     .app { @apply gap-2 p-2; }
+    body.scene .fside { background:#071c26; }
     .sgrid:not(.list) .tile.running, .sgrid:not(.list) .tile.st-wait { grid-column:auto; }
     .bento { @apply grid-cols-2; } .bcard.wide { @apply col-span-2; }
   }
@@ -1664,7 +1670,7 @@ function go(v, push = true) {
   $('#dash').hidden = v.name !== 'dash'; $('#dashBtn').classList.toggle('on', v.name === 'dash'); $('#newBtn').classList.toggle('on', v.name === 'home');
   $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
   $('#aws').hidden = v.name !== 'aws';
-  document.body.classList.toggle('scene', v.name === 'project');
+  document.body.classList.toggle('scene', v.name === 'project' || v.name === 'detail');
   $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site' || v.name === 'aws';
   if (v.name === 'aws') { $('#awsBack').innerHTML = `${I('back')}${esc(nameOf(v.path))}`; awsMod().then(m => view === v && m.mount($('#awsBody'), { path: v.path, api, esc, I,
     sync: (env, prompt) => { const nj = newJob(v.path, null, `Đồng bộ AWS · ${env}`); nj.aws = env; go({ name: 'detail', job: nj }); run(nj, prompt); } })); }
