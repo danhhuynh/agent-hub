@@ -139,6 +139,7 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | `noel.js` | Snow, string lights, Santa hat and sleigh over the hub UI (not the site view) |
 | `site-weather.js`, `site-rain.js` | Weather logic with no rendering; rain, puddles, leaves and lightning |
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is nothing to install |
+| `vendor/forest.webp` | Misty forest behind the project and work item pages. Colour-graded from [Foggy pine](https://commons.wikimedia.org/wiki/File:Foggy_pine_(Unsplash).jpg) by Vadim Sherbakov (CC0) |
 
 Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `works.json`, `notes.json`, `uploads/`, `workspace/`, `aws-infra/`.
 

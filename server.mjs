@@ -415,7 +415,7 @@ const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': [
   '/site-critters.js': ['site-critters.js', 'text/javascript'], '/aws.js': ['aws.js', 'text/javascript'], '/aws-map.js': ['aws-map.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
   '/site-weather.js': ['site-weather.js', 'text/javascript'], '/site-rain.js': ['site-rain.js', 'text/javascript'], '/noel.js': ['noel.js', 'text/javascript'],
-  '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'] };
+  '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'], '/vendor/forest.webp': ['vendor/forest.webp', 'image/webp'] };
 
 const handle = async (req, res) => {
   const url = new URL(req.url, 'http://x'), q = Object.fromEntries(url.searchParams);
@@ -425,7 +425,7 @@ const handle = async (req, res) => {
   if (route === 'GET /') return res.end(readFileSync(new URL('./index.html', import.meta.url)));
   if (req.method === 'GET' && STATIC[url.pathname]) {
     const [f, t] = STATIC[url.pathname];
-    res.writeHead(200, { 'Content-Type': `${t}; charset=utf-8`, 'Cache-Control': f.startsWith('vendor/') ? 'max-age=604800' : 'no-cache' });
+    res.writeHead(200, { 'Content-Type': t.startsWith('text/') ? `${t}; charset=utf-8` : t, 'Cache-Control': f.startsWith('vendor/') ? 'max-age=604800' : 'no-cache' });
     return res.end(readFileSync(new URL(`./${f}`, import.meta.url)));
   }
   if (route === 'GET /projects') return json(res, load().map(p => ({ ...p, branch: branchOf(p.path) })));
