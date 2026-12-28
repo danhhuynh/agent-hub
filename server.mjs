@@ -6,6 +6,7 @@ import { join, resolve, basename, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { loadWorks, worksOf, workOfSid, viewWork, createWork, joinWork, nameWork, pruneWork, deleteWork, moveSession, patchWork, workText, contextFor, stripCtx } from './works.mjs';
+import { TEMP_TTL, loadTemps, touchTemp, dropTemp, tempInfo } from './temps.mjs';
 
 const ROOT = process.env.ROOT || join(homedir(), 'Desktop');
 const PORT = process.env.PORT || 4777;
@@ -191,20 +192,20 @@ const syncTask = job => { if (!job.sid) return; const ts = loadTasks(), file = j
   saveTasks(ts); };
 const lastAsst = file => { try { return jl(slice(file, 256e3, true)).reverse().find(m => m.type === 'assistant' && !m.isSidechain)?.uuid; } catch {} };
 const listSessions = p => {
-  const d = sessDir(p), forks = loadForks(), names = loadTitles(); if (!existsSync(d)) return [];
+  const d = sessDir(p), forks = loadForks(), names = loadTitles(), temps = loadTemps(); if (!existsSync(d)) return [];
   return readdirSync(d).filter(f => f.endsWith('.jsonl')).map(f => { const id = basename(f, '.jsonl');
-    return { ...sessionInfo(join(d, f), names), ...forks[id], ...(names[id] && { title: names[id] }) }; })
+    return { ...sessionInfo(join(d, f), names), ...forks[id], ...(names[id] && { title: names[id] }), ...tempInfo(temps, id) }; })
     .sort((a, b) => b.updated - a.updated).slice(0, 200);
 };
 const activeSessions = mins => {
-  const base = join(homedir(), '.claude', 'projects'), since = Date.now() - mins * 60e3, hub = load(), names = loadTitles(), out = [];
+  const base = join(homedir(), '.claude', 'projects'), since = Date.now() - mins * 60e3, hub = load(), names = loadTitles(), temps = loadTemps(), out = [];
   for (const d of ls(base)) {
     let files; try { files = readdirSync(join(base, d)).filter(f => f.endsWith('.jsonl')); } catch { continue; }
     for (const f of files) {
       const file = join(base, d, f); if (statSync(file).mtimeMs < since) continue;
       const s = sessionInfo(file), proj = hub.find(p => sessDir(p.path) === join(base, d));
       if (s.cwd?.includes('/var/folders/')) continue;
-      out.push({ ...s, ...(names[s.id] && { title: names[s.id] }), project: proj?.path || null, name: proj?.name || basename(s.cwd || d) });
+      out.push({ ...s, ...(names[s.id] && { title: names[s.id] }), ...tempInfo(temps, s.id), project: proj?.path || null, name: proj?.name || basename(s.cwd || d) });
     }
   }
   return out.sort((a, b) => b.updated - a.updated);
@@ -256,7 +257,7 @@ const usageStats = async () => {
       else for (const s of ls(join(dir, f, 'subagents'))) if (s.endsWith('.jsonl')) files.push([join(dir, f, 'subagents', s), f]);
     }
     for (const [file, id] of files) {
-      if (statSync(file).mtimeMs < oldest) continue;
+      if (!(statSync(file, { throwIfNoEntry: false })?.mtimeMs >= oldest)) continue;
       const u = await usageOf(file), hits = u.msgs.filter(m => m.ts >= oldest); if (!hits.length) continue;
       const k = `${d}/${id}`, s = sess.get(k) || { id, dir, msgs: [] }; s.cwd ||= file.includes('/subagents/') ? undefined : u.cwd;
       s.msgs.push(...hits); sess.set(k, s);
@@ -322,7 +323,7 @@ const UP = new URL('./uploads', import.meta.url).pathname;
 const pruneUploads = () => { let ds = []; try { ds = readdirSync(UP); } catch {}
   for (const d of ds) try { if (Date.now() - statSync(join(UP, d)).mtimeMs > 7 * 864e5) rmSync(join(UP, d), { recursive: true, force: true }); } catch {} };
 pruneUploads(); setInterval(pruneUploads, 864e5).unref();
-const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link, aws, work }) => {
+const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images, files, dirs, task, link, aws, work, temp }) => {
   const imgs = (Array.isArray(images) ? images : []).filter(i => IMG.test(i?.media_type) && typeof i.data === 'string').slice(0, 10);
   const id = randomUUID();
   const fl = (Array.isArray(files) ? files : []).filter(f => typeof f?.name === 'string' && typeof f.data === 'string').slice(0, 10);
@@ -332,7 +333,8 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
     ps.push(...fl.map(f => { const p = join(d, basename(f.name).replace(/^\.+/, '') || 'file'); writeFileSync(p, Buffer.from(f.data, 'base64')); return p; })); }
   if (ps.length) prompt = [prompt.trim(), `<attached-files>\n${ps.join('\n')}\n</attached-files>`].filter(Boolean).join('\n\n');
   link = !resume && /^[\w-]+$/.test(link || '') ? link : null;
-  const joined = workOfSid(resume || link), own = !resume && typeof work === 'string' && work ? work : null;
+  temp = resume ? loadTemps()[resume] && resume : temp === true ? randomUUID() : null;
+  const joined = workOfSid(resume || link), own = !resume && !temp && typeof work === 'string' && work ? work : null;
   const wk = joined || own && (loadWorks()[own]?.path === path ? loadWorks()[own] : createWork(path, task?.plan || noSh(prompt)));
   const ctx = wk && !prompt.startsWith('/') ? contextFor(wk.id, fork ? null : resume, loadTitles()) : null;
   const sent = ctx ? [prompt.trim(), ctx.text].filter(Boolean).join('\n\n') : prompt;
@@ -342,6 +344,7 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
     '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome', ...(tools.length ? ['--allowedTools', ...tools] : [])];
   if (fl.length || ds.length) args.push('--add-dir', ...ds, ...(fl.length ? [join(UP, id)] : []));
   if (resume) args.push('--resume', resume);
+  else if (temp) args.push('--session-id', temp);
   fork = !!(fork && resume); at = /^[\w-]+$/.test(at || '') ? at : null;
   if (fork) args.push('--fork-session', ...(at ? ['--resume-session-at', at] : []));
   task = fork && /^[\w-]+$/.test(task?.root || '') && (Number.isInteger(task.step) && task.step > 0 || task.close === true) ? { root: task.root, ...(task.close === true ? { close: true } : { step: task.step }) }
@@ -350,10 +353,11 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   if (/^[\w.-]+$/.test(model || '')) args.push('--model', model);
   if (['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) args.push('--effort', effort);
   if (!imgs.length) args.push('--', sent);
+  if (temp) touchTemp(temp, path, fl.length ? id : null);
   const child = spawn('claude', args, { cwd: path, stdio: [imgs.length ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, AGENT_HUB: '1' } });
   if (imgs.length) child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content: [
     ...(sent.trim() ? [{ type: 'text', text: sent }] : []), ...imgs.map(({ media_type, data }) => ({ type: 'image', source: { type: 'base64', media_type, data } }))] } }) + '\n');
-  const job = { id, path, prompt, fresh: !resume || fork, sid: fork ? null : resume || null, aws, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, work: wk ? { id: wk.id, rev: ctx?.rev } : null, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
+  const job = { id, path, prompt, temp, fresh: !temp && (!resume || fork), sid: fork ? null : resume || null, aws, fork: fork ? { parent: resume, base: at || lastAsst(join(sessDir(path), `${resume}.jsonl`)) } : link && { parent: link, link: true }, task, work: wk ? { id: wk.id, rev: ctx?.rev } : null, status: 'running', started: Date.now(), events: [], subs: new Set(), child };
   jobs.set(id, job);
   let buf = '';
   child.stdout.on('data', d => { buf += d; const ls = buf.split('\n'); buf = ls.pop();
@@ -368,6 +372,7 @@ const finish = (job, code) => {
   try { syncTask(job); } catch (e) { emit(job, { type: 'stderr', text: `task sync: ${e.message}` }); }
   if (job.aws && !job.stopped) emit(job, syncAws(job));
   if (job.work) pruneWork(job.work.id);
+  if (job.temp) touchTemp(job.temp);
   job.status = job.stopped ? 'stopped' : code ? 'error' : 'done'; job.ended = Date.now();
   emit(job, { type: 'exit', code, stopped: !!job.stopped });
   job.subs.forEach(r => r.end()); job.subs.clear();
@@ -404,8 +409,21 @@ const listSkills = () => {
   out.delete('synced');
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 };
-const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent: j.fork?.parent, link: j.fork?.link, work: j.work?.id, prompt: j.prompt, status: j.status, started: j.started, n: j.events.length,
+const jobView = j => ({ id: j.id, kind: j.kind, path: j.path, sid: j.sid, parent: j.fork?.parent, link: j.fork?.link, work: j.work?.id, temp: !!j.temp, prompt: j.prompt, status: j.status, started: j.started, n: j.events.length,
   waiting: [...perms.values()].filter(p => p.job === j).length });
+
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
+const purgeTemp = (sid, t) => {
+  const dir = sessDir(t.path);
+  for (const f of [join(dir, `${sid}.jsonl`), join(dir, sid), join(CH, 'session-env', sid), join(CH, 'file-history', sid), ...t.uploads.filter(u => UUID.test(u)).map(u => join(UP, u))]) rmSync(f, { recursive: true, force: true });
+  for (const [id, j] of jobs) if (j.temp === sid) jobs.delete(id);
+  const { [sid]: named, ...names } = loadTitles(); if (named) writeFileSync(TITLES, JSON.stringify(names, null, 1));
+  dropTemp(sid);
+};
+const purgeTemps = () => { for (const [sid, t] of Object.entries(loadTemps())) {
+  if (!UUID.test(sid) || Date.now() < t.at + TEMP_TTL || [...jobs.values()].some(j => j.temp === sid && j.status === 'running')) continue;
+  try { purgeTemp(sid, t); } catch (e) { console.error(`Không xoá được chat tạm ${sid}: ${e.message}`); } } };
+purgeTemps(); setInterval(purgeTemps, 30e3).unref();
 
 const body = req => new Promise(r => { let s = ''; req.on('data', c => s += c).on('end', () => { try { r(JSON.parse(s || '{}')); } catch { r({}); } }); });
 const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
@@ -530,6 +548,8 @@ const handle = async (req, res) => {
     if (!load().some(p => p.path === b.path) || (!b.prompt?.trim() && !b.images?.length && !b.files?.length && !b.dirs?.length)) return json(res, { error: 'bad project/prompt' }, 400);
     b.prompt = String(b.prompt || '');
     if (b.resume && !b.fork && [...jobs.values()].some(j => j.sid === b.resume && j.status === 'running' && !j.resulted)) return json(res, { error: 'Session này đang chạy' }, 409);
+    const temps = loadTemps();
+    if (b.temp ? b.task || b.link || b.fork : temps[b.link] || b.fork && temps[b.resume]) return json(res, { error: 'Chat tạm không tách nhánh hay chạy task được' }, 400);
     return json(res, jobView(startJob(b)));
   }
   if (route === 'POST /sh') {
