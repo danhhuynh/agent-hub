@@ -6,6 +6,7 @@ import { join, resolve, basename, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { loadWorks, worksOf, workOfSid, viewWork, createWork, joinWork, nameWork, pruneWork, deleteWork, moveSession, patchWork, workText, contextFor, stripCtx } from './works.mjs';
+import { monitorView, monitorCount, monitorSet, monitorLogin } from './monitor.mjs';
 import { TEMP_TTL, loadTemps, touchTemp, dropTemp, tempInfo } from './temps.mjs';
 
 const ROOT = process.env.ROOT || join(homedir(), 'Desktop');
@@ -163,6 +164,7 @@ const syncAws = job => { const text = [...job.events].reverse().find(m => m.type
   saveAws(job.path, envs);
   const sum = c => `+${c.added.length} −${c.removed.length} ~${c.changed.length}`;
   return { type: 'aws_sync', ok: true, text: `Đã lưu snapshot AWS môi trường ${job.aws}: ${Object.values(resources).reduce((n, l) => n + l.length, 0)} tài nguyên, ${routes.length} luồng request · ${diff ? `so với lần trước: tài nguyên ${sum(diff.resources)}, luồng ${sum(diff.routes)}` : 'lần đồng bộ đầu tiên'}` }; };
+const awsProfiles = p => { const v = awsView(p); return [v.data?.meta.profile, ...v.envs.map(e => e.profile)].filter(Boolean); };
 const awsEnvInput = b => { const name = String(b.name || '').trim().toLowerCase(), branch = String(b.branch || '').trim();
   if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(name)) return { error: 'Tên môi trường chỉ gồm a-z, 0-9, dấu gạch (tối đa 31 ký tự)' };
   if (branch && !/^[\w./-]{1,100}$/.test(branch)) return { error: 'Tên nhánh không hợp lệ' };
@@ -431,7 +433,7 @@ const json = (res, data, code = 200) => { res.writeHead(code, { 'Content-Type': 
 const BGS = ['foggy-pine', 'boathouse', 'dark-woods', 'winter-cabin', 'misty-peak', 'foggy-hills', 'cloud-sea'];
 const STATIC = { '/site.js': ['site.js', 'text/javascript'], '/site-board.js': ['site-board.js', 'text/javascript'], '/site-town.js': ['site-town.js', 'text/javascript'], '/site-actions.js': ['site-actions.js', 'text/javascript'],
   '/site-rig.js': ['site-rig.js', 'text/javascript'], '/site-garden.js': ['site-garden.js', 'text/javascript'],
-  '/site-critters.js': ['site-critters.js', 'text/javascript'], '/aws.js': ['aws.js', 'text/javascript'], '/aws-map.js': ['aws-map.js', 'text/javascript'],
+  '/site-critters.js': ['site-critters.js', 'text/javascript'], '/aws.js': ['aws.js', 'text/javascript'], '/aws-map.js': ['aws-map.js', 'text/javascript'], '/monitor.js': ['monitor.js', 'text/javascript'],
   '/site-road.js': ['site-road.js', 'text/javascript'], '/site-street.js': ['site-street.js', 'text/javascript'],
   '/site-weather.js': ['site-weather.js', 'text/javascript'], '/site-rain.js': ['site-rain.js', 'text/javascript'], '/noel.js': ['noel.js', 'text/javascript'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript'], 
@@ -491,10 +493,12 @@ const handle = async (req, res) => {
     if (!s || !['todo', 'doing', 'done'].includes(b.status)) return json(res, { error: 'Không tìm thấy bước' }, 404);
     s.status = b.status; saveTasks(ts); return json(res, { root: b.root, ...ts[b.root] });
   }
-  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /works' || route === 'GET /aws' || route === 'GET /models') {
+  if (route === 'GET /sessions' || route === 'GET /session' || route === 'GET /context' || route === 'GET /tasks' || route === 'GET /works' || route === 'GET /aws' || route === 'GET /models' || route === 'GET /monitor' || route === 'GET /monitor/count') {
     if (!load().some(p => p.path === q.path)) return json(res, { error: 'unknown project' }, 400);
     if (route === 'GET /aws') return json(res, awsView(q.path, q.env));
     if (route === 'GET /models') return json(res, await modelIds(q.path));
+    if (route === 'GET /monitor') return json(res, await monitorView(q.path, awsProfiles(q.path), q.fresh === '1'));
+    if (route === 'GET /monitor/count') try { return json(res, { n: await monitorCount(q.path, awsProfiles(q.path)) }); } catch (e) { return json(res, { n: 0, code: e.code }); }
     if (route === 'GET /sessions') return json(res, listSessions(q.path));
     if (route === 'GET /works') return json(res, worksOf(q.path));
     if (route === 'GET /tasks') return json(res, Object.entries(loadTasks()).filter(([, t]) => t.path === q.path).map(([root, t]) => ({ root, ...t })));
@@ -510,6 +514,12 @@ const handle = async (req, res) => {
     if (!load().some(p => p.path === b.path) || !/^[\w-]+$/.test(b.sid || '') || !existsSync(join(sessDir(b.path), `${b.sid}.jsonl`))) return json(res, { error: 'Không tìm thấy session' }, 400);
     const r = moveSession(b.path, b.sid, b.to || null, b.title); return json(res, r, r.error ? 404 : 200); }
 
+  if (route === 'POST /monitor' || route === 'POST /monitor/login') {
+    const b = await body(req);
+    if (!load().some(p => p.path === b.path)) return json(res, { error: 'unknown project' }, 400);
+    if (route === 'POST /monitor') { const r = monitorSet(b.path, b); return json(res, r, r.error ? 400 : 200); }
+    try { await monitorLogin(b.profile); return json(res, { ok: true }); } catch (e) { return json(res, { error: e.message }, 502); }
+  }
   if (route === 'POST /aws/env' || route === 'DELETE /aws/env') {
     const b = await body(req);
     if (!load().some(p => p.path === b.path)) return json(res, { error: 'unknown project' }, 400);

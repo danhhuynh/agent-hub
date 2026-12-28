@@ -494,6 +494,28 @@
   .am-drawer dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:0; } .am-drawer dt { color:#8b9bb4; } .am-drawer dd { margin:0; font:12px ui-monospace, monospace; word-break:break-all; }
   .aws-form { max-width:560px; } .aws-f { display:flex; flex-direction:column; gap:5px; font-size:13px; } .aws-f > span { color:var(--mut); font-weight:500; }
   .aws-quick { display:flex; gap:6px; } .aws-quick .chip { cursor:pointer; } .aws-quick .chip:hover { border-color:var(--line2); }
+  #monitor .secs { position:relative; padding-top:16px; } .mn-top { display:flex; flex-wrap:wrap; align-items:center; gap:10px; } .mn-top .sp { flex:1; } .mn-prof { max-width:280px; }
+  .mn-at { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums; } .mn-err { color:var(--err); } .mn-re.on .ic { animation:rot .8s linear infinite; } .mn-range button { flex:none; min-width:46px; }
+  .mn-pick { margin:14px 0 16px; padding:10px 14px; border:1px solid var(--line); border-radius:14px; background:var(--panel); } .mn-pick summary { display:flex; align-items:center; gap:7px; list-style:none; cursor:pointer; font-size:13px; color:var(--mut); }
+  .mn-pick summary::-webkit-details-marker, .mn-al summary::-webkit-details-marker { display:none; } .mn-pick summary .ic { width:14px; height:14px; transform:rotate(-90deg); transition:transform .15s; } .mn-pick[open] summary .ic { transform:none; } .mn-pick summary b { color:var(--fg); font-variant-numeric:tabular-nums; }
+  .mn-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:4px 14px; padding-top:10px; } .mn-list label { display:flex; align-items:center; gap:8px; min-width:0; padding:3px 0; font-size:13px; cursor:pointer; }
+  .mn-list input { flex:none; width:15px; height:15px; margin:0; accent-color:var(--acc); } .mn-list span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mn-list .off { color:var(--dim); } .mn-list small { font-size:11px; color:var(--dim); }
+  .mn-boxes { display:grid; grid-template-columns:repeat(auto-fill, minmax(256px, 1fr)); gap:14px; }
+  .mn-boxes > :is(.hint, .err) { grid-column:1 / -1; }
+  .mn-box { min-width:0; padding:16px; border:1px solid var(--line); border-radius:18px; background:var(--panel); box-shadow:inset 0 1px 0 rgb(255 255 255/.06); } .mn-box.hot { border-color:color-mix(in srgb, var(--warn) 55%, transparent); } .mn-box.off { border-style:dashed; }
+  .mn-box header { display:flex; align-items:center; gap:10px; } .mn-box header > .ic { flex:none; width:22px; height:22px; color:var(--mut); } .mn-box header div { flex:1; min-width:0; } .mn-box header b { display:block; font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mn-box header small { display:flex; align-items:center; gap:10px; margin-top:2px; font-size:12px; color:var(--dim); }
+  .mn-st { display:inline-flex; align-items:center; gap:6px; flex:none; font-size:11.5px; color:var(--mut); } .mn-st::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--ok); } .hot .mn-st { color:var(--warn); } .hot .mn-st::before { background:var(--warn); } .off .mn-st::before { background:var(--dim); }
+  .mn-gs { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:16px 0 12px; } .mn-g { display:flex; flex-direction:column; align-items:center; min-width:0; } .mn-g > svg:first-child { width:84px; height:84px; }
+  .mn-g circle { fill:none; stroke:var(--line2); stroke-width:6; } .mn-g .v { stroke:var(--run); stroke-linecap:round; transform:rotate(-90deg); transform-origin:center; } .mn-g.hot .v { stroke:var(--warn); } .mn-g text { fill:var(--fg); font:600 16px Inter, sans-serif; text-anchor:middle; font-variant-numeric:tabular-nums; }
+  .mn-g > b { margin-top:6px; font-size:12.5px; font-weight:600; } .mn-g > small { min-height:17px; font-size:11.5px; color:var(--dim); font-variant-numeric:tabular-nums; }
+  .mn-sp { display:block; width:100%; height:26px; margin-top:4px; cursor:crosshair; } .mn-sp polyline { fill:none; stroke:var(--run); stroke-width:1.5; stroke-linejoin:round; vector-effect:non-scaling-stroke; } .mn-sp polygon { fill:color-mix(in srgb, var(--run) 14%, transparent); } .mn-g.hot polyline { stroke:var(--warn); } .mn-g.hot polygon { fill:color-mix(in srgb, var(--warn) 14%, transparent); }
+  .mn-f { display:grid; grid-template-columns:30px minmax(0, 1fr) 76px; align-items:center; gap:8px; height:30px; font-size:12.5px; } .mn-f span { color:var(--mut); } .mn-f b { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; } .mn-f .mn-sp { height:20px; margin:0; }
+  .mn-tip { position:absolute; z-index:3; transform:translate(-50%, calc(-100% - 6px)); padding:4px 8px; border-radius:7px; background:#16171e; border:1px solid var(--line2); font-size:11.5px; white-space:nowrap; pointer-events:none; font-variant-numeric:tabular-nums; }
+  .mn-h { display:flex; align-items:baseline; gap:10px; margin:28px 0 10px; font-size:15px; } .mn-h .hint { margin:0; } .mn-row { display:flex; align-items:center; justify-content:flex-end; gap:8px; } .aws-empty .mn-row { justify-content:center; flex-wrap:wrap; }
+  .mn-sns { display:flex; flex-direction:column; gap:8px; } .mn-al { border:1px solid var(--line); border-radius:14px; background:var(--panel); } .mn-al.bad { border-color:color-mix(in srgb, var(--err) 40%, transparent); } .mn-al summary { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:12px 16px; list-style:none; cursor:pointer; font-size:13px; }
+  .mn-al summary .ic { flex:none; width:16px; height:16px; color:var(--ok); } .mn-al.bad summary .ic, .mn-al.bad .mn-s { color:var(--err); } .mn-al summary b { font-weight:600; overflow-wrap:anywhere; } .mn-s, .mn-x, .mn-al time { font-size:12px; color:var(--mut); } .mn-al time { margin-left:auto; font-variant-numeric:tabular-nums; }
+  .mn-new { padding:1px 7px; border-radius:999px; background:var(--acc); color:#1c0d06; font-size:11px; font-weight:600; } .mn-b { display:flex; flex-direction:column; gap:10px; padding:2px 16px 14px; } .mn-b p { margin:0; font-size:13px; } .mn-b .mn-why { color:var(--mut); overflow-wrap:anywhere; } .mn-tags { display:flex; flex-wrap:wrap; gap:6px; }
+  .mn-b textarea { resize:vertical; line-height:1.55; } #monBtn .badge { margin-left:2px; }
   .text { width:100%; font:13px var(--mono); padding:10px 12px; border:1px solid var(--line2); border-radius:10px; background:var(--bg); color:inherit; outline:0; }
   .text:focus { border-color:var(--acc); box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 15%, transparent); }
   #peekDlg { width:min(760px, calc(100vw - 32px)); overflow:visible; }
@@ -859,6 +881,7 @@
         <button class="icon-btn" id="workDel" data-icon="trash" title="Xoá đầu việc (session được giữ lại)" hidden></button>
         <button class="btn" id="noteBtn" data-icon="edit" title="Note của dự án (cũng có ở Dashboard → Note)">Note</button>
         <button class="btn" id="awsBtn" data-icon="cloud" title="Hạ tầng AWS của project (snapshot lưu local)">AWS</button>
+        <button class="btn" id="monBtn" title="EC2 và cảnh báo SNS của project, đọc trực tiếp bằng profile chỉ đọc"></button>
         <span class="vtog" id="vtog"><button class="icon-btn" data-v="map" title="Sơ đồ nhánh: các session nối với nhau qua fork" data-icon="fork"></button><button class="icon-btn" data-v="grid" title="Dạng lưới" data-icon="grid"></button><button class="icon-btn" data-v="list" title="Dạng danh sách" data-icon="list"></button></span>
       </div>
       <div class="dbody" id="projBody"><div class="scroll"><div class="secs" id="sgrid"></div></div><aside class="wside" id="workSide" hidden></aside><aside class="wside" id="noteSide" hidden></aside></div>
@@ -870,6 +893,14 @@
         <div class="ct"><b>Hạ tầng AWS</b><span class="sub">Snapshot lưu local trên máy này, không đưa lên git</span></div>
       </div>
       <div class="scroll"><div class="secs" id="awsBody"></div></div>
+    </section>
+
+    <section class="view" id="monitor" hidden>
+      <div class="chead">
+        <button class="crumb-back" id="monBack"></button>
+        <div class="ct"><b>Monitor</b><span class="sub">EC2 và cảnh báo SNS, đọc trực tiếp từ AWS bằng profile chỉ đọc</span></div>
+      </div>
+      <div class="scroll"><div class="secs" id="monBody"></div></div>
     </section>
 
     <section class="view" id="detail" hidden>
@@ -1040,6 +1071,8 @@ const ICONS = {
   bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
   warn: '<path d="M10.3 3.9 2.4 17.4A1.8 1.8 0 0 0 4 20.1h16a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5M12 17h.01"/>',
   cloud: '<path d="M17.5 19H8a5 5 0 1 1 1.4-9.8A6 6 0 0 1 21 11.5 3.8 3.8 0 0 1 17.5 19z"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
+  reload: '<path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/>',
   cone: '<path d="M10.2 3.6h3.6L19 20H5z"/><path d="M8 11h8M6.7 15.5h10.6M3 20h18"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
 };
@@ -1363,7 +1396,8 @@ function renderGrid() {
   if (!$('#pName').isContentEditable) $('#pName').textContent = view.work ? w?.title || 'Đầu việc' : nameOf(path);
   $('#pName').classList.toggle('ed', !!w); $('#pName').title = w ? 'Bấm để đổi tên' : '';
   const gen = projects.find(x => x.path === path)?.general;
-  $('#awsBtn').hidden = !!gen || !!view.work;
+  $('#awsBtn').hidden = $('#monBtn').hidden = !!gen || !!view.work;
+  const alertN = monCount[path]?.n; $('#monBtn').innerHTML = `${I('chart')}Monitor${alertN ? `<span class="badge" title="Cảnh báo SNS chưa xem">${alertN}</span>` : ''}`;
   $('#workBack').hidden = !view.work; $('#workBack').innerHTML = I('back'); $('#workBack').title = `Về ${nameOf(path)}`;
   $('#workDone').hidden = $('#workDel').hidden = !w; if (w) $('#workDone').innerHTML = w.done ? 'Mở lại' : `${I('check')}Đánh dấu xong`;
   renderSide(w); renderNoteSide();
@@ -1633,6 +1667,11 @@ function usageHtml() {
 let site = null;
 let awsM;
 const awsMod = () => awsM ? Promise.resolve(awsM) : import('/aws.js').then(m => awsM = m);
+let monM;
+const monMod = () => monM ? Promise.resolve(monM) : import('/monitor.js').then(m => monM = m);
+const monCount = {};
+const loadMonCount = path => { if (Date.now() - monCount[path]?.at < 60e3) return; monCount[path] = { ...monCount[path], at: Date.now() };
+  api(`/monitor/count?${qs({ path })}`).then(({ n }) => { monCount[path].n = n; render(); }).catch(() => {}); };
 const siteMod = () => site ? Promise.resolve(site) : import('/site.js').then(m => site = m);
 const nightLabel = () => { $('#nightBtn').textContent = site?.isNight() ? '🌙 Đêm' : '☀️ Ngày'; };
 function weatherLabel({ pick, kind }) {
@@ -1660,7 +1699,7 @@ let showOld = false;
 const groupOf = t => t.job ? (t.job.status === 'running' ? 'running' : Date.now() - t.updated < ACTIVE_MS ? 'active' : 'old')
   : Date.now() - t.updated < RUNNING_MS ? 'running' : Date.now() - t.updated < ACTIVE_MS ? 'active' : 'old';
 setInterval(() => {
-  if (view.name === 'project') loadSessions(view.path);
+  if (view.name === 'project') { loadSessions(view.path); loadMonCount(view.path); }
   if (view.name === 'dash' || view.name === 'site') loadActive();
   if (view.name === 'dash') loadUsage();
   if (view.name === 'site') loadToday();
@@ -1669,14 +1708,14 @@ setInterval(() => {
 }, 10000);
 
 const hashOf = v => { const p = v.path || v.job?.path; if (v.name === 'dash') return dashTab === 'board' ? '#/dash' : `#/dash/${dashTab}`; if (v.name === 'site') return '#/dash/site';
-  return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.name === 'aws' ? '/aws' : v.work ? `/w/${v.work}` : v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
+  return !p ? '#/' : `#/p/${encodeURIComponent(p)}${v.name === 'aws' || v.name === 'monitor' ? `/${v.name}` : v.work ? `/w/${v.work}` : v.job?.sid ? `/s/${v.job.sid}` : ''}`; };
 function fromHash() {
-  const [, p, sid, work, aws] = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([\w-]+)|\/w\/([\w-]+)|\/(aws))?/) || [];
+  const [, p, sid, work, page] = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([\w-]+)|\/w\/([\w-]+)|\/(aws|monitor))?/) || [];
   const path = p && decodeURIComponent(p);
   if (location.hash === '#/dash/site') return { name: 'site' };
   const tab = location.hash.match(/^#\/dash(?:\/(\w+))?$/); if (tab) { dashTab = DASH_TABS.includes(tab[1]) ? tab[1] : 'board'; return { name: 'dash' }; }
   if (!projects.some(x => x.path === path)) return { name: 'home' };
-  if (aws) return { name: 'aws', path };
+  if (page) return { name: page, path };
   return sid ? { name: 'detail', job: findJob(path, sid) || newJob(path, sid) } : { name: 'project', path, ...(work && { work }) };
 }
 addEventListener('popstate', () => go(fromHash(), false));
@@ -1702,18 +1741,21 @@ function go(v, push = true) {
   $('#home').hidden = v.name !== 'home'; $('#proj').hidden = v.name !== 'project'; $('#detail').hidden = v.name !== 'detail';
   $('#dash').hidden = v.name !== 'dash'; $('#dashBtn').classList.toggle('on', v.name === 'dash'); $('#newBtn').classList.toggle('on', v.name === 'home');
   $('#site').hidden = v.name !== 'site'; $('#siteBtn').classList.toggle('on', v.name === 'site');
-  $('#aws').hidden = v.name !== 'aws';
+  $('#aws').hidden = v.name !== 'aws'; $('#monitor').hidden = v.name !== 'monitor';
   document.body.classList.toggle('scene', v.name === 'project' || v.name === 'detail'); rotateBg();
-  $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site' || v.name === 'aws';
+  $('#dock').hidden = v.name === 'home' || v.name === 'dash' || v.name === 'site' || v.name === 'aws' || v.name === 'monitor';
   if (v.name === 'aws') { $('#awsBack').innerHTML = `${I('back')}${esc(nameOf(v.path))}`; awsMod().then(m => view === v && m.mount($('#awsBody'), { path: v.path, api, esc, I,
     sync: (env, prompt) => { const nj = newJob(v.path, null, `Đồng bộ AWS · ${env}`); nj.aws = env; go({ name: 'detail', job: nj }); run(nj, prompt); } })); }
+  if (v.name === 'monitor') { delete monCount[v.path]; $('#monBack').innerHTML = `${I('back')}${esc(nameOf(v.path))}`; monMod().then(m => view === v && m.mount($('#monBody'), { path: v.path, api, esc, I,
+    task: (title, prompt) => { const nj = newJob(v.path, null, title); go({ name: 'detail', job: nj }); run(nj, prompt); } })); }
+  else monM?.unmount();
   if (v.name === 'dash') loadUsage();
   if (v.name === 'dash' || v.name === 'site') loadActive();
   if (v.name === 'site') loadToday();
   if (v.name === 'site') siteMod().then(m => { if (view.name !== 'site') return; m.mount($('#siteStage'), { onOpen: s => openPeek(s), onAssign: s => openAssign(s.project), onWeather: weatherLabel }); nightLabel(); render(); });
   else site?.unmount();
   (v.name === 'home' ? $('#heroSlot') : $('#dock')).append($('#composer'));
-  if (v.name === 'project') loadSessions(v.path);
+  if (v.name === 'project') { loadSessions(v.path); loadMonCount(v.path); }
   if (v.name === 'detail' && !workLists[v.job.path]) loadWorks(v.job.path);
   if (v.name === 'detail') { $('#thread').replaceChildren(v.job.thread); if (!v.job.loaded) loadHistory(v.job); $('#thread').scrollTop = 1e9; }
   note = ''; render(); grow(); $('#prompt').focus();
@@ -1807,6 +1849,8 @@ $('#backBtn').onclick = () => goWork(view.job.path, workOf(view.job));
 $('#dSid').onclick = e => { if (e.target.closest('[data-w]')) goWork(view.job.path, workOf(view.job)); };
 $('#noteBtn').onclick = () => { const on = localStorage.noteOpen !== '1'; localStorage.noteOpen = on ? '1' : '0'; render(); if (on) $('#noteSide .nta').focus(); };
 $('#awsBtn').onclick = () => go({ name: 'aws', path: view.path });
+$('#monBtn').onclick = () => go({ name: 'monitor', path: view.path });
+$('#monBack').onclick = () => go({ name: 'project', path: view.path });
 $('#awsBack').onclick = () => go({ name: 'project', path: view.path });
 $('#dTitle').onclick = () => { const j = view.job; if (j?.sid) inlineEdit($('#dTitle'), j.title, async t => { const r = await api('/title', 'POST', { sid: j.sid, title: t }); setTitle(j, r.title); }); };
 const freshJob = () => Object.assign(newJob(view.path), view.work && { work: view.work });

@@ -67,6 +67,19 @@ Every Claude Code session touched in the last 60 minutes, including ones started
 
 ![Token usage](docs/token-usage.png)
 
+### Monitor
+The **Monitor** button in a project header opens a live page for that project's EC2 instances and SNS alerts. A badge on the button counts alerts you have not seen yet.
+
+- **EC2 boxes**: CPU and RAM gauges plus network in/out for each instance, with trends over 5m, 30m, 1h or 3h. A box turns yellow when CPU or RAM reaches 80%. Tick the instances to show; the choice is saved per project, and stopped instances start hidden.
+- **SNS alerts**: SNS keeps no messages, so the hub reads what CloudWatch alarms published to SNS in the last 3 days from the alarm history. Repeats and multiple topics are merged into one card. Messages an app publishes to SNS by itself are not included.
+- **Tạo task**: opens a new session in the project with an editable prompt built from the alert.
+- **Read-only**: only profiles whose SSO role is `ReadOnly*` or `ViewOnly*` (or, without an SSO role, whose name ends in `read`) are offered, and the server refuses any other. It starts from the profile of the project's AWS map when there is one. When the SSO session expires, the page offers a login button that runs `aws sso login` for that profile.
+- **Limits**: RAM needs the CloudWatch Agent (`mem_used_percent`). Without detailed monitoring, EC2 metrics arrive every 5 minutes, so 5m shows only the latest value. The page refreshes every minute while it is visible; CloudWatch bills `GetMetricData` per metric read.
+
+Needs the AWS CLI. Preview with fake data: open a project's Monitor page with `?demo=monitor`.
+
+![Monitor](docs/monitor.png)
+
 ### AWS infrastructure map
 The **AWS** button in a project header opens a local map of that project's AWS infrastructure, so you (and Claude) can check it before touching AWS.
 
@@ -132,6 +145,8 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | `temps.mjs` | Temporary chats: which sessions are temporary and when they expire |
 | `perm-mcp.mjs` | Stdio MCP server used as `--permission-prompt-tool`; forwards approval requests to the UI and blocks until you answer. Also serves the `aws_snapshot` and `work_update` tools |
 | `aws.js` | AWS view: environment tabs, freshness banner, changes, environment form, sync prompt |
+| `monitor.mjs` | Monitor data: read-only profile check, EC2, CloudWatch metrics and alarm history through the AWS CLI, 50-second cache |
+| `monitor.js` | Monitor view: EC2 boxes, instance picker, SNS alerts, task prompt |
 | `aws-map.js` | AWS diagram on a 2D canvas: layout by VPC and AZ, request routes, resource details |
 | `site.js` | Construction site scene, workers and camera; lazy-loaded by `index.html` |
 | `site-actions.js` | One animation per worker job |
@@ -143,7 +158,7 @@ A 30-second vertical tour, in Vietnamese: [cong-truong-30s.mp4](docs/site-video/
 | `vendor/three.module.js` | three.js r160 (MIT), vendored so there is nothing to install |
 | `vendor/bg/*.webp` | Misty landscapes behind the project, work item and session pages, switching every hour. Colour-graded from CC0 photos: [Foggy pine](https://commons.wikimedia.org/wiki/File:Foggy_pine_(Unsplash).jpg) by Vadim Sherbakov, [Boathouse on a mountain lake](https://commons.wikimedia.org/wiki/File:Boathouse_on_a_mountain_lake_(Unsplash).jpg) by Luca Bravo, [Foggy woodlands](https://commons.wikimedia.org/wiki/File:Foggy_woodlands_(Unsplash).jpg) by Roksolana Zasiadko, [Winter cabin in California](https://commons.wikimedia.org/wiki/File:Winter_cabin_in_California_(Unsplash_LPS_zk5MsqA).jpg) by Yunxi Shi, [Misty tips](https://commons.wikimedia.org/wiki/File:Misty_tips_(Unsplash).jpg) by Steve Halama, [Foggy Hills](https://commons.wikimedia.org/wiki/File:Foggy_Hills_(Unsplash).jpg) by Tobias Tullius, [Rolling Fog](https://commons.wikimedia.org/wiki/File:Rolling_Fog_(Unsplash).jpg) by Medena Rosa |
 
-Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `works.json`, `notes.json`, `temps.json`, `uploads/`, `workspace/`, `aws-infra/`.
+Local state lives in gitignored files next to the server: `projects.json`, `titles.json`, `forks.json`, `templates.json`, `tasks.json`, `works.json`, `notes.json`, `temps.json`, `monitor.json`, `uploads/`, `workspace/`, `aws-infra/`.
 
 `aws-infra/<project>.json` holds one entry per environment: git branch, account, profile, regions, tag filter, resources, `edges`, `routes`, `notes`, the last `diff` and `lastSync`. `GET /aws?path=<project>&env=<name>` returns the environment list and one environment with `ageDays` and `stale`; `POST /aws/env` adds or edits an environment and `DELETE /aws/env` removes one. A job started with `aws: <env>` saves the last ` ```aws-snapshot ` block of its answer when it ends. `POST /aws/snapshot` (`job`, optional `env`) serves the `aws_snapshot` tool: the running job's project snapshot, without the diagram layout.
 
