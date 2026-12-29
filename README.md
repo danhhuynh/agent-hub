@@ -2,7 +2,7 @@
 
 A local web UI for running many [Claude Code](https://docs.claude.com/en/docs/claude-code) sessions across many projects from one screen.
 
-Type a prompt once and Agent Hub picks the right project. Watch every session live, branch conversations into forks, map each project's AWS infrastructure, and see your sessions as workers on a little 3D construction site.
+Type a prompt once and Agent Hub picks the right project. Watch every session live, branch conversations into forks, map each project's AWS infrastructure, monitor its EC2 instances and SNS alerts, and see your sessions as workers on a little 3D construction site.
 
 No build step, no dependencies, no `package.json`: a handful of files and Node 22. The UI text is in Vietnamese.
 
@@ -10,7 +10,7 @@ No build step, no dependencies, no `package.json`: a handful of files and Node 2
 
 ## Quick start
 
-Needs Node.js 22+ and the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude`) on your `PATH`, already logged in.
+Needs Node.js 22+ and the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude`) on your `PATH`, already logged in. The [Monitor](#monitor) page also needs the AWS CLI and a read-only profile.
 
 ```bash
 git clone https://github.com/danhhuynh/agent-hub.git
@@ -71,7 +71,7 @@ Every Claude Code session touched in the last 60 minutes, including ones started
 The **Monitor** button in a project header opens a live page for that project's EC2 instances and SNS alerts. A badge on the button counts alerts you have not seen yet.
 
 - **EC2 boxes**: CPU and RAM gauges plus network in/out for each instance, with trends over 5m, 30m, 1h or 3h. A box turns yellow when CPU or RAM reaches 80%. Tick the instances to show; the choice is saved per project, and stopped instances start hidden.
-- **SNS alerts**: SNS keeps no messages, so the hub reads what CloudWatch alarms published to SNS in the last 3 days from the alarm history. Repeats and multiple topics are merged into one card. Messages an app publishes to SNS by itself are not included.
+- **SNS alerts**: SNS keeps no messages, so the hub reads what CloudWatch alarms published to SNS in the last 3 days from the alarm history. Repeats and multiple topics are merged into one card. Messages an app publishes to SNS by itself, and emails or Slack posts that never go through an alarm, are not included.
 - **Tạo task**: opens a new session in the project with an editable prompt built from the alert.
 - **Read-only**: only profiles whose SSO role is `ReadOnly*` or `ViewOnly*` (or, without an SSO role, whose name ends in `read`) are offered, and the server refuses any other. It starts from the profile of the project's AWS map when there is one. When the SSO session expires, the page offers a login button that runs `aws sso login` for that profile.
 - **Limits**: RAM needs the CloudWatch Agent (`mem_used_percent`). Without detailed monitoring, EC2 metrics arrive every 5 minutes, so 5m shows only the latest value. The page refreshes every minute while it is visible; CloudWatch bills `GetMetricData` per metric read.
@@ -162,11 +162,14 @@ Local state lives in gitignored files next to the server: `projects.json`, `titl
 
 `aws-infra/<project>.json` holds one entry per environment: git branch, account, profile, regions, tag filter, resources, `edges`, `routes`, `notes`, the last `diff` and `lastSync`. `GET /aws?path=<project>&env=<name>` returns the environment list and one environment with `ageDays` and `stale`; `POST /aws/env` adds or edits an environment and `DELETE /aws/env` removes one. A job started with `aws: <env>` saves the last ` ```aws-snapshot ` block of its answer when it ends. `POST /aws/snapshot` (`job`, optional `env`) serves the `aws_snapshot` tool: the running job's project snapshot, without the diagram layout.
 
+`monitor.json` holds, per project, the chosen profile, the instances you ticked or unticked (`pick`) and the time of the newest alert you have seen (`seen`). Metrics and alerts are never written to disk. `GET /monitor?path=<project>` returns the instances with 3 hours of metrics and the alerts (`&fresh=1` skips the cache), `GET /monitor/count` the number of unseen alerts, `POST /monitor` saves `profile`, `pick` or `seen`, and `POST /monitor/login` runs `aws sso login`.
+
 ## Security notes
 
 - The server listens on `127.0.0.1` only and rejects cross-origin POSTs.
 - Anything you run here runs **as you** with Claude Code's permissions in that project folder. Keep `PERM=acceptEdits` (the default) unless you trust every prompt.
 - AWS sync asks Claude for read-only calls only; the snapshot never leaves your machine.
+- Monitor runs only read calls (`describe-*`, `list-metrics`, `get-metric-data`) and `aws sso login`, always with a read-only profile; the server rejects any other profile. Alert text goes to Claude only when you press **Tạo task**.
 
 ## License
 
