@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve, basename, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { loadWorks, worksOf, workOfSid, viewWork, createWork, joinWork, nameWork, pruneWork, deleteWork, moveSession, patchWork, workText, contextFor, stripCtx } from './works.mjs';
+import { loadWorks, worksOf, workOfSid, viewWork, createWork, joinWork, nameWork, pruneWork, deleteWork, moveSession, patchWork, savedText, readWork, forgetSeen, contextFor, stripCtx } from './works.mjs';
 import { monitorView, monitorCount, monitorSet, monitorLogin } from './monitor.mjs';
 import { TEMP_TTL, loadTemps, touchTemp, dropTemp, tempInfo } from './temps.mjs';
 
@@ -305,6 +305,7 @@ const emit = (job, m) => {
     const ts = loadTasks(), t = tk && ts[tk.root]; if (t && tk.close) t.close = {}; const s = t && (tk.close ? t.close : t.steps[tk.step - 1]);
     if (s) { Object.assign(s, { sid: job.sid, status: 'doing' }); delete s.summary; saveTasks(ts); } }
   if (job.work && job.sid && !job.work.saved) { job.work.saved = 1; joinWork(job.work.id, job.sid, job.work.rev); }
+  if (m.subtype === 'compact_boundary' && job.work && job.sid) forgetSeen(job.work.id, job.sid);
   if (job.task?.plan && job.sid && !job.task.saved) { job.task.saved = 1; saveTasks({ ...loadTasks(), [job.sid]: { path: job.path, title: job.task.plan, goal: '', done: [], steps: [], created: Date.now() } }); }
   const tr = job.sid && job.fresh && job.task?.root && loadTasks()[job.task.root];
   const stepT = tr && (job.task.close ? `Đóng task · ${tr.title}` : tr.steps[job.task.step - 1] && `Bước ${job.task.step} · ${tr.steps[job.task.step - 1].title}`);
@@ -340,7 +341,7 @@ const startJob = ({ path, prompt, resume, model, effort, mode, fork, at, images,
   const wk = joined || own && (loadWorks()[own]?.path === path ? loadWorks()[own] : createWork(path, task?.plan || noSh(prompt)));
   const ctx = wk && !prompt.startsWith('/') ? contextFor(wk.id, fork ? null : resume, loadTitles()) : null;
   const sent = ctx ? [prompt.trim(), ctx.text].filter(Boolean).join('\n\n') : prompt;
-  const hasAws = Object.keys(loadAws(path)).length > 0, tools = [...(hasAws ? ['mcp__hub__aws_snapshot'] : []), ...(wk ? ['mcp__hub__work_update'] : [])];
+  const hasAws = Object.keys(loadAws(path)).length > 0, tools = [...(hasAws ? ['mcp__hub__aws_snapshot'] : []), ...(wk ? ['mcp__hub__work_update', 'mcp__hub__work_read'] : [])];
   const mcp = { mcpServers: { hub: { command: process.execPath, args: [PERM_MCP], env: { HUB_URL: `http://127.0.0.1:${PORT}`, HUB_JOB: id, ...(hasAws && { HUB_AWS: '1' }), ...(wk && { HUB_WORK: '1' }) } } } };
   const args = ['-p', ...(imgs.length ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose', '--permission-mode', MODES.includes(mode) ? mode : PERM,
     '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__hub__approve', '--chrome', ...(tools.length ? ['--allowedTools', ...tools] : [])];
@@ -594,7 +595,12 @@ const handle = async (req, res) => {
     if (!j || j.status !== 'running' || !j.work || !j.sid) return json(res, { error: 'Unknown job' }, 404);
     const r = patchWork(j.work.id, { memory: b.memory, progress: b.progress }, j.sid); if (r.error) return json(res, r, 404);
     const { memory: m, progress: p } = r.count; if (m || p) emit(j, { type: 'work_sync', text: `Đã cập nhật đầu việc: ${[m && `${m} ghi nhớ`, p && `${p} mục tiến độ`].filter(Boolean).join(', ')}` });
-    return json(res, { text: [...(r.errors.length ? [`Not saved:\n${r.errors.map(e => `- ${e}`).join('\n')}`] : []), workText(r.work, j.sid, loadTitles())].join('\n\n') });
+    return json(res, { text: savedText(r, j.sid, loadTitles()) });
+  }
+  if (route === 'POST /works/read') {
+    const b = await body(req), j = jobs.get(b.job);
+    if (!j || j.status !== 'running' || !j.work) return json(res, { error: 'Unknown job' }, 404);
+    const r = readWork(j.work.id, b.ids); return json(res, r, r.error ? 400 : 200);
   }
   if (route === 'POST /aws/snapshot') {
     const b = await body(req), j = jobs.get(b.job);

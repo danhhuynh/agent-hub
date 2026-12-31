@@ -338,6 +338,9 @@
   .cpy:hover { color:var(--acc); border-color:var(--acc); } .cpy .ic { width:14px; height:14px; }
   .user .cpy { left:-68px; top:50%; translate:0 -50%; } .user:hover .cpy { opacity:1; }
   .ai { position:relative; } .ai > .cpy { right:0; top:0; } .ai:hover > .cpy { opacity:1; }
+  .mem { display:none; position:absolute; width:28px; height:28px; place-items:center; border:1px solid var(--line2); border-radius:8px; background:var(--panel); color:var(--mut); cursor:pointer; opacity:0; transition:opacity .12s; font-size:12px; }
+  .inwork .mem { display:grid; } .mem:hover { color:var(--acc); border-color:var(--acc); } .mem .ic { width:14px; height:14px; }
+  .user .mem { left:-100px; top:50%; translate:0 -50%; } .ai > .mem { right:34px; top:0; } .user:hover .mem, .ai:hover > .mem, .mem:focus-visible { opacity:1; }
   .user:hover .fk { opacity:1; } .user .fk:hover { color:var(--acc); border-color:var(--acc); } .user .fk .ic { width:14px; height:14px; }
   .forkbar { display:flex; align-items:center; gap:8px; margin:10px 10px 0; padding:7px 8px 7px 12px; border-radius:10px; font-size:12.5px; color:var(--fg); background:color-mix(in srgb, var(--acc) 12%, var(--elev)); border:1px solid color-mix(in srgb, var(--acc) 35%, transparent); }
   .forkbar .ic { width:15px; height:15px; color:var(--acc); flex:none; } .forkbar span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .forkbar span i { font-style:normal; color:var(--mut); }
@@ -597,13 +600,15 @@
   .wside .mbar { flex:none; height:6px; }
   .wlist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
   .wi { position:relative; display:flex; gap:10px; padding:9px 30px 9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--panel); font-size:13px; line-height:1.45; }
-  .wi > div { flex:1; min-width:0; } .wi .wt { display:block; overflow-wrap:anywhere; cursor:text; border-radius:4px; } .wi[data-k=memory] .wt { white-space:pre-wrap; max-height:240px; overflow:auto; } .wi .wt[contenteditable="plaintext-only"] { outline:1px solid var(--acc); outline-offset:3px; }
+  .wi > div { flex:1; min-width:0; } .wi .wt { display:block; overflow-wrap:anywhere; cursor:text; border-radius:4px; } .wi[data-k=memory] .wt { white-space:pre-wrap; max-height:240px; overflow:auto; } .wi .wt.wh { margin-bottom:3px; font-weight:600; }
+  .wmeta { display:flex; align-items:center; gap:8px; margin-top:5px; } .wi .wmeta small { flex:1; min-width:0; margin:0; }
+  .wkind { flex:none; padding:1px 4px; border:1px solid var(--line2); border-radius:6px; background:var(--panel); color:var(--mut); font:inherit; font-size:11px; cursor:pointer; } .wkind.rule, .wkind.template { color:var(--acc); } .wi .wt[contenteditable="plaintext-only"] { outline:1px solid var(--acc); outline-offset:3px; }
   .wi small { display:block; margin-top:3px; font-size:11px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .wi .wx { position:absolute; top:6px; right:5px; width:22px; height:22px; opacity:0; } .wi:hover .wx, .wx:focus-visible { opacity:1; } .wx .ic { width:12px; height:12px; }
   .wck { flex:none; width:20px; height:20px; margin-top:-1px; padding:0; border-radius:50%; display:grid; place-items:center; border:2px solid var(--line2); background:none; color:transparent; cursor:pointer; } .wck:hover { border-color:var(--ok); } .wck .ic { width:11px; height:11px; }
   .wi.doing { border-color:color-mix(in srgb, var(--run) 45%, var(--line)); } .wi.doing .wck { border-color:var(--run); background:radial-gradient(circle, var(--run) 0 4px, transparent 5px); }
   .wi.done .wck { border-color:var(--ok); background:var(--ok); color:#06281c; } .wi.done .wt { color:var(--dim); text-decoration:line-through; }
-  .wadd { width:100%; padding:8px 11px; border:1px dashed var(--line2); border-radius:10px; background:none; color:var(--fg); font:inherit; font-size:13px; } .wadd::placeholder { color:var(--dim); } textarea.wadd { display:block; resize:none; field-sizing:content; max-height:240px; }
+  .wadd { width:100%; padding:8px 11px; border:1px dashed var(--line2); border-radius:10px; background:none; color:var(--fg); font:inherit; font-size:13px; } .wadd::placeholder { color:var(--dim); } textarea.wadd { flex:none; display:block; resize:none; field-sizing:content; max-height:240px; }
   .whint { margin:0; font-size:12px; line-height:1.5; color:var(--dim); }
   .tile .mbar { flex:none; } .sgrid.list .tile .mbar { flex:0 0 90px; }
   .pill.work { max-width:260px; padding:1px 8px; margin-right:8px; color:var(--acc); background:color-mix(in srgb, var(--acc) 12%, transparent); border-color:color-mix(in srgb, var(--acc) 30%, transparent); font-family:Inter, sans-serif; cursor:pointer; vertical-align:middle; } .pill.work::before { display:none; } .pill.work .ic { width:11px; height:11px; } .pill.work span { overflow:hidden; text-overflow:ellipsis; }
@@ -733,7 +738,7 @@
     .cbw { @apply rounded-2xl border-white/10; background:rgb(0 0 0/.28); } .cbh { @apply border-white/10; }
     .shell { @apply border-white/10; background:rgb(0 0 0/.22); }
     .shh { @apply border-white/5; }
-    .runbtn, .cpy, .user .fk { @apply rounded-lg backdrop-blur-md; background:var(--pop); }
+    .runbtn, .cpy, .mem, .user .fk { @apply rounded-lg backdrop-blur-md; background:var(--pop); }
 
     .fside { @apply border-white/5; background:rgb(255 255 255/.02); }
     #fview .fmeta, .tsv td.ln { @apply backdrop-blur-xl; background:var(--pop); }
@@ -1158,6 +1163,7 @@ function render() {
   if (j) {
     if (!$('#dTitle').isContentEditable) $('#dTitle').textContent = j.title || 'Session mới'; $('#dTitle').title = j.sid ? 'Bấm để đổi tên' : '';
     const jw = workOf(j), jd = jw && workDone(jw), tmp = isTemp(j);
+    $('#thread').classList.toggle('inwork', !!jw);
     j.thread.classList.toggle('temp', tmp);
     $('#dSid').innerHTML = `${tmp ? tempPill(tempEnd(j), busy) : ''}${jw ? `<button class="pill work" data-w="${jw.id}" title="Đầu việc: ${esc(jw.title)} · bấm để xem memory và tiến độ chung">${I('work')}<span>${esc(jw.title)}</span>${jw.progress.length ? `${jd}/${jw.progress.length}` : ''}</button>` : ''}${esc(nameOf(j.path))}${brTag(j.path)}${j.sid ? ' · ' + j.sid.slice(0, 8) : ''}`;
     $('#dStatus').className = `dst ${j.status}`; $('#dStatus').innerHTML = ST_LABEL[j.status] ? `<span class="dot ${j.status}"></span>${ST_LABEL[j.status]}` : '';
@@ -1377,6 +1383,7 @@ function showAnswer(t) {
   t.n--; t.last.classList.add('final'); t.el.append(t.last);
 }
 const SH_RE = /<bash-input>([\s\S]*?)<\/bash-input>\n<bash-stdout>[\s\S]*?<\/bash-stdout>[^\n]*\n*/g;
+const MEM_BTN = `<button class="mem" title="Ghi nhớ nguyên văn vào memory của đầu việc">${I('bookmark')}</button>`;
 const userMsg = (j, text, imgs = []) => { const t = newTurn(j), sh = [];
   const fl = []; text = text?.replace(SH_RE, (_, c) => (sh.push(c), '')).replace(/<attached-files>\n([\s\S]*?)\n<\/attached-files>/g, (_, l) => (fl.push(...l.split('\n')), '')).trim();
   let tag = '', ins = ''; const pm = text?.startsWith(PLAN_TAG) && text.match(/<task>\n([\s\S]*?)\n<\/task>\n*([\s\S]*)$/), sm = !pm && text?.match(STEP_RE);
@@ -1384,7 +1391,7 @@ const userMsg = (j, text, imgs = []) => { const t = newTurn(j), sh = [];
   const pics = sh.map(c => `<span class="ichip" title="Đã gửi kèm output của command này">$ ${esc(c.slice(0, 60))}</span>`).join('')
     + fl.map(p => `<span class="ichip" title="${esc(p)}">📎 ${esc(p.split('/').pop())}</span>`).join('') + (typeof imgs === 'number' ? (imgs ? `<span class="ichip">🖼 ${imgs} ảnh</span>` : '') : imgs.map(a => `<img src="${a.url}" alt="ảnh đính kèm">`).join(''));
   const n = add(j, 'user', `${tag ? `<div class="utag">${tag}</div>` : ''}${text ? `<div class="ut">${esc(text)}</div>` : ''}${ins ? `<details class="uins"><summary>Ngữ cảnh gửi kèm cho Claude</summary><div>${esc(ins.trim())}</div></details>` : ''}${pics ? `<div class="uimgs">${pics}</div>` : ''}`, true); t.el.prepend(n); n.dataset.at = j.lastAsst || '';
-  n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button><button class="fk" title="Fork từ đây: sửa prompt này & chạy thành nhánh mới">${I('fork')}</button>`); return n; };
+  n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button>${MEM_BTN}<button class="fk" title="Fork từ đây: sửa prompt này & chạy thành nhánh mới">${I('fork')}</button>`); return n; };
 
 const savedView = () => ({ list: 'list' })[store.get('tileView')] || 'grid';
 let tileView = savedView();
@@ -1443,19 +1450,20 @@ const workTile = ({ w, ts, run, at }) => {
     <div class="tmeta"><span>${ago(at)}<span class="mchip">${ts.length} session</span>${w.memory.length ? `<span class="mchip">${w.memory.length} ghi nhớ</span>` : ''}</span>${n ? `<span class="mchip">${d}/${n}</span>` : ''}</div>
   </button>`;
 };
+const KINDS = { fact: 'Ghi nhớ', template: 'Mẫu', rule: 'Luôn gắn' };
 function renderSide(w) {
   const el = $('#workSide'); el.hidden = !w; if (!w) return sideHtml = '';
   if (el.dataset.w === w.id && (document.activeElement?.closest('#workSide [contenteditable="plaintext-only"]') || [...el.querySelectorAll('.wadd')].some(i => i.value))) return;
   el.dataset.w = w.id;
   const who = x => x.by === 'user' ? 'bạn' : infoOf(w.path, x.by)?.title || 'một session', d = workDone(w), n = w.progress.length;
-  const item = (key, x, lead = '') => `<li class="wi ${x.status || ''}" data-k="${key}" data-id="${x.id}">${lead}<div><span class="wt" title="Bấm để sửa">${esc(x.text)}</span>${key === 'memory' ? `<small title="${esc(who(x))}">${esc(who(x))} · ${ago(x.ts)}</small>` : ''}</div><button class="icon-btn wx" data-x title="Xoá">${I('x')}</button></li>`;
+  const item = (key, x, lead = '') => `<li class="wi ${x.status || ''}" data-k="${key}" data-id="${x.id}">${lead}<div>${x.title ? `<span class="wt wh" data-f="title" title="Bấm để sửa">${esc(x.title)}</span>` : ''}<span class="wt" data-f="text" title="Bấm để sửa">${esc(x.text)}</span>${key === 'memory' ? `<div class="wmeta"><small title="${esc(who(x))}">${esc(who(x))} · ${ago(x.ts)}</small><select class="wkind ${x.kind || 'fact'}" title="Cách gửi cho các session" aria-label="Loại ghi nhớ">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === (x.kind || 'fact') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</div><button class="icon-btn wx" data-x title="Xoá">${I('x')}</button></li>`;
   const html = `<h4>${I('task')}Tiến độ${n ? `<span class="cnt">${d}/${n}</span>` : ''}</h4>
     ${n ? `<div class="mbar"><i style="width:${d / n * 100}%"></i></div><ul class="wlist">${w.progress.map(p => item('progress', p, `<button class="wck" data-ck title="${p.status === 'done' ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'}">${I('check')}</button>`)).join('')}</ul>` : '<p class="whint">Chưa có mục nào. Claude tự thêm khi làm, hoặc bạn thêm ở dưới.</p>'}
     <input class="wadd" data-add="progress" maxlength="200" placeholder="Thêm việc cần làm…" aria-label="Thêm việc cần làm">
     <h4>${I('bookmark')}Memory chung${w.memory.length ? `<span class="cnt">${w.memory.length}</span>` : ''}</h4>
-    <p class="whint">Mọi session trong đầu việc nhận nội dung này ở lượt kế tiếp.</p>
+    <p class="whint">Session nhận mục lục và tự mở mẫu hoặc ghi nhớ dài khi cần. Chọn <b>Luôn gắn</b> để gửi đủ nội dung.</p>
     ${w.memory.length ? `<ul class="wlist">${w.memory.map(m => item('memory', m)).join('')}</ul>` : ''}
-    <textarea class="wadd" data-add="memory" rows="2" placeholder="Thêm điều cần nhớ hoặc dán mẫu… (Shift+Enter xuống dòng)" aria-label="Thêm điều cần nhớ"></textarea>`;
+    <textarea class="wadd" data-add="memory" rows="2" placeholder="Thêm điều cần nhớ hoặc dán mẫu, dòng đầu ghi tên và khi nào dùng… (Shift+Enter xuống dòng)" aria-label="Thêm điều cần nhớ"></textarea>`;
   if (html === sideHtml) return;
   const add = document.activeElement?.dataset?.add, top = el.scrollTop;
   el.innerHTML = sideHtml = html; el.scrollTop = top; if (add) el.querySelector(`[data-add=${add}]`).focus();
@@ -1472,10 +1480,11 @@ $('#workSide').onclick = e => { const li = e.target.closest('.wi'), w = curWork(
   const { k, id } = li.dataset, x = w[k].find(i => i.id === id); if (!x) return;
   if (e.target.closest('[data-x]')) return editWork(w, { [k]: [{ id, remove: true }] });
   if (e.target.closest('[data-ck]')) return editWork(w, { progress: [{ id, status: x.status === 'done' ? 'todo' : 'done' }] });
-  const t = e.target.closest('.wt'); if (t) inlineEdit(t, x.text, text => editWork(w, { [k]: [{ id, text }] }), k === 'memory'); };
+  const t = e.target.closest('.wt'); if (t) inlineEdit(t, x[t.dataset.f], v => editWork(w, { [k]: [{ id, [t.dataset.f]: v }] }), k === 'memory' && t.dataset.f === 'text'); };
+$('#workSide').onchange = e => { const w = curWork(); if (w && e.target.matches('.wkind')) editWork(w, { memory: [{ id: e.target.closest('.wi').dataset.id, kind: e.target.value }] }); };
 $('#workSide').onkeydown = async e => { const k = e.target.dataset?.add, text = e.target.value?.trim(), w = curWork();
   if (!k || e.key !== 'Enter' || e.isComposing || (k === 'memory' && e.shiftKey) || !text || !w) return; e.preventDefault(); e.target.value = '';
-  if (!await editWork(w, { [k]: [{ text }] }) && curWork()?.id === w.id) $(`#workSide [data-add=${k}]`).value = text; };
+  if (!await editWork(w, { [k]: [{ text, ...(k === 'memory' && text.includes('\n') && { kind: 'template' }) }] }) && curWork()?.id === w.id) $(`#workSide [data-add=${k}]`).value = text; };
 $('#pName').onclick = () => { const w = curWork(); if (w) inlineEdit($('#pName'), w.title, title => editWork(w, { title })); };
 $('#workBack').onclick = () => go({ name: 'project', path: view.path });
 $('#workDone').onclick = () => { const w = curWork(); if (w) editWork(w, { done: !w.done }); };
@@ -2296,6 +2305,9 @@ $('#thread').onclick = $('#peekBody').onclick = e => {
   const j = e.currentTarget.id === 'peekBody' ? peek : view.job;
   const cp = e.target.closest('.cpy');
   if (cp) { const m = cp.parentElement; return copyText(m.dataset.md ?? [m.querySelector('.ut')?.textContent, ...[...m.querySelectorAll('.ichip')].map(c => c.textContent)].filter(Boolean).join('\n')).then(() => flash(cp, '✓'), () => flash(cp, '✗')); }
+  const mb = e.target.closest('.mem'), mw = mb && workOf(j);
+  if (mw) { const m = mb.parentElement, title = window.prompt('Tên mẫu và khi nào dùng:', '')?.trim();
+    return title && editWork(mw, { memory: [{ kind: 'template', title, text: m.dataset.md ?? m.querySelector('.ut')?.textContent }] }).then(ok => flash(mb, ok ? '✓' : '✗')); }
   const fk = e.target.closest('.user .fk'), fl = e.target.closest('.forkline');
   if (fk) { const u = fk.parentElement, at = u.dataset.at; return startFork(view.job, at, at ? 'trước prompt này' : 'trước prompt đầu tiên', u.querySelector('.ut')?.textContent || ''); }
   const im = e.target.closest('.uimgs img'); if (im) return window.open(im.src);
@@ -2335,7 +2347,7 @@ function onMsg(j, m) {
     j.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
     if (j.sid) ctxBase[j.sid] = Math.min(ctxBase[j.sid] ?? j.ctx, j.ctx); }
   if (m.type === 'assistant') for (const c of m.message?.content || []) {
-    if (c.type === 'text' && c.text.trim()) { const n = add(j, 'ai', md(c.text), true); n.dataset.md = c.text; n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button>`); markPaths(j, n); j.preview = c.text;
+    if (c.type === 'text' && c.text.trim()) { const n = add(j, 'ai', md(c.text), true); n.dataset.md = c.text; n.insertAdjacentHTML('beforeend', `<button class="cpy" title="Copy message">${I('copy')}</button>${MEM_BTN}`); markPaths(j, n); j.preview = c.text;
       if (j.turn && m.message.stop_reason === 'end_turn') { showAnswer(j.turn); turnSum(j.turn); } }
     if (c.type === 'tool_use') {
       const arg = toolArg(c, j.path);

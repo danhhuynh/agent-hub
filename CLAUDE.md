@@ -58,7 +58,7 @@ Chrome headless có thể không tự thoát sau khi ghi ảnh; kill đúng PID 
 - Chat tạm (`temps.mjs`, `temps.json`): session có sid đặt trước bằng `--session-id`; `purgeTemps` xoá transcript, `session-env`, `file-history`, uploads và tên sau 30 phút kể từ lượt cuối. Không có đầu việc, không fork, không Task mode.
 - CLI không lưu con trỏ cha khi fork session, nên quan hệ fork nằm trong `forks.json`.
 - Task mode: session gốc viết block ` ```task-plan `, mỗi bước là một fork cắt tại message đó, kết quả đọc từ ` ```step-result ` / ` ```task-close ` sau khi process kết thúc (`syncTask`). Định dạng các block này là hợp đồng giữa prompt phía UI và parser phía server.
-- Đầu việc (`works.mjs`, `works.json`) gom nhiều session dùng chung memory và tiến độ; khác với Task mode. Session ghi qua MCP tool `work_update` → `POST /works/update`; đầu lượt server gắn khối `<work-context>` vào cuối prompt nếu `rev` mới hơn lần session đó thấy. `promptOf` và `noSh` bỏ khối này khi đọc transcript; prompt bắt đầu bằng `/` không được gắn.
+- Đầu việc (`works.mjs`, `works.json`) gom nhiều session dùng chung memory và tiến độ; khác với Task mode. Session ghi qua MCP tool `work_update` → `POST /works/update`; đầu lượt server gắn khối `<work-context>` vào cuối prompt nếu `rev` mới hơn lần session đó thấy: lần đầu là mục lục, sau đó chỉ phần thay đổi (`rev` từng mục, `gone`, `since`); session bị nén ngữ cảnh thì nhận lại mục lục. Nội dung dài đọc qua `work_read` → `POST /works/read`. `promptOf` và `noSh` bỏ khối này khi đọc transcript; prompt bắt đầu bằng `/` không được gắn.
 
 ### View Công trường
 
