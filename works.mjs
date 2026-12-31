@@ -2,10 +2,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const FILE = new URL('./works.json', import.meta.url).pathname;
-const MAX = 100, LEN = { memory: 600, progress: 200 };
+const MAX = 100, LEN = { memory: 4000, progress: 200 };
 const STATUS = ['todo', 'doing', 'done'];
 const CTX = /\s*<work-context>[\s\S]*?(<\/work-context>|$)/g;
-const clean = (s, n) => String(s ?? '').replace(/<\/?work-context/gi, '').replace(/\s+/g, ' ').trim().slice(0, n);
+const noTag = s => String(s ?? '').replace(/<\/?work-context/gi, '');
+const oneLine = s => noTag(s).replace(/\s+/g, ' ').trim();
+const clean = (s, n) => oneLine(s).slice(0, n);
+const verbatim = s => noTag(s).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/^\n+/, '').trimEnd();
 const isEmpty = w => !w.sessions.length && !w.memory.length && !w.progress.length;
 
 export const loadWorks = () => existsSync(FILE) ? JSON.parse(readFileSync(FILE)) : {};
@@ -41,9 +44,10 @@ export const patchWork = (id, patch, by) => {
   const ws = loadWorks(), w = Object.hasOwn(ws, id ?? '') && ws[id]; if (!w) return { error: 'Không tìm thấy đầu việc' };
   const errors = [], count = { memory: 0, progress: 0 }, now = Date.now();
   for (const key of ['memory', 'progress']) for (const raw of (Array.isArray(patch[key]) ? patch[key] : []).slice(0, 50)) {
-    const x = typeof raw === 'string' ? { text: raw } : raw || {}, old = x.id && w[key].find(i => i.id === x.id), text = clean(x.text, LEN[key]);
+    const x = typeof raw === 'string' ? { text: raw } : raw || {}, old = x.id && w[key].find(i => i.id === x.id), text = key === 'memory' ? verbatim(x.text) : oneLine(x.text);
     const status = key === 'progress' && STATUS.includes(x.status) ? x.status : null;
     if (x.id && !old) { errors.push(`${key} ${clean(x.id, 20)}: not found`); continue; }
+    if (text.length > LEN[key] && x.remove !== true) { errors.push(`${key}${old ? ` ${old.id}` : ''}: too long (${text.length}/${LEN[key]} characters), shorten or split it`); continue; }
     if (old && x.remove === true) w[key] = w[key].filter(i => i !== old);
     else if (old) { if ((!text || text === old.text) && (!status || status === old.status)) continue;
       Object.assign(old, text && { text }, status && { status }, { by, ts: now }); }
@@ -63,11 +67,11 @@ export const patchWork = (id, patch, by) => {
 const MARK = { todo: '[ ]', doing: '[~]', done: '[x]' };
 export const workText = (w, sid, titles = {}) => { const others = w.sessions.filter(s => s !== sid);
   return [`Shared work item: ${w.title}`,
-    `Memory:\n${w.memory.map(m => `- (${m.id}) ${m.text}`).join('\n') || '- none yet'}`,
+    `Memory:\n${w.memory.map(m => `- (${m.id}) ${m.text.replace(/\n(?=[^\n])/g, '\n  ')}`).join('\n') || '- none yet'}`,
     `Progress:\n${w.progress.map(p => `- (${p.id}) ${MARK[p.status]} ${p.text}`).join('\n') || '- none yet'}`,
     ...(others.length ? [`Other sessions in this work item:\n${others.slice(-20).map(s => `- ${clean(titles[s], 80) || s.slice(0, 8)}`).join('\n')}`] : [])].join('\n\n'); };
 
 export const contextFor = (id, sid, titles) => { const w = loadWorks()[id];
   if (!w || (sid && w.seen[sid] === w.rev)) return null;
   if (!w.memory.length && !w.progress.length && !w.sessions.some(s => s !== sid)) return null;
-  return { rev: w.rev, text: `<work-context>\nAdded by Agent Hub, not typed by the user. Latest state shared by all sessions of this work item; it replaces any earlier work-context. Rely on it as the shared project notes; re-check only details about the code that may have changed since.\n\n${workText(w, sid, titles)}\n</work-context>` }; };
+  return { rev: w.rev, text: `<work-context>\nAdded by Agent Hub, not typed by the user. Latest state shared by all sessions of this work item; it replaces any earlier work-context. Rely on it as the shared project notes; re-check only details about the code that may have changed since. When a memory entry is a template, format or procedure that fits the request, follow it exactly; its continuation lines are indented by two spaces that are not part of it.\n\n${workText(w, sid, titles)}\n</work-context>` }; };
